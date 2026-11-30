@@ -9,6 +9,45 @@
     </button>
 </div>
 
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body">
+        <form asp-action="Services" method="get" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label for="serviceSearch" class="form-label">Tên hoặc mô tả</label>
+                <input id="serviceSearch" type="search" name="search" value="@ViewBag.Search" class="form-control" placeholder="Tìm dịch vụ" />
+            </div>
+            <div class="col-md-2">
+                <label for="minPrice" class="form-label">Giá từ</label>
+                <input id="minPrice" type="number" min="0" name="minPrice" value="@ViewBag.MinPrice" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <label for="maxPrice" class="form-label">Giá đến</label>
+                <input id="maxPrice" type="number" min="0" name="maxPrice" value="@ViewBag.MaxPrice" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <label for="minDuration" class="form-label">Thời lượng từ</label>
+                <input id="minDuration" type="number" min="1" name="minDuration" value="@ViewBag.MinDuration" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <label for="maxDuration" class="form-label">Thời lượng đến</label>
+                <input id="maxDuration" type="number" min="1" name="maxDuration" value="@ViewBag.MaxDuration" class="form-control" />
+            </div>
+            <div class="col-md-3">
+                <label for="serviceStatus" class="form-label">Trạng thái</label>
+                <select id="serviceStatus" name="status" class="form-select">
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="1" selected="@(ViewBag.SelectedStatus is byte activeStatus && activeStatus == 1)">Hoạt động</option>
+                    <option value="0" selected="@(ViewBag.SelectedStatus is byte inactiveStatus && inactiveStatus == 0)">Ngừng hoạt động</option>
+                </select>
+            </div>
+            <div class="col-md-9 d-flex justify-content-end gap-2">
+                <a asp-action="Services" class="btn btn-outline-secondary">Xóa bộ lọc</a>
+                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-funnel me-1"></i>Lọc</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="card shadow-sm border-0">
     <div class="card-body">
         @if (TempData["Success"] is string success)
@@ -70,7 +109,12 @@
                     else
                     {
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">Chưa có dịch vụ nào trong hệ thống.</td>
+                            <td colspan="7" class="text-center text-muted py-4">
+                                @(ViewBag.Search != null || ViewBag.MinPrice != null || ViewBag.MaxPrice != null ||
+                                    ViewBag.MinDuration != null || ViewBag.MaxDuration != null || ViewBag.SelectedStatus != null
+                                    ? "Không tìm thấy dịch vụ phù hợp với bộ lọc."
+                                    : "Chưa có dịch vụ nào trong hệ thống.")
+                            </td>
                         </tr>
                     }
                 </tbody>

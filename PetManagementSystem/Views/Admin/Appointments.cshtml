@@ -99,19 +99,19 @@
                                 </td>
                                 <td>@item.AppointmentTime.ToString(@"hh\:mm") - @item.AppointmentDate.ToString("dd/MM/yyyy")</td>
                                 <td>
-                                    @if (item.Status == 0)
+                                    @if (item.Status == AppointmentStatus.Pending)
                                     {
                                         <span class="badge bg-warning text-dark">Chờ xác nhận</span>
                                     }
-                                    else if (item.Status == 1)
+                                    else if (item.Status == AppointmentStatus.Confirmed)
                                     {
                                         <span class="badge bg-success">Đã xác nhận</span>
                                     }
-                                    else if (item.Status == 2)
+                                    else if (item.Status == AppointmentStatus.Completed)
                                     {
                                         <span class="badge bg-info text-dark">Đã hoàn thành</span>
                                     }
-                                    else if (item.Status == 3)
+                                    else if (item.Status == AppointmentStatus.Cancelled)
                                     {
                                         <span class="badge bg-danger">Đã hủy</span>
                                     }
@@ -122,26 +122,29 @@
                                 </td>
                                 <td class="text-end">
                                     <div class="d-flex gap-1 justify-content-end align-items-center">
-                                        @if (item.Status == 0)
+                                        @if (item.Status == AppointmentStatus.Pending)
                                         {
                                             <form asp-action="ChangeAppointmentStatus" method="post" class="d-inline">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@item.Id" />
-                                                <input type="hidden" name="status" value="1" />
+                                                <input type="hidden" name="status" value="@AppointmentStatus.Confirmed" />
                                                 <button type="submit" class="btn btn-sm btn-outline-success" title="Xác nhận"><i class="bi bi-check-lg"></i></button>
                                             </form>
                                         }
-                                        @if (item.Status == 1)
+                                        @if (item.Status == AppointmentStatus.Confirmed)
                                         {
                                             <form asp-action="ChangeAppointmentStatus" method="post" class="d-inline">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@item.Id" />
-                                                <input type="hidden" name="status" value="2" />
+                                                <input type="hidden" name="status" value="@AppointmentStatus.Completed" />
                                                 <button type="submit" class="btn btn-sm btn-outline-info" title="Hoàn thành"><i class="bi bi-check2-all"></i></button>
                                             </form>
                                         }
                                         <button class="btn btn-sm btn-outline-primary btn-edit-appointment" data-id="@item.Id" title="Sửa"><i class="bi bi-pencil-square"></i></button>
-                                        <button class="btn btn-sm btn-outline-danger btn-delete-appointment" data-id="@item.Id" title="Xóa"><i class="bi bi-trash"></i></button>
+                                        <form asp-action="DeleteAppointment" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa lịch hẹn này?');">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa"><i class="bi bi-trash"></i></button>
+                                        </form>
                                     </div>
                                 </td>
                             </tr>
@@ -241,15 +244,6 @@
                         </div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Trạng thái</label>
-                        <select class="form-select" id="AppointmentStatus" name="Status">
-                            <option value="0">Chờ xác nhận</option>
-                            <option value="1">Đã xác nhận</option>
-                            <option value="2">Đã hoàn thành</option>
-                            <option value="3">Đã hủy</option>
-                        </select>
-                    </div>
-                    <div class="mb-3">
                         <label class="form-label">Lý do / Ghi chú</label>
                         <textarea class="form-control" id="AppointmentReason" name="Reason" rows="2" placeholder="Lý do khám hoặc ghi chú"></textarea>
                         <span class="text-danger small" data-valmsg-for="Reason" data-valmsg-replace="true"></span>
@@ -278,7 +272,6 @@
             $('#AppointmentDate').val(new Date().toISOString().split('T')[0]);
             $('#AppointmentTime').val('09:00');
             $('#AppointmentPackageId').prop('disabled', true).val('');
-            $('#AppointmentStatus').val('0');
             $('.service-checkbox').prop('checked', false).prop('disabled', false);
             $('#appointmentForm button[type="submit"]').prop('disabled', false);
             $('[data-valmsg-for="PackageId"]').text('');
@@ -348,7 +341,6 @@
                         $('#AppointmentDate').val(res.appointmentDate);
                         $('#AppointmentTime').val(res.appointmentTime);
                         $('#AppointmentReason').val(res.reason);
-                        $('#AppointmentStatus').val(res.status);
                         if (res.packageId) {
                             $('#AppointmentPackageId').val(res.packageId);
                             $('#ServicePackageId').val(res.packageId);
@@ -367,17 +359,6 @@
                         new bootstrap.Modal('#appointmentModal').show();
                     }
                 });
-            });
-
-            $(document).on('click', '.btn-delete-appointment', function() {
-                var id = $(this).data('id');
-                if (confirm('Bạn có chắc chắn muốn xóa lịch hẹn này?')) {
-                    $.post('/Admin/DeleteAppointment/' + id, {
-                        __RequestVerificationToken: $('input[name="__RequestVerificationToken"]').val()
-                    }, function(res) {
-                        location.reload();
-                    });
-                }
             });
 
             $('#appointmentForm').on('submit', function (e) {

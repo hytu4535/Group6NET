@@ -1,0 +1,52 @@
+@model IEnumerable<PetManagementSystem.Models.VaccinationRecord>
+@{
+    var pet = ViewBag.Pet as PetManagementSystem.Models.Pet;
+    ViewData["Title"] = $"Lịch sử tiêm phòng - {pet?.Name}";
+}
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">Lịch sử tiêm phòng</h2>
+            <p class="text-muted mb-0">Thú cưng: <strong>@pet?.Name</strong></p>
+        </div>
+        <a asp-controller="Pets" asp-action="Details" asp-route-id="@pet?.Id" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i> Hồ sơ sức khỏe
+        </a>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Vắc-xin</th>
+                        <th>Số lô</th>
+                        <th>Ngày tiêm</th>
+                        <th>Mũi nhắc tiếp theo</th>
+                        <th>Bác sĩ / Người tiêm</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Any())
+                    {
+                        @foreach (var record in Model)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@record.VaccineName</td>
+                                <td>@(record.BatchNumber ?? "—")</td>
+                                <td>@record.AdministeredDate.ToString("dd/MM/yyyy")</td>
+                                <td>@record.NextDueDate.ToString("dd/MM/yyyy")</td>
+                                <td>@(record.Veterinarian?.User?.FullName ?? "Chưa cập nhật")</td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="5" class="text-center text-muted py-4">Chưa có lịch sử tiêm phòng.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

@@ -29,12 +29,12 @@
     <!-- Bootstrap Nav Pills for 2 Tabs -->
     <ul class="nav nav-pills justify-content-center mb-4 gap-2" id="serviceTabs" role="tablist">
         <li class="nav-item" role="presentation">
-            <button class="nav-link active px-4 py-2 rounded-pill fw-semibold shadow-sm" id="packages-tab" data-bs-toggle="pill" data-bs-target="#packages-pane" type="button" role="tab" aria-controls="packages-pane" aria-selected="true">
+            <button class="nav-link @(!Model.ServicesTabActive ? "active" : "") px-4 py-2 rounded-pill fw-semibold shadow-sm" id="packages-tab" data-bs-toggle="pill" data-bs-target="#packages-pane" type="button" role="tab" aria-controls="packages-pane" aria-selected="@(!Model.ServicesTabActive)">
                 <i class="bi bi-box-seam me-2"></i> Gói Dịch Vụ Combo
             </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link px-4 py-2 rounded-pill fw-semibold shadow-sm" id="services-tab" data-bs-toggle="pill" data-bs-target="#services-pane" type="button" role="tab" aria-controls="services-pane" aria-selected="false">
+            <button class="nav-link @(Model.ServicesTabActive ? "active" : "") px-4 py-2 rounded-pill fw-semibold shadow-sm" id="services-tab" data-bs-toggle="pill" data-bs-target="#services-pane" type="button" role="tab" aria-controls="services-pane" aria-selected="@Model.ServicesTabActive">
                 <i class="bi bi-scissors me-2"></i> Dịch Vụ Lẻ
             </button>
         </li>
@@ -42,7 +42,7 @@
 
     <div class="tab-content" id="serviceTabsContent">
         <!-- TAB 1: GÓI DỊCH VỤ COMBO -->
-        <div class="tab-pane fade show active" id="packages-pane" role="tabpanel" aria-labelledby="packages-tab">
+        <div class="tab-pane fade @(!Model.ServicesTabActive ? "show active" : "")" id="packages-pane" role="tabpanel" aria-labelledby="packages-tab">
             @if (Model.Packages == null || !Model.Packages.Any())
             {
                 <div class="alert alert-info text-center py-4">
@@ -134,11 +134,49 @@
         </div>
 
         <!-- TAB 2: DỊCH VỤ LẺ -->
-        <div class="tab-pane fade" id="services-pane" role="tabpanel" aria-labelledby="services-tab">
+        <div class="tab-pane fade @(Model.ServicesTabActive ? "show active" : "")" id="services-pane" role="tabpanel" aria-labelledby="services-tab">
+            <form asp-controller="Service" asp-action="Index" method="get" class="card border-0 shadow-sm rounded-4 mb-4">
+                <input type="hidden" name="tab" value="services" />
+                <div class="card-body">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <i class="bi bi-funnel text-primary"></i>
+                        <h5 class="fw-bold mb-0">Lọc dịch vụ theo thuộc tính</h5>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label for="serviceSearch" class="form-label">Tên hoặc mô tả</label>
+                            <input id="serviceSearch" type="search" name="search" value="@Model.Search" class="form-control" placeholder="Nhập từ khóa" />
+                        </div>
+                        <div class="col-md-2">
+                            <label for="minPrice" class="form-label">Giá từ</label>
+                            <input id="minPrice" type="number" min="0" step="1000" name="minPrice" value="@Model.MinPrice" class="form-control" />
+                        </div>
+                        <div class="col-md-2">
+                            <label for="maxPrice" class="form-label">Giá đến</label>
+                            <input id="maxPrice" type="number" min="0" step="1000" name="maxPrice" value="@Model.MaxPrice" class="form-control" />
+                        </div>
+                        <div class="col-md-2">
+                            <label for="minDuration" class="form-label">Thời lượng từ (phút)</label>
+                            <input id="minDuration" type="number" min="1" name="minDuration" value="@Model.MinDuration" class="form-control" />
+                        </div>
+                        <div class="col-md-2">
+                            <label for="maxDuration" class="form-label">Thời lượng đến (phút)</label>
+                            <input id="maxDuration" type="number" min="1" name="maxDuration" value="@Model.MaxDuration" class="form-control" />
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 mt-3">
+                        <a asp-controller="Service" asp-action="Index" asp-route-tab="services" class="btn btn-outline-secondary">Xóa bộ lọc</a>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-search me-1"></i>Áp dụng</button>
+                    </div>
+                </div>
+            </form>
             @if (Model.Services == null || !Model.Services.Any())
             {
                 <div class="alert alert-info text-center py-4">
-                    <i class="bi bi-info-circle fs-4 d-block mb-2"></i> Hiện tại chưa có dịch vụ lẻ nào.
+                    <i class="bi bi-info-circle fs-4 d-block mb-2"></i>
+                    @(Model.Search != null || Model.MinPrice.HasValue || Model.MaxPrice.HasValue || Model.MinDuration.HasValue || Model.MaxDuration.HasValue
+                        ? "Không tìm thấy dịch vụ phù hợp với bộ lọc."
+                        : "Hiện tại chưa có dịch vụ lẻ nào.")
                 </div>
             }
             else

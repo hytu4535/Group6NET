@@ -18,10 +18,53 @@
     </div>
 }
 
-<div class="d-flex justify-content-end mb-3">
+<div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-action="VaccinationRecords" asp-route-petId="@ViewBag.SelectedPetId" class="btn btn-outline-success">
+            <i class="bi bi-shield-check me-1"></i> Xem lịch sử tiêm phòng
+        </a>
+        <a asp-action="MedicalPrescriptions" asp-route-petId="@ViewBag.SelectedPetId" class="btn btn-outline-primary">
+            <i class="bi bi-capsule me-1"></i> Xem đơn thuốc
+        </a>
+    </div>
     <button type="button" class="btn btn-primary rounded-3 px-3 py-2" data-bs-toggle="modal" data-bs-target="#healthRecordModal" onclick="resetHealthRecordForm()">
         <i class="bi bi-plus-circle me-1"></i> Tạo hồ sơ sức khỏe
     </button>
+</div>
+
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body">
+        <form asp-action="PetHealthRecords" method="get" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label for="healthRecordPetFilter" class="form-label">Thú cưng</label>
+                <select id="healthRecordPetFilter" name="petId" class="form-select">
+                    <option value="">Tất cả thú cưng</option>
+                    @foreach (var pet in pets)
+                    {
+                        <option value="@pet.Id" selected="@(ViewBag.SelectedPetId is int selectedHealthPetId && selectedHealthPetId == pet.Id)">
+                            @pet.Name (@pet.Species) — @(pet.User?.FullName ?? pet.User?.Username ?? "Chưa có chủ nuôi")
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="healthRecordSearch" class="form-label">Tìm kiếm</label>
+                <input id="healthRecordSearch" type="search" name="search" value="@ViewBag.Search" class="form-control" placeholder="Tên thú cưng, chẩn đoán..." />
+            </div>
+            <div class="col-md-2">
+                <label for="visitDateFrom" class="form-label">Khám từ ngày</label>
+                <input id="visitDateFrom" type="date" name="visitDateFrom" value="@ViewBag.VisitDateFrom" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <label for="visitDateTo" class="form-label">Đến ngày</label>
+                <input id="visitDateTo" type="date" name="visitDateTo" value="@ViewBag.VisitDateTo" class="form-control" />
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <a asp-action="PetHealthRecords" class="btn btn-outline-secondary">Xóa lọc</a>
+                <button type="submit" class="btn btn-outline-primary flex-grow-1"><i class="bi bi-funnel me-1"></i>Lọc</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 <div class="card shadow-sm border-0">
@@ -53,7 +96,7 @@
                         int index = 1;
                         foreach (var item in Model)
                         {
-                            <tr>
+                            <tr id="health-record-@item.Id">
                                 <td>@(index++)</td>
                                 <td class="fw-semibold">@(item.Pet != null ? item.Pet.Name : "N/A")</td>
                                 <td>@(item.Pet?.User?.FullName ?? item.Pet?.User?.Username ?? "N/A")</td>

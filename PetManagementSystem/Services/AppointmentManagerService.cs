@@ -82,7 +82,7 @@ public class AppointmentManagerService(
             var existingSlotCount = await dbContext.Appointments
                 .CountAsync(a => a.AppointmentDate.Date == model.AppointmentDate.Date &&
                                  a.AppointmentTime.Hours == model.AppointmentTime.Hours &&
-                                 a.Status != 5); // Status 5 = Cancelled
+                                 a.Status != AppointmentStatus.Cancelled);
 
             if (existingSlotCount >= MaxCapacityPerSlot)
             {
@@ -93,7 +93,7 @@ public class AppointmentManagerService(
             var dayAppointments = await dbContext.Appointments
                 .Where(a => a.PetId == model.PetId &&
                                a.AppointmentDate.Date == model.AppointmentDate.Date &&
-                               a.Status != 5)
+                               a.Status != AppointmentStatus.Cancelled)
                 .ToListAsync();
 
             var petOverlap = dayAppointments.Any(a => Math.Abs((a.AppointmentTime - model.AppointmentTime).TotalHours) < 1.5);
@@ -115,7 +115,7 @@ public class AppointmentManagerService(
                     AppointmentDate = model.AppointmentDate.Date,
                     AppointmentTime = model.AppointmentTime,
                     Reason = model.Reason,
-                    Status = 0 // Pending (Chờ xác nhận)
+                    Status = AppointmentStatus.Pending
                 };
 
                 dbContext.Appointments.Add(appointment);
@@ -168,18 +168,17 @@ public class AppointmentManagerService(
                 return ServiceResult.Fail("Bạn không có quyền hủy lịch hẹn này.");
             }
 
-            // Check Status: Can only cancel if Pending (1) or Confirmed (2)
-            if (appointment.Status == 3)
-            {
-                return ServiceResult.Fail("Không thể hủy lịch hẹn đang trong quá trình khám.");
-            }
-            if (appointment.Status == 4)
+            if (appointment.Status == AppointmentStatus.Completed)
             {
                 return ServiceResult.Fail("Không thể hủy lịch hẹn đã hoàn thành.");
             }
-            if (appointment.Status == 5)
+            if (appointment.Status == AppointmentStatus.Cancelled)
             {
                 return ServiceResult.Fail("Lịch hẹn này đã bị hủy trước đó.");
+            }
+            if (appointment.Status != AppointmentStatus.Pending && appointment.Status != AppointmentStatus.Confirmed)
+            {
+                return ServiceResult.Fail("Trạng thái lịch hẹn không hợp lệ.");
             }
 
             // Check time constraint for User cancellation (e.g., at least 24h before appointment time)
@@ -192,7 +191,7 @@ public class AppointmentManagerService(
                 }
             }
 
-            appointment.Status = 5; // Cancelled
+            appointment.Status = AppointmentStatus.Cancelled;
             appointment.CancelledBy = cancelledBy;
             appointment.CancelReason = cancelReason;
 
@@ -216,6 +215,14 @@ public class AppointmentManagerService(
             if (appointment == null)
             {
                 return ServiceResult.Fail("Không tìm thấy lịch hẹn.");
+            }
+
+            var canAdvance =
+                appointment.Status == AppointmentStatus.Pending && newStatus == AppointmentStatus.Confirmed ||
+                appointment.Status == AppointmentStatus.Confirmed && newStatus == AppointmentStatus.Completed;
+            if (!canAdvance)
+            {
+                return ServiceResult.Fail("Không thể chuyển trạng thái lịch hẹn lùi hoặc bỏ qua bước.");
             }
 
             appointment.Status = newStatus;

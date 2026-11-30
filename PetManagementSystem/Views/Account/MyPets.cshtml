@@ -183,7 +183,12 @@
                     const weight = pet.weightKg == null ? 'Chưa cập nhật' : `${pet.weightKg} kg`;
                     details.textContent = `Loài: ${pet.species} · Giống: ${breed} · Cân nặng: ${weight}`;
                     const actions = document.createElement('div');
-                    actions.className = 'd-flex gap-2 mt-auto';
+                    actions.className = 'd-flex flex-wrap gap-2 mt-auto';
+
+                    const healthButton = document.createElement('a');
+                    healthButton.className = 'btn btn-outline-success btn-sm';
+                    healthButton.href = `/Pets/Details/${encodeURIComponent(pet.id)}`;
+                    healthButton.innerHTML = '<i class="bi bi-heart-pulse me-1"></i>Hồ sơ sức khỏe';
 
                     const editButton = document.createElement('button');
                     editButton.type = 'button';
@@ -199,7 +204,7 @@
                     deleteButton.dataset.petId = pet.id;
                     deleteButton.textContent = 'Xóa';
 
-                    actions.append(editButton, deleteButton);
+                    actions.append(healthButton, editButton, deleteButton);
                     body.append(name, details, actions);
                     contentColumn.append(body);
                     row.append(imageColumn, contentColumn);

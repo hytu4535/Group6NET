@@ -9,6 +9,8 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h2 class="fw-bold text-primary">Hồ sơ thú cưng: @Model.Name</h2>
         <div class="d-flex gap-2">
+            <a asp-controller="Pets" asp-action="VaccinationHistory" asp-route-id="@Model.Id" class="btn btn-outline-success btn-sm"><i class="bi bi-shield-check"></i> Xem lịch sử tiêm phòng</a>
+            <a asp-controller="Pets" asp-action="Prescriptions" asp-route-id="@Model.Id" class="btn btn-outline-primary btn-sm"><i class="bi bi-capsule"></i> Xem đơn thuốc</a>
             <a asp-controller="Appointment" asp-action="Book" class="btn btn-warning text-white btn-sm"><i class="bi bi-calendar-plus"></i> Đặt lịch khám</a>
             @if (User.IsInRole("admin"))
             {
@@ -170,7 +172,7 @@
                             @foreach (var hr in healthRecords)
                             {
                                 <div class="accordion-item">
-                                    <h2 class="accordion-header" id="heading_@hr.Id">
+                                    <h2 class="accordion-header" id="health-record-@hr.Id">
                                         <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse_@hr.Id" aria-expanded="false" aria-controls="collapse_@hr.Id">
                                             Ngày khám: @hr.VisitDate.ToString("dd/MM/yyyy") - Chẩn đoán: @hr.Diagnosis
                                         </button>

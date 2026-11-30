@@ -18,7 +18,8 @@ namespace PetManagementSystem.Controllers
       IFeedbackService feedbackService,
       IUserRepository userRepository,
       ICustomerService customerService,
-      IDashboardService dashboardService) : Controller
+      IDashboardService dashboardService,
+      ILogger<AdminController> logger) : Controller
 
     {
         private const long MaximumAvatarRequestBytes =
@@ -343,10 +344,51 @@ namespace PetManagementSystem.Controllers
         }
 
         // Service & Medical - 3 Trang yêu cầu chính
-        public async Task<IActionResult> Services()
+        public async Task<IActionResult> Services(
+            string? search,
+            decimal? minPrice,
+            decimal? maxPrice,
+            int? minDuration,
+            int? maxDuration,
+            byte? status)
         {
             SetNav("Quản lý Dịch vụ", "Services", "ServiceMedical");
-            var services = await context.Services.AsNoTracking().ToListAsync();
+            var query = context.Services.AsNoTracking().AsQueryable();
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var keyword = search.Trim();
+                query = query.Where(service =>
+                    service.Name.Contains(keyword) ||
+                    (service.Description != null && service.Description.Contains(keyword)));
+            }
+            if (minPrice.HasValue)
+            {
+                query = query.Where(service => service.Price >= minPrice.Value);
+            }
+            if (maxPrice.HasValue)
+            {
+                query = query.Where(service => service.Price <= maxPrice.Value);
+            }
+            if (minDuration.HasValue)
+            {
+                query = query.Where(service => service.DurationMinutes >= minDuration.Value);
+            }
+            if (maxDuration.HasValue)
+            {
+                query = query.Where(service => service.DurationMinutes <= maxDuration.Value);
+            }
+            if (status.HasValue)
+            {
+                query = query.Where(service => service.Status == status.Value);
+            }
+
+            var services = await query.OrderBy(service => service.Name).ToListAsync();
+            ViewBag.Search = search;
+            ViewBag.MinPrice = minPrice;
+            ViewBag.MaxPrice = maxPrice;
+            ViewBag.MinDuration = minDuration;
+            ViewBag.MaxDuration = maxDuration;
+            ViewBag.SelectedStatus = status;
             return View(services);
         }
 
@@ -773,6 +815,20 @@ namespace PetManagementSystem.Controllers
                 return RedirectToAction(nameof(Appointments));
             }
 
+            var canAdvance =
+                appt.Status == AppointmentStatus.Pending && status == AppointmentStatus.Confirmed ||
+                appt.Status == AppointmentStatus.Confirmed && status == AppointmentStatus.Completed;
+            if (!canAdvance)
+            {
+                const string errorMessage = "Không thể chuyển trạng thái lịch hẹn lùi hoặc bỏ qua bước.";
+                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                {
+                    return Json(new { success = false, message = errorMessage });
+                }
+                TempData["Error"] = errorMessage;
+                return RedirectToAction(nameof(Appointments));
+            }
+
             appt.Status = status;
             await context.SaveChangesAsync();
 
@@ -792,7 +848,7 @@ namespace PetManagementSystem.Controllers
 
             bool isPetBusy = await context.Appointments
                 .AsNoTracking()
-                .AnyAsync(a => a.Id != model.Id && a.PetId == model.PetId && a.AppointmentDate == model.AppointmentDate && a.Status != 3);
+                .AnyAsync(a => a.Id != model.Id && a.PetId == model.PetId && a.AppointmentDate == model.AppointmentDate && a.Status != AppointmentStatus.Cancelled);
 
             if (isPetBusy)
             {
@@ -805,7 +861,7 @@ namespace PetManagementSystem.Controllers
 
             bool isDoctorBusy = await context.Appointments
                 .AsNoTracking()
-                .AnyAsync(a => a.Id != model.Id && a.VetId == model.VetId && a.AppointmentDate == model.AppointmentDate && a.Status != 3 && model.VetId != null);
+                .AnyAsync(a => a.Id != model.Id && a.VetId == model.VetId && a.AppointmentDate == model.AppointmentDate && a.Status != AppointmentStatus.Cancelled && model.VetId != null);
 
             if (isDoctorBusy)
             {
@@ -848,6 +904,7 @@ namespace PetManagementSystem.Controllers
 
             if (model.Id == 0)
             {
+                model.Status = AppointmentStatus.Pending;
                 context.Appointments.Add(model);
                 await context.SaveChangesAsync();
                 TempData["Success"] = "Tạo lịch hẹn thành công!";
@@ -866,7 +923,6 @@ namespace PetManagementSystem.Controllers
                     existing.AppointmentDate = model.AppointmentDate;
                     existing.AppointmentTime = model.AppointmentTime;
                     existing.Reason = model.Reason;
-                    existing.Status = model.Status;
 
                     context.AppointmentServices.RemoveRange(existing.AppointmentServices);
                     await context.SaveChangesAsync();
@@ -943,16 +999,50 @@ namespace PetManagementSystem.Controllers
         public async Task<IActionResult> DeleteAppointment(int id)
         {
             var appt = await context.Appointments.FindAsync(id);
-            if (appt != null)
+            if (appt is null)
             {
+                TempData["Error"] = "Không tìm thấy lịch hẹn cần xóa.";
+                return RedirectToAction(nameof(Appointments));
+            }
+
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            try
+            {
+                var healthRecords = await context.PetHealthRecords
+                    .Where(record => record.AppointmentId == id)
+                    .ToListAsync();
+                foreach (var record in healthRecords)
+                {
+                    record.AppointmentId = null;
+                }
+
+                var notifications = await context.Notifications
+                    .Where(notification => notification.AppointmentId == id)
+                    .ToListAsync();
+                foreach (var notification in notifications)
+                {
+                    notification.AppointmentId = null;
+                }
+
+                await context.SaveChangesAsync();
+
+                var appointmentServices = await context.AppointmentServices
+                    .Where(service => service.AppointmentId == id)
+                    .ToListAsync();
+                context.AppointmentServices.RemoveRange(appointmentServices);
                 context.Appointments.Remove(appt);
                 await context.SaveChangesAsync();
-                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
-                {
-                    return Json(new { success = true, message = "Xóa lịch hẹn thành công!" });
-                }
+                await transaction.CommitAsync();
+
                 TempData["Success"] = "Xóa lịch hẹn thành công!";
             }
+            catch (DbUpdateException ex)
+            {
+                await transaction.RollbackAsync();
+                logger.LogError(ex, "Lỗi cơ sở dữ liệu khi xóa lịch hẹn ID {AppointmentId}.", id);
+                TempData["Error"] = "Không thể xóa lịch hẹn do còn dữ liệu liên quan. Vui lòng kiểm tra và thử lại.";
+            }
+
             return RedirectToAction(nameof(Appointments));
         }
 
@@ -968,7 +1058,11 @@ namespace PetManagementSystem.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> PetHealthRecords(int? petId)
+        public async Task<IActionResult> PetHealthRecords(
+            int? petId,
+            string? search,
+            DateTime? visitDateFrom,
+            DateTime? visitDateTo)
         {
             SetNav("Hồ sơ sức khỏe", "PetHealthRecords", "ServiceMedical");
             var selectedPet = petId is > 0
@@ -992,8 +1086,28 @@ namespace PetManagementSystem.Controllers
             {
                 healthRecordsQuery = healthRecordsQuery.Where(h => h.PetId == selectedPet.Id);
             }
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var keyword = search.Trim();
+                healthRecordsQuery = healthRecordsQuery.Where(record =>
+                    (record.Pet != null &&
+                        ((record.Pet.Name != null && record.Pet.Name.Contains(keyword)) ||
+                         (record.Pet.User != null && record.Pet.User.FullName != null && record.Pet.User.FullName.Contains(keyword)))) ||
+                    record.Diagnosis!.Contains(keyword) ||
+                    record.Treatment!.Contains(keyword));
+            }
+            if (visitDateFrom.HasValue)
+            {
+                healthRecordsQuery = healthRecordsQuery.Where(record => record.VisitDate >= visitDateFrom.Value.Date);
+            }
+            if (visitDateTo.HasValue)
+            {
+                healthRecordsQuery = healthRecordsQuery.Where(record => record.VisitDate <= visitDateTo.Value.Date);
+            }
 
-            var healthRecords = await healthRecordsQuery.ToListAsync();
+            var healthRecords = await healthRecordsQuery
+                .OrderByDescending(record => record.VisitDate)
+                .ToListAsync();
             ViewBag.Pets = await context.Pets
                 .Include(p => p.User)
                 .AsNoTracking()
@@ -1001,6 +1115,9 @@ namespace PetManagementSystem.Controllers
             ViewBag.Veterinarians = await context.Veterinarians.Include(v => v.User).AsNoTracking().ToListAsync();
             ViewBag.SelectedPet = selectedPet;
             ViewBag.SelectedPetId = selectedPet?.Id;
+            ViewBag.Search = search;
+            ViewBag.VisitDateFrom = visitDateFrom?.ToString("yyyy-MM-dd");
+            ViewBag.VisitDateTo = visitDateTo?.ToString("yyyy-MM-dd");
             return View(healthRecords);
         }
 
@@ -1130,12 +1247,19 @@ namespace PetManagementSystem.Controllers
                 return NotFound();
             }
 
-            var vaccinationRecords = await context.VaccinationRecords
+            var vaccinationRecordsQuery = context.VaccinationRecords
                 .Include(v => v.Pet)
                     .ThenInclude(p => p!.User)
                 .Include(v => v.Veterinarian)
                     .ThenInclude(vt => vt!.User)
                 .AsNoTracking()
+                .AsQueryable();
+            if (petId.HasValue)
+            {
+                vaccinationRecordsQuery = vaccinationRecordsQuery.Where(v => v.PetId == petId.Value);
+            }
+            var vaccinationRecords = await vaccinationRecordsQuery
+                .OrderByDescending(v => v.AdministeredDate)
                 .ToListAsync();
 
             ViewBag.Pets = pets;
@@ -1248,10 +1372,19 @@ namespace PetManagementSystem.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> MedicalPrescriptions()
+        public async Task<IActionResult> MedicalPrescriptions(int? petId)
         {
             SetNav("Đơn thuốc", "MedicalPrescriptions", "ServiceMedical");
-            var prescriptions = await context.MedicalPrescriptions
+            var pets = await context.Pets
+                .Include(pet => pet.User)
+                .AsNoTracking()
+                .ToListAsync();
+            if (petId is > 0 && pets.All(pet => pet.Id != petId.Value))
+            {
+                return NotFound();
+            }
+
+            var prescriptionsQuery = context.MedicalPrescriptions
                 .Include(m => m.PetHealthRecord)
                     .ThenInclude(r => r!.Pet)
                         .ThenInclude(p => p!.User)
@@ -1259,13 +1392,31 @@ namespace PetManagementSystem.Controllers
                     .ThenInclude(r => r!.Veterinarian)
                         .ThenInclude(v => v!.User)
                 .AsNoTracking()
+                .AsQueryable();
+            if (petId.HasValue)
+            {
+                prescriptionsQuery = prescriptionsQuery
+                    .Where(prescription => prescription.PetHealthRecord != null &&
+                        prescription.PetHealthRecord.PetId == petId.Value);
+            }
+
+            var prescriptions = await prescriptionsQuery
+                .OrderByDescending(prescription => prescription.PetHealthRecord!.VisitDate)
                 .ToListAsync();
 
-            ViewBag.HealthRecords = await context.PetHealthRecords
+            var healthRecordsQuery = context.PetHealthRecords
                 .Include(r => r.Pet)
                     .ThenInclude(p => p!.User)
                 .AsNoTracking()
-                .ToListAsync();
+                .AsQueryable();
+            if (petId.HasValue)
+            {
+                healthRecordsQuery = healthRecordsQuery.Where(record => record.PetId == petId.Value);
+            }
+
+            ViewBag.Pets = pets;
+            ViewBag.SelectedPetId = petId;
+            ViewBag.HealthRecords = await healthRecordsQuery.ToListAsync();
             return View(prescriptions);
         }
 

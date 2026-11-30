@@ -25,7 +25,7 @@ public class Appointment
 
     public string? Reason { get; set; }
 
-    public byte Status { get; set; } = 1;
+    public byte Status { get; set; } = AppointmentStatus.Pending;
 
     [NotMapped]
     public string? CancelledBy { get; set; }
@@ -41,4 +41,12 @@ public class Appointment
     public Veterinarian? Vet { get => Veterinarian; set => Veterinarian = value; }
 
     public ICollection<AppointmentService> AppointmentServices { get; set; } = new List<AppointmentService>();
+}
+
+public static class AppointmentStatus
+{
+    public const byte Pending = 0;
+    public const byte Confirmed = 1;
+    public const byte Completed = 2;
+    public const byte Cancelled = 3;
 }

@@ -33,19 +33,16 @@
                         <strong>Trạng thái:</strong>
                         @switch (Model.Status)
                         {
-                            case 1:
+                            case AppointmentStatus.Pending:
                                 <span class="badge bg-warning text-dark">Chờ xác nhận</span>
                                 break;
-                            case 2:
+                            case AppointmentStatus.Confirmed:
                                 <span class="badge bg-success">Đã xác nhận</span>
                                 break;
-                            case 3:
-                                <span class="badge bg-info">Đang khám</span>
-                                break;
-                            case 4:
+                            case AppointmentStatus.Completed:
                                 <span class="badge bg-primary">Hoàn thành</span>
                                 break;
-                            case 5:
+                            case AppointmentStatus.Cancelled:
                                 <span class="badge bg-danger">Đã hủy (@Model.CancelledBy - @Model.CancelReason)</span>
                                 break;
                             default:
@@ -74,8 +71,7 @@
                         <p class="text-muted">Không có dịch vụ đi kèm.</p>
                     }
 
-                    <!-- Nút hủy lịch hẹn nếu trạng thái là Pending (1) hoặc Confirmed (2) -->
-                    @if (Model.Status == 1 || Model.Status == 2)
+                    @if (Model.Status == AppointmentStatus.Pending || Model.Status == AppointmentStatus.Confirmed)
                     {
                         <div class="mt-4 pt-3 border-top">
                             <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#cancelModal">

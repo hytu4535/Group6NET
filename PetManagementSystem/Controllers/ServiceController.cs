@@ -17,11 +17,45 @@ public class ServiceController : Controller
         _dbContext = dbContext;
     }
 
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(
+        string? search,
+        decimal? minPrice,
+        decimal? maxPrice,
+        int? minDuration,
+        int? maxDuration,
+        string? tab)
     {
-        var services = await _dbContext.Services
+        var servicesQuery = _dbContext.Services
             .Where(s => s.Status == 1)
             .AsNoTracking()
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var keyword = search.Trim();
+            servicesQuery = servicesQuery.Where(s =>
+                s.Name.Contains(keyword) ||
+                (s.Description != null && s.Description.Contains(keyword)));
+        }
+        if (minPrice.HasValue)
+        {
+            servicesQuery = servicesQuery.Where(s => s.Price >= minPrice.Value);
+        }
+        if (maxPrice.HasValue)
+        {
+            servicesQuery = servicesQuery.Where(s => s.Price <= maxPrice.Value);
+        }
+        if (minDuration.HasValue)
+        {
+            servicesQuery = servicesQuery.Where(s => s.DurationMinutes >= minDuration.Value);
+        }
+        if (maxDuration.HasValue)
+        {
+            servicesQuery = servicesQuery.Where(s => s.DurationMinutes <= maxDuration.Value);
+        }
+
+        var services = await servicesQuery
+            .OrderBy(s => s.Name)
             .ToListAsync();
 
         var packages = await _dbContext.ServicePackages
@@ -45,7 +79,13 @@ public class ServiceController : Controller
         var viewModel = new ServiceIndexViewModel
         {
             Services = services,
-            Packages = packages
+            Packages = packages,
+            Search = search,
+            MinPrice = minPrice,
+            MaxPrice = maxPrice,
+            MinDuration = minDuration,
+            MaxDuration = maxDuration,
+            ServicesTabActive = string.Equals(tab, "services", StringComparison.OrdinalIgnoreCase)
         };
 
         return View(viewModel);

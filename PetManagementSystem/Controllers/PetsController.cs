@@ -1,13 +1,16 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using PetManagementSystem.Data;
 using PetManagementSystem.Models;
 using PetManagementSystem.Services;
 using PetManagementSystem.ViewModels;
+using System.Security.Claims;
 
 namespace PetManagementSystem.Controllers;
 
 [Authorize]
-public class PetsController(IPetService petService) : Controller
+public class PetsController(IPetService petService, AppDbContext dbContext) : Controller
 {
     private const long MaximumAvatarRequestBytes =
         RecognitionImageFileAttribute.MaximumFileSizeBytes + 64 * 1024;
@@ -23,10 +26,67 @@ public class PetsController(IPetService petService) : Controller
     // GET: /Pets/Details/5
     public async Task<IActionResult> Details(int id)
     {
-        var pet = await petService.GetPetByIdAsync(id);
+        var pet = await GetAccessiblePetQuery(id).FirstOrDefaultAsync();
         if (pet is null) return NotFound();
 
+        ViewBag.HealthRecords = await dbContext.PetHealthRecords
+            .Include(record => record.MedicalPrescriptions)
+            .Include(record => record.Veterinarian)
+                .ThenInclude(vet => vet!.User)
+            .AsNoTracking()
+            .Where(record => record.PetId == id)
+            .OrderByDescending(record => record.VisitDate)
+            .ToListAsync();
+        ViewBag.VaccinationRecords = await dbContext.VaccinationRecords
+            .Include(record => record.Veterinarian)
+                .ThenInclude(vet => vet!.User)
+            .AsNoTracking()
+            .Where(record => record.PetId == id)
+            .OrderByDescending(record => record.AdministeredDate)
+            .ToListAsync();
+        ViewBag.ActivePetPackage = pet.PetPackages
+            .Where(package => package.Status == 1 && package.EndDate >= DateTime.Now)
+            .OrderByDescending(package => package.EndDate)
+            .FirstOrDefault();
+
         return View(pet);
+    }
+
+    [HttpGet("/Pets/{id:int}/VaccinationHistory")]
+    public async Task<IActionResult> VaccinationHistory(int id)
+    {
+        var pet = await GetAccessiblePetQuery(id).FirstOrDefaultAsync();
+        if (pet is null) return NotFound();
+
+        var records = await dbContext.VaccinationRecords
+            .Include(record => record.Veterinarian)
+                .ThenInclude(vet => vet!.User)
+            .AsNoTracking()
+            .Where(record => record.PetId == id)
+            .OrderByDescending(record => record.AdministeredDate)
+            .ToListAsync();
+
+        ViewBag.Pet = pet;
+        return View(records);
+    }
+
+    [HttpGet("/Pets/{id:int}/Prescriptions")]
+    public async Task<IActionResult> Prescriptions(int id)
+    {
+        var pet = await GetAccessiblePetQuery(id).FirstOrDefaultAsync();
+        if (pet is null) return NotFound();
+
+        var prescriptions = await dbContext.MedicalPrescriptions
+            .Include(prescription => prescription.PetHealthRecord)
+            .AsNoTracking()
+            .Where(prescription => prescription.PetHealthRecord != null &&
+                prescription.PetHealthRecord.PetId == id)
+            .OrderByDescending(prescription => prescription.PetHealthRecord!.VisitDate)
+            .ThenBy(prescription => prescription.MedicationName)
+            .ToListAsync();
+
+        ViewBag.Pet = pet;
+        return View(prescriptions);
     }
 
     // GET: /Pets/Create
@@ -185,4 +245,29 @@ public class PetsController(IPetService petService) : Controller
             IsAvatar = image.IsAvatar
         })
         .ToList();
+
+    private IQueryable<Pet> GetAccessiblePetQuery(int petId)
+    {
+        var query = dbContext.Pets
+            .Where(pet => pet.Id == petId)
+            .Include(pet => pet.PetImages)
+            .Include(pet => pet.PetPackages)
+                .ThenInclude(package => package.ServicePackage)
+                    .ThenInclude(servicePackage => servicePackage!.ServicePackageServices)
+                        .ThenInclude(packageService => packageService.Service)
+            .AsQueryable();
+
+        if (User.IsInRole("admin"))
+        {
+            return query;
+        }
+
+        var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!int.TryParse(userIdValue, out var userId))
+        {
+            return query.Where(_ => false);
+        }
+
+        return query.Where(pet => pet.UserId == userId || pet.UserId == 0);
+    }
 }

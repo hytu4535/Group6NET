@@ -5,10 +5,41 @@
     var veterinarians = ViewBag.Veterinarians as List<PetManagementSystem.Models.Veterinarian> ?? new();
 }
 
-<div class="d-flex justify-content-end mb-3">
+<div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-action="PetHealthRecords" asp-route-petId="@ViewBag.SelectedPetId" class="btn btn-outline-primary">
+            <i class="bi bi-heart-pulse me-1"></i> Hồ sơ sức khỏe
+        </a>
+        <a asp-action="MedicalPrescriptions" asp-route-petId="@ViewBag.SelectedPetId" class="btn btn-outline-primary">
+            <i class="bi bi-capsule me-1"></i> Đơn thuốc
+        </a>
+    </div>
     <button type="button" class="btn btn-primary rounded-3 px-3 py-2" data-bs-toggle="modal" data-bs-target="#vaccinationRecordModal" onclick="resetVaccinationRecordForm()">
         <i class="bi bi-plus-circle me-1"></i> Tạo lịch sử tiêm phòng
     </button>
+</div>
+
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body">
+        <form asp-action="VaccinationRecords" method="get" class="row g-2 align-items-center">
+            <div class="col-md-9">
+                <label for="vaccinationPetFilter" class="form-label mb-1">Lọc theo thú cưng</label>
+                <select id="vaccinationPetFilter" name="petId" class="form-select">
+                    <option value="">Tất cả thú cưng</option>
+                    @foreach (var pet in pets)
+                    {
+                        <option value="@pet.Id" selected="@(ViewBag.SelectedPetId is int selectedPetId && selectedPetId == pet.Id)">
+                            @pet.Name (@pet.Species) — @(pet.User?.FullName ?? pet.User?.Username ?? "Chưa có chủ nuôi")
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2 align-self-end">
+                <button type="submit" class="btn btn-outline-primary flex-grow-1"><i class="bi bi-funnel me-1"></i>Lọc</button>
+                <a asp-action="VaccinationRecords" class="btn btn-outline-secondary">Xóa</a>
+            </div>
+        </form>
+    </div>
 </div>
 
 <div class="card shadow-sm border-0">
@@ -60,7 +91,9 @@
                     else
                     {
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-4">Chưa có lịch sử tiêm phòng nào trong hệ thống.</td>
+                            <td colspan="8" class="text-center text-muted py-4">
+                                @(ViewBag.SelectedPetId is int ? "Thú cưng này chưa có lịch sử tiêm phòng." : "Chưa có lịch sử tiêm phòng nào trong hệ thống.")
+                            </td>
                         </tr>
                     }
                 </tbody>
@@ -256,18 +289,6 @@
             {
                 <text>
                 new bootstrap.Modal('#@ViewBag.ShowModal').show();
-                </text>
-            }
-            @if (ViewBag.SelectedPetId is int selectedPetId)
-            {
-                <text>
-                resetVaccinationRecordForm();
-                $('#PetId').val('@selectedPetId').trigger('change');
-                $('#vaccinationRecordPetId').val('@selectedPetId');
-                new bootstrap.Modal('#vaccinationRecordModal').show();
-                var currentUrl = new URL(window.location.href);
-                currentUrl.searchParams.delete('petId');
-                window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
                 </text>
             }
         });
