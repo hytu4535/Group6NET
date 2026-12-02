@@ -1,10 +1,281 @@
+@model IReadOnlyList<PetManagementSystem.Models.Veterinarian>
+
 @{
-    ViewData["Title"] = "Bác sĩ thú y";
+    ViewData["Title"] = "Đội ngũ bác sĩ thú y";
+    var doctors = Model ?? [];
+    var experiencedDoctors = doctors.Count(doctor => doctor.YearsOfExperience >= 5);
+    var specialties = doctors
+        .Where(doctor => !string.IsNullOrWhiteSpace(doctor.Specialty))
+        .Select(doctor => doctor.Specialty!)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .Count();
 }
 
-<h2 class="mb-4">Danh sách Bác sĩ thú y</h2>
+<style>
+    .doctors-page {
+        padding: 2rem 0 3rem;
+    }
 
-<div class="alert alert-info">
-    Trang danh sách bác sĩ thú y đang được phát triển.
-    <!-- TODO: Fetch from Veterinarians table -->
-</div>
+    .doctors-hero {
+        position: relative;
+        overflow: hidden;
+        border-radius: 28px;
+        background: linear-gradient(135deg, #fff8f6 0%, #ffe8e5 55%, #ffd8d3 100%);
+        padding: clamp(2rem, 5vw, 4rem);
+        margin-bottom: 1.5rem;
+    }
+
+    .doctors-hero::after {
+        content: "";
+        position: absolute;
+        width: 230px;
+        height: 230px;
+        right: -70px;
+        top: -80px;
+        border-radius: 50%;
+        background: rgba(255, 123, 114, .14);
+    }
+
+    .doctors-hero-content {
+        position: relative;
+        z-index: 1;
+        max-width: 720px;
+    }
+
+    .eyebrow {
+        color: #e85d57;
+        font-size: .78rem;
+        font-weight: 800;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+    }
+
+    .doctors-hero h1 {
+        color: #4a2c2a;
+        font-weight: 800;
+        letter-spacing: -.03em;
+    }
+
+    .stat-card {
+        height: 100%;
+        border: 0;
+        border-radius: 20px;
+        background: #fff;
+        box-shadow: 0 8px 24px rgba(100, 54, 45, .07);
+        padding: 1.2rem 1.3rem;
+    }
+
+    .stat-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: #e85d57;
+        background: #fff0ee;
+        font-size: 1.2rem;
+    }
+
+    .doctor-card {
+        height: 100%;
+        overflow: hidden;
+        border: 1px solid rgba(232, 93, 87, .12);
+        border-radius: 24px;
+        background: #fff;
+        box-shadow: 0 10px 28px rgba(100, 54, 45, .08);
+        transition: transform .2s ease, box-shadow .2s ease;
+    }
+
+    .doctor-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 16px 34px rgba(100, 54, 45, .14);
+    }
+
+    .doctor-card-header {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: 1.5rem 1.5rem 1rem;
+        background: linear-gradient(180deg, #fff9f8 0%, #fff 100%);
+    }
+
+    .doctor-avatar {
+        width: 68px;
+        height: 68px;
+        flex: 0 0 68px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 22px;
+        color: #fff;
+        background: linear-gradient(135deg, #ff958d, #e85d57);
+        font-size: 1.35rem;
+        font-weight: 800;
+        box-shadow: 0 8px 18px rgba(232, 93, 87, .25);
+    }
+
+    .doctor-card-body {
+        padding: 0 1.5rem 1.5rem;
+    }
+
+    .doctor-details {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .75rem;
+        margin: 1.25rem 0;
+    }
+
+    .doctor-detail {
+        min-width: 0;
+        padding: .8rem;
+        border-radius: 14px;
+        background: #fff7f5;
+    }
+
+    .doctor-detail-label {
+        display: block;
+        margin-bottom: .2rem;
+        color: #946d68;
+        font-size: .72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+    }
+
+    .doctor-detail-value {
+        display: block;
+        overflow: hidden;
+        color: #4a2c2a;
+        font-size: .92rem;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .doctor-contact {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .55rem;
+        padding-top: 1rem;
+        border-top: 1px solid #f3e5e2;
+    }
+
+    .doctor-contact a {
+        color: #c94f4a;
+        font-size: .83rem;
+        text-decoration: none;
+    }
+
+    .doctor-contact a:hover {
+        color: #e85d57;
+        text-decoration: underline;
+    }
+
+    .empty-doctors {
+        border: 1px dashed #e8aaa4;
+        border-radius: 22px;
+        background: rgba(255, 255, 255, .75);
+        padding: 3rem 1rem;
+        text-align: center;
+    }
+
+    @@media (max-width: 575.98px) {
+        .doctors-page {
+            padding-top: 1rem;
+        }
+
+        .doctor-details {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+<main class="doctors-page">
+    <section class="doctors-hero">
+        <div class="doctors-hero-content">
+            <div class="eyebrow mb-2"><i class="bi bi-heart-pulse me-1"></i>Chăm sóc tận tâm</div>
+            <h1 class="display-5 mb-3">Đội ngũ bác sĩ thú y</h1>
+            <p class="lead text-secondary mb-0">
+                Những chuyên gia giàu kinh nghiệm luôn đồng hành cùng bạn trong hành trình chăm sóc sức khỏe và hạnh phúc của thú cưng.
+            </p>
+        </div>
+    </section>
+
+    <section class="row g-3 mb-4" aria-label="Tổng quan đội ngũ bác sĩ">
+        <div class="col-12 col-md-4">
+            <div class="stat-card d-flex align-items-center gap-3">
+                <span class="stat-icon"><i class="bi bi-people-fill"></i></span>
+                <div><div class="h4 mb-0 fw-bold">@doctors.Count</div><small class="text-muted">Bác sĩ đang hoạt động</small></div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="stat-card d-flex align-items-center gap-3">
+                <span class="stat-icon"><i class="bi bi-award-fill"></i></span>
+                <div><div class="h4 mb-0 fw-bold">@experiencedDoctors</div><small class="text-muted">Bác sĩ từ 5 năm kinh nghiệm</small></div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="stat-card d-flex align-items-center gap-3">
+                <span class="stat-icon"><i class="bi bi-stars"></i></span>
+                <div><div class="h4 mb-0 fw-bold">@specialties</div><small class="text-muted">Chuyên môn khác nhau</small></div>
+            </div>
+        </div>
+    </section>
+
+    @if (doctors.Count == 0)
+    {
+        <section class="empty-doctors">
+            <i class="bi bi-person-hearts display-5 text-danger"></i>
+            <h2 class="h4 mt-3">Chưa có bác sĩ đang hoạt động</h2>
+            <p class="text-muted mb-0">Thông tin đội ngũ sẽ được cập nhật sớm.</p>
+        </section>
+    }
+    else
+    {
+        <section class="row g-4" aria-label="Danh sách bác sĩ thú y">
+            @foreach (var doctor in doctors)
+            {
+                var user = doctor.User;
+                var name = string.IsNullOrWhiteSpace(user?.FullName) ? user?.Username ?? "Bác sĩ thú y" : user.FullName;
+                var initials = string.Join("", name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => part[0])).ToUpperInvariant();
+
+                <div class="col-12 col-lg-6">
+                    <article class="doctor-card">
+                        <div class="doctor-card-header">
+                            <div class="doctor-avatar" aria-hidden="true">@initials</div>
+                            <div class="min-w-0">
+                                <h2 class="h4 mb-1 text-truncate">@name</h2>
+                                <div class="text-muted small"><i class="bi bi-person-badge me-1"></i>@(user?.Role?.Name ?? "Bác sĩ thú y")</div>
+                            </div>
+                            <span class="badge rounded-pill bg-success-subtle text-success ms-auto">Đang hoạt động</span>
+                        </div>
+                        <div class="doctor-card-body">
+                            <div class="doctor-details">
+                                <div class="doctor-detail"><span class="doctor-detail-label">Chuyên môn</span><span class="doctor-detail-value" title="@(doctor.Specialty ?? "Chưa cập nhật")">@(doctor.Specialty ?? "Chưa cập nhật")</span></div>
+                                <div class="doctor-detail"><span class="doctor-detail-label">Kinh nghiệm</span><span class="doctor-detail-value">@(doctor.YearsOfExperience.HasValue ? $"{doctor.YearsOfExperience} năm" : "Chưa cập nhật")</span></div>
+                                <div class="doctor-detail"><span class="doctor-detail-label">Chứng chỉ hành nghề</span><span class="doctor-detail-value" title="@(doctor.LicenseNo ?? "Chưa cập nhật")">@(doctor.LicenseNo ?? "Chưa cập nhật")</span></div>
+                                <div class="doctor-detail"><span class="doctor-detail-label">Tên tài khoản</span><span class="doctor-detail-value" title="@(user?.Username ?? "Chưa cập nhật")">@(user?.Username ?? "Chưa cập nhật")</span></div>
+                            </div>
+                            <div class="small text-muted mb-3"><i class="bi bi-geo-alt me-1 text-danger"></i>@(user?.Address ?? "Chưa cập nhật địa chỉ")</div>
+                            <div class="doctor-contact">
+                                @if (!string.IsNullOrWhiteSpace(user?.Email))
+                                {
+                                    <a href="mailto:@user.Email"><i class="bi bi-envelope me-1"></i>@user.Email</a>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(user?.PhoneNumber))
+                                {
+                                    <a href="tel:@user.PhoneNumber"><i class="bi bi-telephone me-1"></i>@user.PhoneNumber</a>
+                                }
+                                @if (string.IsNullOrWhiteSpace(user?.Email) && string.IsNullOrWhiteSpace(user?.PhoneNumber))
+                                {
+                                    <span class="small text-muted">Chưa cập nhật thông tin liên hệ</span>
+                                }
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            }
+        </section>
+    }
+</main>

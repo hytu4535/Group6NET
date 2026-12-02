@@ -66,10 +66,20 @@ public class HomeController : Controller
         return View();
     }
 
-    public IActionResult Doctors()
+    public async Task<IActionResult> Doctors()
     {
-        // For now, return empty view; later can fetch from Veterinarians table
-        return View();
+        var veterinarians = await _dbContext.Veterinarians
+            .Include(veterinarian => veterinarian.User)
+                .ThenInclude(user => user!.Role)
+            .Where(veterinarian => veterinarian.Status == "active"
+                && veterinarian.User != null
+                && veterinarian.User.Status == "active")
+            .OrderByDescending(veterinarian => veterinarian.YearsOfExperience)
+            .ThenBy(veterinarian => veterinarian.User!.FullName)
+            .AsNoTracking()
+            .ToListAsync();
+
+        return View(veterinarians);
     }
 
     public IActionResult Blog()

@@ -4,9 +4,111 @@
     ViewData["Title"] = "Dịch vụ & Gói dịch vụ";
 }
 
-<div class="container py-4">
+<style>
+    .services-page {
+        --pet-coral: #ff7b72;
+        --pet-coral-dark: #e85d57;
+        --pet-cream: #fff8f6;
+        --pet-brown: #4a2c2a;
+        --pet-muted: #806764;
+        padding: 2rem 0 3rem;
+    }
+
+    .services-hero {
+        position: relative;
+        overflow: hidden;
+        border-radius: 28px;
+        background: linear-gradient(135deg, #fff8f6, #ffe2de);
+        padding: clamp(2rem, 5vw, 3.5rem) 2rem;
+        margin-bottom: 1.75rem;
+    }
+
+    .services-hero::after {
+        content: "";
+        position: absolute;
+        width: 220px;
+        height: 220px;
+        right: -70px;
+        top: -90px;
+        border-radius: 50%;
+        background: rgba(255, 123, 114, .14);
+    }
+
+    .services-hero-content { position: relative; z-index: 1; }
+    .services-eyebrow {
+        color: var(--pet-coral-dark);
+        font-size: .76rem;
+        font-weight: 800;
+        letter-spacing: .13em;
+        text-transform: uppercase;
+    }
+    .services-hero h1 { color: var(--pet-brown); font-weight: 800; letter-spacing: -.03em; }
+    .services-hero p { color: var(--pet-muted); max-width: 720px; }
+    .services-tabs .nav-link {
+        border: 1px solid #f2d5d0;
+        color: var(--pet-brown);
+        background: #fff;
+        transition: all .2s ease;
+    }
+    .services-tabs .nav-link:hover { color: var(--pet-coral-dark); border-color: #ffaaa3; transform: translateY(-2px); }
+    .services-tabs .nav-link.active { border-color: var(--pet-coral); color: #fff; background: var(--pet-coral); }
+    .service-offer-card {
+        border: 1px solid rgba(232, 93, 87, .12) !important;
+        border-radius: 22px !important;
+        background: #fff;
+        box-shadow: 0 10px 28px rgba(100, 54, 45, .07) !important;
+        transition: transform .2s ease, box-shadow .2s ease;
+    }
+    .service-offer-card:hover { transform: translateY(-5px); box-shadow: 0 16px 34px rgba(100, 54, 45, .13) !important; }
+    .service-offer-card .card-title { color: var(--pet-brown) !important; }
+    .service-offer-card .card-text, .service-offer-card .text-muted { color: var(--pet-muted) !important; }
+    .service-badge { color: var(--pet-coral-dark); background: #fff0ed; border: 1px solid #ffd1ca; }
+    .service-accent { color: var(--pet-coral-dark) !important; }
+    .service-meta-panel { background: var(--pet-cream) !important; border: 1px solid #f8e3df; }
+    .service-meta-panel .text-dark { color: var(--pet-brown) !important; }
+    .service-price { color: var(--pet-coral-dark) !important; }
+    .btn-service-primary { color: #fff; background: var(--pet-coral); border-color: var(--pet-coral); }
+    .btn-service-primary:hover { color: #fff; background: var(--pet-coral-dark); border-color: var(--pet-coral-dark); }
+    .btn-service-outline { color: var(--pet-coral-dark); border-color: #ff9a92; }
+    .btn-service-outline:hover { color: #fff; background: var(--pet-coral); border-color: var(--pet-coral); }
+    .services-empty { border: 1px dashed #e8aaa4; border-radius: 20px; color: var(--pet-muted); background: rgba(255,255,255,.7); }
+    .services-filter { border: 1px solid #f3dfdb !important; background: #fff; box-shadow: 0 8px 22px rgba(100,54,45,.05) !important; }
+    .services-filter .form-control { border-color: #efd9d5; border-radius: 12px; }
+    .services-filter .form-control:focus { border-color: #ff9a92; box-shadow: 0 0 0 .2rem rgba(255,123,114,.14); }
+    .services-filter .form-label { color: var(--pet-brown); font-size: .85rem; font-weight: 600; }
+    .service-modal .modal-header { color: var(--pet-brown) !important; background: #ffe2de !important; border-bottom: 1px solid #f3c9c3; }
+    .service-modal .modal-header .modal-title { color: var(--pet-brown) !important; }
+    .service-modal .modal-content { border-radius: 22px !important; }
+    .service-modal .modal-body,
+    .service-modal .modal-footer,
+    .service-modal .modal-body strong,
+    .service-modal .modal-body h5,
+    .service-modal .modal-body h6,
+    .service-modal .modal-body label { color: var(--pet-brown); }
+    .service-modal .modal-body .text-muted { color: var(--pet-muted) !important; }
+    .service-modal .btn-service-primary { color: var(--pet-brown) !important; background: #ffaaa3; border-color: #ffaaa3; }
+    .service-modal .btn-service-primary:hover { color: var(--pet-brown) !important; background: #ff9189; border-color: #ff9189; }
+    .service-modal .list-group-item { border-color: #f5e5e2; }
+    .service-modal .btn-secondary { color: var(--pet-brown); background: #fff4f1; border-color: #f3d6d1; }
+
+    @@media (max-width: 575.98px) {
+        .services-page { padding-top: 1rem; }
+        .services-hero { padding-inline: 1.25rem; }
+    }
+</style>
+
+<div class="container services-page">
+    <section class="services-hero">
+        <div class="services-hero-content">
+            <div class="services-eyebrow mb-2"><i class="bi bi-heart-pulse me-1"></i>Chăm sóc trọn yêu thương</div>
+            <h1 class="display-6 mb-3">Dịch vụ dành riêng cho<br class="d-none d-md-block" /> người bạn nhỏ của bạn</h1>
+            <p class="mb-0">Từ khám sức khỏe, spa đến các gói chăm sóc tiện lợi — PetCare luôn sẵn sàng mang đến trải nghiệm tốt nhất cho thú cưng.</p>
+        </div>
+    </section>
+
     <div class="text-center mb-5">
-        <h2 class="fw-bold text-primary mb-2">Dịch vụ & Gói chăm sóc thú cưng</h2>
+        <div class="services-eyebrow mb-1">Lựa chọn phù hợp</div>
+        <h2 class="fw-bold mb-2" style="color:#4a2c2a;">Dịch vụ & gói chăm sóc thú cưng</h2>
         <p class="text-muted">Khám phá các dịch vụ chuyên nghiệp và gói ưu đãi đặc biệt dành riêng cho thú cưng của bạn.</p>
     </div>
 
@@ -27,7 +129,7 @@
     }
 
     <!-- Bootstrap Nav Pills for 2 Tabs -->
-    <ul class="nav nav-pills justify-content-center mb-4 gap-2" id="serviceTabs" role="tablist">
+    <ul class="nav nav-pills services-tabs justify-content-center mb-4 gap-2" id="serviceTabs" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link @(!Model.ServicesTabActive ? "active" : "") px-4 py-2 rounded-pill fw-semibold shadow-sm" id="packages-tab" data-bs-toggle="pill" data-bs-target="#packages-pane" type="button" role="tab" aria-controls="packages-pane" aria-selected="@(!Model.ServicesTabActive)">
                 <i class="bi bi-box-seam me-2"></i> Gói Dịch Vụ Combo
@@ -45,7 +147,7 @@
         <div class="tab-pane fade @(!Model.ServicesTabActive ? "show active" : "")" id="packages-pane" role="tabpanel" aria-labelledby="packages-tab">
             @if (Model.Packages == null || !Model.Packages.Any())
             {
-                <div class="alert alert-info text-center py-4">
+                <div class="services-empty text-center py-4">
                     <i class="bi bi-info-circle fs-4 d-block mb-2"></i> Hiện tại chưa có gói dịch vụ combo nào.
                 </div>
             }
@@ -56,23 +158,23 @@
                     {
                         var serviceNames = pkg.ServicePackageServices?.Select(sps => sps.Service?.Name ?? "").Where(n => !string.IsNullOrEmpty(n)).ToList() ?? new List<string>();
                         <div class="col">
-                            <div class="card h-100 shadow-sm border-0 rounded-4 transition-card">
+                            <div class="card h-100 service-offer-card transition-card">
                                 <div class="card-body d-flex flex-column p-4">
                                     <div class="d-flex justify-content-between align-items-start mb-3">
                                         <h5 class="card-title fw-bold text-dark fs-4 mb-0">@pkg.Name</h5>
-                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill fw-bold">Combo</span>
+                                        <span class="badge service-badge px-3 py-2 rounded-pill fw-bold">Combo</span>
                                     </div>
                                     <p class="card-text text-muted small flex-grow-1 mb-3">
                                         @(string.IsNullOrEmpty(pkg.Description) ? "Chưa có mô tả chi tiết cho gói này." : pkg.Description)
                                     </p>
                                     
-                                    <div class="mb-3 p-3 bg-light rounded-3">
+                                    <div class="mb-3 p-3 service-meta-panel rounded-3">
                                         <div class="d-flex justify-content-between text-muted small mb-1">
-                                            <span><i class="bi bi-calendar3 me-1 text-primary"></i> Thời hạn:</span>
+                                            <span><i class="bi bi-calendar3 me-1 service-accent"></i> Thời hạn:</span>
                                             <span class="fw-semibold text-dark">@pkg.ValidityDays ngày</span>
                                         </div>
                                         <div class="d-flex justify-content-between text-muted small">
-                                            <span><i class="bi bi-clock me-1 text-primary"></i> Thời lượng:</span>
+                                            <span><i class="bi bi-clock me-1 service-accent"></i> Thời lượng:</span>
                                             <span class="fw-semibold text-dark">@pkg.DurationMinutes phút</span>
                                         </div>
                                     </div>
@@ -97,10 +199,10 @@
                                     <div class="d-flex align-items-center justify-content-between mt-auto pt-3 border-top">
                                         <div>
                                             <span class="text-muted small d-block">Giá gói</span>
-                                            <span class="fs-4 fw-bold text-danger">@pkg.Price.ToString("#,##0") đ</span>
+                                            <span class="fs-4 fw-bold service-price">@pkg.Price.ToString("#,##0") đ</span>
                                         </div>
                                         <div class="d-flex gap-2">
-                                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 btn-pkg-detail" 
+                                            <button type="button" class="btn btn-service-outline btn-sm rounded-pill px-3 btn-pkg-detail"
                                                     data-id="@pkg.Id"
                                                     data-name="@pkg.Name"
                                                     data-description="@pkg.Description"
@@ -112,14 +214,14 @@
                                             </button>
                                             @if (User.Identity?.IsAuthenticated == true)
                                             {
-                                                <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" 
+                                                <button type="button" class="btn btn-service-primary btn-sm rounded-pill px-3"
                                                         onclick="openBuyPackageModal(@pkg.Id, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(pkg.Name))', @pkg.Price)">
                                                     Mua gói
                                                 </button>
                                             }
                                             else
                                             {
-                                                <a asp-controller="Account" asp-action="Login" class="btn btn-primary btn-sm rounded-pill px-3">
+                                                <a asp-controller="Account" asp-action="Login" class="btn btn-service-primary btn-sm rounded-pill px-3">
                                                     Mua gói
                                                 </a>
                                             }
@@ -135,11 +237,11 @@
 
         <!-- TAB 2: DỊCH VỤ LẺ -->
         <div class="tab-pane fade @(Model.ServicesTabActive ? "show active" : "")" id="services-pane" role="tabpanel" aria-labelledby="services-tab">
-            <form asp-controller="Service" asp-action="Index" method="get" class="card border-0 shadow-sm rounded-4 mb-4">
+            <form asp-controller="Service" asp-action="Index" method="get" class="card services-filter border-0 rounded-4 mb-4">
                 <input type="hidden" name="tab" value="services" />
                 <div class="card-body">
                     <div class="d-flex align-items-center gap-2 mb-3">
-                        <i class="bi bi-funnel text-primary"></i>
+                        <i class="bi bi-funnel service-accent"></i>
                         <h5 class="fw-bold mb-0">Lọc dịch vụ theo thuộc tính</h5>
                     </div>
                     <div class="row g-3">
@@ -166,13 +268,13 @@
                     </div>
                     <div class="d-flex justify-content-end gap-2 mt-3">
                         <a asp-controller="Service" asp-action="Index" asp-route-tab="services" class="btn btn-outline-secondary">Xóa bộ lọc</a>
-                        <button type="submit" class="btn btn-primary"><i class="bi bi-search me-1"></i>Áp dụng</button>
+                        <button type="submit" class="btn btn-service-primary"><i class="bi bi-search me-1"></i>Áp dụng</button>
                     </div>
                 </div>
             </form>
             @if (Model.Services == null || !Model.Services.Any())
             {
-                <div class="alert alert-info text-center py-4">
+                <div class="services-empty text-center py-4">
                     <i class="bi bi-info-circle fs-4 d-block mb-2"></i>
                     @(Model.Search != null || Model.MinPrice.HasValue || Model.MaxPrice.HasValue || Model.MinDuration.HasValue || Model.MaxDuration.HasValue
                         ? "Không tìm thấy dịch vụ phù hợp với bộ lọc."
@@ -185,19 +287,19 @@
                     @foreach (var s in Model.Services)
                     {
                         <div class="col">
-                            <div class="card h-100 shadow-sm border-0 rounded-4 transition-card">
+                            <div class="card h-100 service-offer-card transition-card">
                                 <div class="card-body d-flex flex-column p-4">
                                     <div class="d-flex justify-content-between align-items-start mb-3">
                                         <h5 class="card-title fw-bold text-dark fs-5 mb-0">@s.Name</h5>
-                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill fw-bold">Dịch vụ</span>
+                                        <span class="badge service-badge px-3 py-2 rounded-pill fw-bold">Dịch vụ</span>
                                     </div>
                                     <p class="card-text text-muted small flex-grow-1 mb-3">
                                         @(string.IsNullOrEmpty(s.Description) ? "Chưa có mô tả chi tiết cho dịch vụ này." : s.Description)
                                     </p>
 
-                                    <div class="mb-3 p-3 bg-light rounded-3">
+                                    <div class="mb-3 p-3 service-meta-panel rounded-3">
                                         <div class="d-flex justify-content-between text-muted small">
-                                            <span><i class="bi bi-clock me-1 text-primary"></i> Thời lượng thực hiện:</span>
+                                            <span><i class="bi bi-clock me-1 service-accent"></i> Thời lượng thực hiện:</span>
                                             <span class="fw-semibold text-dark">@s.DurationMinutes phút</span>
                                         </div>
                                     </div>
@@ -205,10 +307,10 @@
                                     <div class="d-flex align-items-center justify-content-between mt-auto pt-3 border-top">
                                         <div>
                                             <span class="text-muted small d-block">Giá dịch vụ</span>
-                                            <span class="fs-5 fw-bold text-danger">@s.Price.ToString("#,##0") đ</span>
+                                            <span class="fs-5 fw-bold service-price">@s.Price.ToString("#,##0") đ</span>
                                         </div>
                                         <div class="d-flex gap-2">
-                                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 btn-service-detail" 
+                                            <button type="button" class="btn btn-service-outline btn-sm rounded-pill px-3 btn-service-detail"
                                                     data-id="@s.Id"
                                                     data-name="@s.Name"
                                                     data-description="@s.Description"
@@ -216,7 +318,7 @@
                                                     data-duration="@s.DurationMinutes">
                                                 Chi tiết
                                             </button>
-                                            <a asp-controller="Appointment" asp-action="Create" asp-route-serviceId="@s.Id" class="btn btn-primary btn-sm rounded-pill px-3">
+                                            <a asp-controller="Appointment" asp-action="Create" asp-route-serviceId="@s.Id" class="btn btn-service-primary btn-sm rounded-pill px-3">
                                                 Đặt lịch ngay
                                             </a>
                                         </div>
@@ -232,16 +334,16 @@
 </div>
 
 <!-- Modal Xem Chi Tiết Gói Dịch Vụ -->
-<div class="modal fade" id="packageDetailModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade service-modal" id="packageDetailModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow">
-            <div class="modal-header bg-primary text-white">
+            <div class="modal-header text-white">
                 <h5 class="modal-title fw-bold" id="modalPkgName">Chi tiết gói dịch vụ</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
                 <p class="text-muted" id="modalPkgDesc"></p>
-                <div class="mb-3 p-3 bg-light rounded-3">
+                <div class="mb-3 p-3 service-meta-panel rounded-3">
                     <div class="d-flex justify-content-between mb-2">
                         <span class="text-muted"><i class="bi bi-calendar3 me-1"></i> Thời hạn sử dụng:</span>
                         <strong id="modalPkgValidity"></strong>
@@ -252,7 +354,7 @@
                     </div>
                     <div class="d-flex justify-content-between">
                         <span class="text-muted"><i class="bi bi-tag me-1"></i> Giá gói:</span>
-                        <strong class="text-danger fs-5" id="modalPkgPrice"></strong>
+                        <strong class="service-price fs-5" id="modalPkgPrice"></strong>
                     </div>
                 </div>
                 <h6 class="fw-bold mb-2">Các dịch vụ bao gồm trong gói:</h6>
@@ -263,11 +365,11 @@
                 <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
                 @if (User.Identity?.IsAuthenticated == true)
                 {
-                    <button type="button" class="btn btn-primary rounded-pill px-4" id="modalPkgBuyBtn" onclick="triggerBuyPackageFromModal()">Mua gói ngay</button>
+                    <button type="button" class="btn btn-service-primary rounded-pill px-4" id="modalPkgBuyBtn" onclick="triggerBuyPackageFromModal()">Mua gói ngay</button>
                 }
                 else
                 {
-                    <a asp-controller="Account" asp-action="Login" class="btn btn-primary rounded-pill px-4">Đăng nhập để mua</a>
+                    <a asp-controller="Account" asp-action="Login" class="btn btn-service-primary rounded-pill px-4">Đăng nhập để mua</a>
                 }
             </div>
         </div>
@@ -275,54 +377,54 @@
 </div>
 
 <!-- Modal Xem Chi Tiết Dịch Vụ Lẻ -->
-<div class="modal fade" id="serviceDetailModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade service-modal" id="serviceDetailModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow">
-            <div class="modal-header bg-primary text-white">
+            <div class="modal-header text-white">
                 <h5 class="modal-title fw-bold" id="modalServiceName">Chi tiết dịch vụ</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
                 <p class="text-muted" id="modalServiceDesc"></p>
-                <div class="p-3 bg-light rounded-3">
+                <div class="p-3 service-meta-panel rounded-3">
                     <div class="d-flex justify-content-between mb-2">
                         <span class="text-muted"><i class="bi bi-clock me-1"></i> Thời lượng:</span>
                         <strong id="modalServiceDuration"></strong>
                     </div>
                     <div class="d-flex justify-content-between">
                         <span class="text-muted"><i class="bi bi-tag me-1"></i> Giá dịch vụ:</span>
-                        <strong class="text-danger fs-5" id="modalServicePrice"></strong>
+                        <strong class="service-price fs-5" id="modalServicePrice"></strong>
                     </div>
                 </div>
             </div>
             <div class="modal-footer border-0">
                 <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                <a id="modalServiceBookBtn" href="#" class="btn btn-primary rounded-pill px-4">Đặt lịch ngay</a>
+                    <a id="modalServiceBookBtn" href="#" class="btn btn-service-primary rounded-pill px-4">Đặt lịch ngay</a>
             </div>
         </div>
     </div>
 </div>
 
 <!-- Modal Đăng Ký Gói Dịch Vụ Combo -->
-<div class="modal fade" id="buyPackageModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade service-modal" id="buyPackageModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow">
             <form asp-controller="Service" asp-action="BuyPackage" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" id="buyPackageId" name="packageId" />
-                <div class="modal-header bg-primary text-white">
+                <div class="modal-header text-white">
                     <h5 class="modal-title fw-bold">Đăng ký Gói Dịch Vụ Combo</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4">
-                    <div class="mb-3 p-3 bg-light rounded-3">
+                    <div class="mb-3 p-3 service-meta-panel rounded-3">
                         <div class="mb-2">
                             <span class="text-muted small">Gói dịch vụ:</span>
                             <h5 class="fw-bold text-dark mb-0" id="buyPackageName"></h5>
                         </div>
                         <div>
                             <span class="text-muted small">Giá thanh toán:</span>
-                            <h4 class="fw-bold text-danger mb-0" id="buyPackagePriceText"></h4>
+                            <h4 class="fw-bold service-price mb-0" id="buyPackagePriceText"></h4>
                         </div>
                     </div>
 
@@ -355,7 +457,7 @@
                 </div>
                 <div class="modal-footer border-0">
                     <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4">Xác nhận đăng ký</button>
+                    <button type="submit" class="btn btn-service-primary rounded-pill px-4">Xác nhận đăng ký</button>
                 </div>
             </form>
         </div>
