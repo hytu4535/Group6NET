@@ -3,7 +3,42 @@
     ViewData["Title"] = $"Hồ sơ thú cưng - {Model.Name}";
     var healthRecords = ViewBag.HealthRecords as IEnumerable<PetManagementSystem.Models.PetHealthRecord> ?? Enumerable.Empty<PetManagementSystem.Models.PetHealthRecord>();
     var vaccinationRecords = ViewBag.VaccinationRecords as IEnumerable<PetManagementSystem.Models.VaccinationRecord> ?? Enumerable.Empty<PetManagementSystem.Models.VaccinationRecord>();
+    var qrImageUrl = Url.Action("Qr", "Pets", new { token = Model.QrToken });
 }
+
+<style>
+    @@media print {
+        body.printing-qr * {
+            visibility: hidden !important;
+        }
+
+        body.printing-qr .qr-print-target,
+        body.printing-qr .qr-print-target * {
+            visibility: visible !important;
+        }
+
+        body.printing-qr .qr-print-target {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100% !important;
+            margin: 0 !important;
+            border: 0 !important;
+            box-shadow: none !important;
+            background: #fff !important;
+            text-align: center;
+        }
+
+        body.printing-qr .qr-print-target .qr-print-image {
+            width: 200px !important;
+            height: 200px !important;
+        }
+
+        body.printing-qr .qr-print-controls {
+            display: none !important;
+        }
+    }
+</style>
 
 <div class="container py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
@@ -54,6 +89,23 @@
                 </div>
             </div>
 
+            <div id="qr-print" class="card border-0 shadow-sm mt-4 qr-print-section">
+                <div class="card-body text-center">
+                    <h5 class="fw-bold text-primary mb-3">Mã QR vòng cổ</h5>
+                    <img src="@qrImageUrl" alt="Mã QR của @Model.Name" width="200" height="200"
+                         class="img-fluid qr-print-image" />
+                    <p class="qr-print-name fw-bold mt-2 mb-0">@Model.Name</p>
+                    <div class="d-flex justify-content-center gap-2 mt-3 qr-print-controls">
+                        <a href="@qrImageUrl" download="QR_@(Model.Name).png" class="btn btn-success btn-sm">
+                            <i class="bi bi-download me-1"></i>Tải QR
+                        </a>
+                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="window.printPetQr(this)">
+                            <i class="bi bi-printer me-1"></i>In
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <!-- Gói Dịch Vụ Đang Sử Dụng -->
             <div class="card border-0 shadow-sm mt-4">
                 <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
@@ -81,6 +133,7 @@
                                 <strong class="text-danger">@activePp.EndDate.ToString("dd/MM/yyyy")</strong>
                             </div>
                         </div>
+
                         <div>
                             <span class="d-block small fw-semibold text-muted mb-1">Dịch vụ trong gói:</span>
                             @if (activePp.ServicePackage.ServicePackageServices != null && activePp.ServicePackage.ServicePackageServices.Any())
@@ -242,3 +295,23 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        window.printPetQr = function (button) {
+            const target = button.closest(".qr-print-section");
+            if (!target) return;
+
+            target.classList.add("qr-print-target");
+            document.body.classList.add("printing-qr");
+
+            const cleanup = () => {
+                target.classList.remove("qr-print-target");
+                document.body.classList.remove("printing-qr");
+            };
+
+            window.addEventListener("afterprint", cleanup, { once: true });
+            window.print();
+        };
+    </script>
+}

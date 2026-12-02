@@ -68,8 +68,6 @@ public class PetRepository(AppDbContext dbContext) : IPetRepository
         var pet = await dbContext.Pets
             .Include(x => x.User)
             .Include(x => x.PetImages)
-            .Include(x => x.PetHealthRecords)
-            .Include(x => x.VaccinationRecords)
             .FirstOrDefaultAsync(x => x.QrToken == token);
 
         if (pet != null && string.IsNullOrWhiteSpace(pet.QrToken))

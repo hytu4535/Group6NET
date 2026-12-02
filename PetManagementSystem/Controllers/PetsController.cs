@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PetManagementSystem.Data;
+using PetManagementSystem.Helpers;
 using PetManagementSystem.Models;
 using PetManagementSystem.Services;
 using PetManagementSystem.ViewModels;
@@ -21,6 +22,35 @@ public class PetsController(IPetService petService, AppDbContext dbContext) : Co
         var pets = await petService.GetAllPetsAsync(searchKeyword);
         ViewData["SearchKeyword"] = searchKeyword;
         return View(pets);
+    }
+
+    [AllowAnonymous]
+    [HttpGet]
+    public async Task<IActionResult> PublicInfo(string? token)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return NotFound();
+
+        var pet = await petService.GetPetByTokenAsync(token);
+        if (pet is null) return NotFound();
+
+        return View(pet);
+    }
+
+    [AllowAnonymous]
+    [HttpGet("/Pets/Qr")]
+    public async Task<IActionResult> Qr(string? token)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return NotFound();
+
+        var petExists = await dbContext.Pets
+            .AsNoTracking()
+            .AnyAsync(pet => pet.QrToken == token);
+        if (!petExists) return NotFound();
+
+        var publicUrl = Url.Action("PublicInfo", "Pets", new { token }, Request.Scheme)
+            ?? throw new InvalidOperationException("Could not generate the public pet information URL.");
+
+        return File(QrCodeGenerator.GeneratePng(publicUrl), "image/png");
     }
 
     // GET: /Pets/Details/5
