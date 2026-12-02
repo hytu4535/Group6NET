@@ -125,6 +125,13 @@
     font-size: 0.82rem;
 }
 
+.ai-chat-bubble-loading {
+    align-self: flex-start;
+    background: #f1e8e6;
+    color: #746260;
+    font-style: italic;
+}
+
 .ai-chat-compose {
     display: flex;
     align-items: flex-end;

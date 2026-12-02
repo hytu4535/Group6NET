@@ -14,12 +14,18 @@
     }
 
     let historyLoaded = false;
+    let historyLoading = false;
 
     function addBubble(text, type) {
         messages.querySelector('.ai-chat-empty')?.remove();
         const bubble = document.createElement('div');
         bubble.className = `ai-chat-bubble ai-chat-bubble-${type}`;
         bubble.textContent = text;
+        if (type === 'loading') {
+            bubble.setAttribute('role', 'status');
+        } else if (type === 'error') {
+            bubble.setAttribute('role', 'alert');
+        }
         messages.append(bubble);
         messages.scrollTop = messages.scrollHeight;
         return bubble;
@@ -56,22 +62,22 @@
     }
 
     async function loadHistory() {
-        if (historyLoaded) return;
-        historyLoaded = true;
+        if (historyLoaded || historyLoading) return;
+        historyLoading = true;
         try {
             const result = await request('/api/client/ai-chat/conversations?page=1&pageSize=10');
             const conversations = result.data || [];
-            if (conversations.length) {
-                suggestions?.classList.add('d-none');
-            }
             for (const conversation of conversations.slice().reverse()) {
                 addBubble(conversation.userMessage, 'user');
                 if (conversation.aiMessage) {
                     addBubble(conversation.aiMessage, 'assistant');
                 }
             }
+            historyLoaded = true;
         } catch (error) {
             addBubble(error.message, 'error');
+        } finally {
+            historyLoading = false;
         }
     }
 
@@ -81,20 +87,24 @@
     async function sendMessage(message) {
         if (!message || sendButton.disabled) return;
         sendButton.disabled = true;
-        suggestions?.classList.add('d-none');
         addBubble(message, 'user');
         input.value = '';
+        messages.setAttribute('aria-busy', 'true');
+        const pendingBubble = addBubble('Đang trả lời...', 'loading');
         try {
             const result = await request('/api/client/ai-chat/messages', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ message })
             });
+            pendingBubble.remove();
             addBubble(result.data.reply, 'assistant');
         } catch (error) {
+            pendingBubble.remove();
             addBubble(error.message, 'error');
             input.value = message;
         } finally {
+            messages.setAttribute('aria-busy', 'false');
             sendButton.disabled = false;
             input.focus();
         }

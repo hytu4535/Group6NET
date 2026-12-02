@@ -142,12 +142,12 @@
     @if (User.Identity?.IsAuthenticated == true && User.IsInRole("member"))
     {
         @Html.AntiForgeryToken()
-        <section class="ai-chat-widget" id="aiChatWidget" aria-label="Trợ lý AI PetCare">
+        <section class="ai-chat-widget" id="aiChatWidget" aria-label="Trợ lý FAQ PetCare">
             <div class="ai-chat-panel d-none" id="aiChatPanel">
                 <header class="ai-chat-header">
                     <div>
-                        <h2 class="h6 mb-1">Trợ lý PetCare</h2>
-                        <span class="small opacity-75">Hỏi đáp chăm sóc thú cưng</span>
+                        <h2 class="h6 mb-1">Trợ lý FAQ PetCare</h2>
+                        <span class="small opacity-75">Câu hỏi thường gặp của hệ thống</span>
                     </div>
                     <button class="btn btn-sm btn-light rounded-circle" type="button" id="aiChatClose"
                             aria-label="Đóng cửa sổ chat">
@@ -155,15 +155,17 @@
                     </button>
                 </header>
                 <div class="ai-chat-notice" role="status">
-                    Trợ lý ưu tiên câu hỏi thường gặp. Tin nhắn được lưu để xem lịch sử; câu trả lời không thay thế tư vấn thú y.
+                    Trợ lý trả lời theo FAQ có sẵn; câu hỏi và câu trả lời được lưu trong lịch sử tài khoản. Không nhập mật khẩu, mã xác thực hoặc thông tin thanh toán.
                 </div>
                 <div class="ai-chat-suggestions" id="aiChatSuggestions" aria-label="Câu hỏi gợi ý">
-                    <button type="button" data-chat-question="Tôi muốn đặt lịch hẹn">Đặt lịch hẹn</button>
-                    <button type="button" data-chat-question="Tôi muốn xem dịch vụ">Xem dịch vụ</button>
-                    <button type="button" data-chat-question="Tôi muốn xem sản phẩm">Xem sản phẩm</button>
+                    <button type="button" data-chat-question="Cách quản lý hồ sơ thú cưng">Quản lý thú cưng</button>
+                    <button type="button" data-chat-question="Cách chụp ảnh để nhận diện thú cưng">Ảnh nhận diện</button>
+                    <button type="button" data-chat-question="Cách đặt lịch dịch vụ">Đặt lịch dịch vụ</button>
+                    <button type="button" data-chat-question="Ý nghĩa MATCH MAYBE NOT_RECOGNIZED">Ý nghĩa kết quả</button>
+                    <button type="button" data-chat-question="Cách xem lịch sử nhận diện">Lịch sử nhận diện</button>
                 </div>
                 <div class="ai-chat-messages" id="aiChatMessages" aria-live="polite">
-                    <div class="ai-chat-empty">Xin chào! Bạn có thể nhập câu hỏi về chăm sóc thú cưng.</div>
+                    <div class="ai-chat-empty">Xin chào! Hãy chọn một câu hỏi FAQ gợi ý hoặc nhập nội dung cần hỗ trợ.</div>
                 </div>
                 <form class="ai-chat-compose" id="aiChatForm">
                     <label class="visually-hidden" for="aiChatInput">Tin nhắn</label>
