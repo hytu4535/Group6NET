@@ -4,7 +4,7 @@
     ViewData["Title"] = $"Hồ sơ thú cưng - {Model.Name}";
     var avatarImage = Model.PetImages?.FirstOrDefault(pi => pi.IsAvatar == true)?.ImageUrl 
                       ?? Model.PetImages?.FirstOrDefault()?.ImageUrl 
-                      ?? "/images/default-pet.png";
+                      ?? "/images/pet-avatar-default.jpeg";
 }
 
 <!DOCTYPE html>
