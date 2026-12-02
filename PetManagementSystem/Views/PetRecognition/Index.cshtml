@@ -196,6 +196,17 @@
     .pr-service-icon { flex: 0 0 36px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; background: #e9f7f2; color: var(--pr-green); font-size: 16px; }
     .pr-service-link strong { display: block; margin: 1px 0 4px; font-size: 12px; font-weight: 800; }
     .pr-service-link small { display: block; color: var(--pr-muted); font-size: 10px; line-height: 1.5; }
+    .pr-qr-lookup { margin-bottom: 20px; }
+    .pr-qr-form { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; align-items: center; }
+    .pr-qr-form .pr-search { width: 100%; }
+    .pr-qr-camera-note { margin: 9px 0 0; color: var(--pr-muted); font-size: 11px; }
+    #qrScannerRegion { width: min(100%, 520px); margin-top: 12px; overflow: hidden; border-radius: 12px; }
+    #qrScannerRegion[hidden],#stopQrScanner[hidden],.pr-qr-result[hidden] { display: none !important; }
+    .pr-qr-result { margin-top: 13px; padding: 12px; border: 1px solid var(--pr-line); border-radius: 12px; background: #fbfdfc; }
+    .pr-qr-result-card { display: grid; grid-template-columns: 58px minmax(0,1fr); gap: 12px; align-items: center; }
+    .pr-qr-result-card h4 { margin: 0 0 3px; font-size: 14px; font-weight: 800; overflow-wrap: anywhere; }
+    .pr-qr-result-card p { margin: 0; color: var(--pr-muted); font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+    .pr-qr-result-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     .pr-spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #cde5dc; border-top-color: var(--pr-green); border-radius: 50%; animation: prspin .7s linear infinite; }
     @@keyframes prspin { to { transform: rotate(360deg); } }
     @@media (max-width: 1100px) {
@@ -211,6 +222,8 @@
     @@media (max-width: 560px) {
         .pr-hero { align-items: flex-start; flex-direction: column; padding: 19px; }
         .pr-hero:after { right: -90px; }
+        .pr-qr-form { grid-template-columns: 1fr; }
+        .pr-qr-form .pr-btn { width: 100%; }
         .pr-panel-head { padding: 15px; }
         .pr-panel-body { padding: 14px; }
         .pr-candidate { grid-template-columns: 50px minmax(0,1fr); gap: 9px; }
@@ -238,6 +251,42 @@
         <i class="bi bi-clock-history"></i> Lịch sử nhận diện
     </a>
 </header>
+
+<section class="pr-panel pr-qr-lookup" id="qrLookupPanel"
+         data-lookup-url="@Url.Action("LookupByToken", "PetRecognition")"
+         data-details-url-template="@Url.Action("Details", "Pets", new { id = "PET_ID_PLACEHOLDER" })">
+    <div class="pr-panel-head">
+        <div class="pr-panel-title">
+            <span class="pr-panel-icon"><i class="bi bi-qr-code-scan"></i></span>
+            <div>
+                <h3>Tra cứu bằng mã QR</h3>
+                <p>Nhập token hoặc quét mã QR trên vòng cổ thú cưng.</p>
+            </div>
+        </div>
+    </div>
+    <div class="pr-panel-body">
+        <form id="qrLookupForm" class="pr-qr-form">
+            <label class="pr-search" for="qrTokenInput">
+                <i class="bi bi-upc-scan" aria-hidden="true"></i>
+                <input id="qrTokenInput" type="text" maxlength="500" autocomplete="off"
+                       placeholder="Nhập mã token hoặc dán URL QR" aria-label="Mã QR hoặc token" />
+            </label>
+            <button type="submit" class="pr-btn pr-btn-primary" id="qrLookupButton">
+                <i class="bi bi-search"></i>Tra cứu
+            </button>
+            <button type="button" class="pr-btn" id="startQrScanner">
+                <i class="bi bi-camera"></i>Quét bằng camera
+            </button>
+        </form>
+        <p class="pr-qr-camera-note">Quét bằng camera chỉ hoạt động trên HTTPS hoặc localhost.</p>
+        <div id="qrScannerRegion" hidden></div>
+        <button type="button" class="pr-btn mt-2" id="stopQrScanner" hidden>
+            <i class="bi bi-camera-video-off"></i>Dừng quét
+        </button>
+        <div id="qrLookupStatus" class="pr-notice" role="status" aria-live="polite"></div>
+        <div id="qrLookupResult" class="pr-qr-result" aria-live="polite" hidden></div>
+    </div>
+</section>
 
 <div class="pr-page camera-first" id="petRecognitionPage">
     <div class="pr-grid">
@@ -413,6 +462,198 @@
     </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+(() => {
+    const panel = document.getElementById("qrLookupPanel");
+    const form = document.getElementById("qrLookupForm");
+    const tokenInput = document.getElementById("qrTokenInput");
+    const lookupButton = document.getElementById("qrLookupButton");
+    const cameraButton = document.getElementById("startQrScanner");
+    const stopButton = document.getElementById("stopQrScanner");
+    const scannerRegion = document.getElementById("qrScannerRegion");
+    const status = document.getElementById("qrLookupStatus");
+    const result = document.getElementById("qrLookupResult");
+    const defaultAvatarUrl = '@Url.Content("~/images/pet-avatar-default.jpeg")';
+    const isSecureCameraContext = window.isSecureContext ||
+        ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
+    let scanner = null;
+    let isLookingUp = false;
+
+    if (!isSecureCameraContext) {
+        cameraButton.disabled = true;
+        cameraButton.title = "Camera cần HTTPS hoặc localhost.";
+    }
+
+    function showStatus(message, type) {
+        status.textContent = message;
+        status.className = `pr-notice show ${type}`;
+    }
+
+    function getToken(value) {
+        const input = value.trim();
+        if (!input) return "";
+
+        try {
+            const scannedUrl = new URL(input, window.location.origin);
+            if (/\/Pets\/PublicInfo\/?$/i.test(scannedUrl.pathname)) {
+                return scannedUrl.searchParams.get("token")?.trim() || "";
+            }
+        } catch {
+            return input;
+        }
+
+        return input;
+    }
+
+    function renderResult(pet) {
+        const card = document.createElement("div");
+        card.className = "pr-qr-result-card";
+
+        const image = document.createElement("img");
+        image.className = "pr-avatar";
+        image.src = pet.avatarUrl || defaultAvatarUrl;
+        image.alt = `Ảnh ${pet.name}`;
+        image.addEventListener("error", () => {
+            image.src = defaultAvatarUrl;
+        }, { once: true });
+
+        const details = document.createElement("div");
+        const name = document.createElement("h4");
+        name.textContent = pet.name;
+        const species = document.createElement("p");
+        species.textContent = [pet.species, pet.breed].filter(Boolean).join(" - ");
+        const owner = document.createElement("p");
+        owner.textContent = `Chủ nuôi: ${pet.ownerName}`;
+
+        const phone = document.createElement("p");
+        if (pet.ownerPhone) {
+            const phoneLink = document.createElement("a");
+            phoneLink.href = `tel:${pet.ownerPhone}`;
+            phoneLink.textContent = pet.ownerPhone;
+            phone.append("SĐT: ", phoneLink);
+        } else {
+            phone.textContent = "SĐT: Chưa cập nhật";
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "pr-qr-result-actions";
+        const detailsLink = document.createElement("a");
+        detailsLink.className = "pr-btn pr-btn-primary";
+        detailsLink.href = panel.dataset.detailsUrlTemplate.replace(
+            "PET_ID_PLACEHOLDER",
+            encodeURIComponent(pet.id));
+        detailsLink.innerHTML = '<i class="bi bi-person-vcard"></i>Hồ sơ thú cưng';
+        actions.append(detailsLink);
+
+        details.append(name, species, owner, phone, actions);
+        card.append(image, details);
+        result.replaceChildren(card);
+        result.hidden = false;
+    }
+
+    async function lookupByToken() {
+        if (isLookingUp) return;
+        const token = getToken(tokenInput.value);
+        if (!token) {
+            showStatus("Nhập token hợp lệ hoặc quét mã QR có chứa token.", "error");
+            result.hidden = true;
+            return;
+        }
+
+        isLookingUp = true;
+        lookupButton.disabled = true;
+        result.hidden = true;
+        showStatus("Đang tra cứu thú cưng...", "info");
+
+        try {
+            const response = await fetch(
+                `${panel.dataset.lookupUrl}?token=${encodeURIComponent(token)}`,
+                { headers: { Accept: "application/json" } });
+            const payload = await response.json();
+
+            if (!response.ok || !payload.success || !payload.data) {
+                showStatus(payload.message || "Không tìm thấy thú cưng với mã này.", "error");
+                return;
+            }
+
+            renderResult(payload.data);
+            showStatus(payload.message || "Tra cứu thú cưng thành công.", "success");
+        } catch {
+            showStatus("Không thể kết nối để tra cứu. Vui lòng thử lại.", "error");
+        } finally {
+            isLookingUp = false;
+            lookupButton.disabled = false;
+        }
+    }
+
+    async function stopScanner() {
+        if (!scanner) return;
+
+        const activeScanner = scanner;
+        try {
+            await activeScanner.stop();
+            activeScanner.clear();
+            scanner = null;
+            scannerRegion.hidden = true;
+            stopButton.hidden = true;
+            cameraButton.disabled = !isSecureCameraContext;
+        } catch {
+            showStatus("Không thể dừng camera. Hãy thử dừng lại hoặc tải lại trang.", "error");
+        }
+    }
+
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+        lookupByToken();
+    });
+
+    cameraButton.addEventListener("click", async () => {
+        if (!isSecureCameraContext) {
+            showStatus("Camera chỉ hoạt động trên HTTPS hoặc localhost.", "error");
+            return;
+        }
+        if (!window.Html5Qrcode) {
+            showStatus("Không tải được thư viện quét QR. Hãy nhập token thủ công.", "error");
+            return;
+        }
+
+        cameraButton.disabled = true;
+        scannerRegion.hidden = false;
+        scannerRegion.replaceChildren();
+        const activeScanner = new Html5Qrcode("qrScannerRegion");
+        scanner = activeScanner;
+        let scanHandled = false;
+
+        try {
+            await activeScanner.start(
+                { facingMode: "environment" },
+                { fps: 10, qrbox: { width: 240, height: 240 } },
+                async decodedText => {
+                    if (scanHandled) return;
+                    scanHandled = true;
+                    tokenInput.value = getToken(decodedText);
+                    await stopScanner();
+                    await lookupByToken();
+                },
+                () => { });
+            stopButton.hidden = false;
+            showStatus("Đưa mã QR vào khung hình để quét.", "info");
+        } catch {
+            scanner = null;
+            activeScanner.clear();
+            scannerRegion.hidden = true;
+            cameraButton.disabled = false;
+            showStatus("Không mở được camera. Kiểm tra quyền truy cập camera hoặc nhập token thủ công.", "error");
+        }
+    });
+
+    stopButton.addEventListener("click", stopScanner);
+    window.addEventListener("beforeunload", () => {
+        if (scanner) stopScanner();
+    });
+})();
+</script>
 <script>
 (() => {
     const recognizeUrl = '@Url.Action("Recognize", "PetRecognition")';

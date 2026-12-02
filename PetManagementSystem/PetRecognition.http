@@ -1,0 +1,10 @@
+@baseUrl = http://localhost:5269
+@token = replace-with-a-pet-qr-token
+
+### Look up a pet by QR token (requires staff authentication)
+GET {{baseUrl}}/PetRecognition/LookupByToken?token={{token}}
+Accept: application/json
+
+### Unknown token (requires staff authentication)
+GET {{baseUrl}}/PetRecognition/LookupByToken?token=unknown-token
+Accept: application/json

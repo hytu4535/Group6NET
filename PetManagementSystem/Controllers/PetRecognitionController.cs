@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PetManagementSystem.Data;
 using PetManagementSystem.Filters;
+using PetManagementSystem.Models;
 using PetManagementSystem.Services;
 using PetManagementSystem.ViewModels;
 
@@ -24,6 +25,52 @@ public class PetRecognitionController(
     {
         ViewData["Active"] = "PetRecognition";
         return View();
+    }
+
+    [HttpGet("LookupByToken")]
+    public async Task<ActionResult<ApiResponse<PetRecognitionLookupViewModel>>> LookupByToken(
+        [FromQuery] string? token,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return NotFound(ApiResponse<PetRecognitionLookupViewModel>.Fail(
+                "Không tìm thấy thú cưng."));
+        }
+
+        var normalizedToken = token.Trim();
+        var pet = await dbContext.Pets
+            .AsNoTracking()
+            .Where(pet => pet.QrToken == normalizedToken)
+            .Select(pet => new PetRecognitionLookupViewModel(
+                pet.Id,
+                pet.Name,
+                pet.Species,
+                pet.Breed,
+                pet.User == null
+                    ? "Không xác định"
+                    : pet.User.FullName ?? pet.User.Username,
+                pet.User == null ? null : pet.User.PhoneNumber,
+                pet.PetImages
+                    .Where(image => image.IsAvatar)
+                    .OrderByDescending(image => image.Id)
+                    .Select(image => image.ImageUrl)
+                    .FirstOrDefault()
+                    ?? pet.PetImages
+                        .OrderByDescending(image => image.Id)
+                        .Select(image => image.ImageUrl)
+                        .FirstOrDefault()))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (pet is null)
+        {
+            return NotFound(ApiResponse<PetRecognitionLookupViewModel>.Fail(
+                "Không tìm thấy thú cưng."));
+        }
+
+        return Ok(ApiResponse<PetRecognitionLookupViewModel>.Ok(
+            pet,
+            "Tra cứu thú cưng thành công."));
     }
 
     [HttpGet("History")]
