@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using PetManagementSystem.Data;
 using PetManagementSystem.Helpers;
 using PetManagementSystem.Models;
@@ -11,7 +12,10 @@ using System.Security.Claims;
 namespace PetManagementSystem.Controllers;
 
 [Authorize]
-public class PetsController(IPetService petService, AppDbContext dbContext) : Controller
+public class PetsController(
+    IPetService petService,
+    AppDbContext dbContext,
+    IConfiguration configuration) : Controller
 {
     private const long MaximumAvatarRequestBytes =
         RecognitionImageFileAttribute.MaximumFileSizeBytes + 64 * 1024;
@@ -47,8 +51,18 @@ public class PetsController(IPetService petService, AppDbContext dbContext) : Co
             .AnyAsync(pet => pet.QrToken == token);
         if (!petExists) return NotFound();
 
-        var publicUrl = Url.Action("PublicInfo", "Pets", new { token }, Request.Scheme)
-            ?? throw new InvalidOperationException("Could not generate the public pet information URL.");
+        var publicBaseUrl = configuration["PublicBaseUrl"];
+        string publicUrl;
+        if (Uri.TryCreate(publicBaseUrl, UriKind.Absolute, out var baseUri)
+            && (baseUri.Scheme == Uri.UriSchemeHttp || baseUri.Scheme == Uri.UriSchemeHttps))
+        {
+            publicUrl = $"{publicBaseUrl!.TrimEnd('/')}/Pets/PublicInfo?token={Uri.EscapeDataString(token)}";
+        }
+        else
+        {
+            publicUrl = Url.Action("PublicInfo", "Pets", new { token }, Request.Scheme)
+                ?? throw new InvalidOperationException("Could not generate the public pet information URL.");
+        }
 
         return File(QrCodeGenerator.GeneratePng(publicUrl), "image/png");
     }
