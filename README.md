@@ -1,64 +1,48 @@
-# Group6NET — Hệ thống quản lý và nhận diện thú cưng
+# Group6NET
 
-Đồ án kết hợp ứng dụng quản lý thú cưng trên nền tảng ASP.NET Core MVC với dịch vụ nhận diện cá thể bằng vector embedding, ONNX Runtime và FAISS.
+Hệ thống quản lý thú cưng gồm ứng dụng web ASP.NET Core MVC và AI Service nhận diện chó/mèo. Web quản lý tài khoản, thú cưng, ảnh, dịch vụ và lịch sử nhận diện; AI Service phát hiện vật thể bằng YOLOX, tạo embedding bằng ONNX Runtime CPU và tìm hồ sơ gần nhất bằng FAISS-CPU.
 
-## Tổng quan và cấu trúc thư mục
+## Thành phần
 
-| Thư mục / tệp | Vai trò |
+| Thành phần | Công nghệ / vai trò |
 |---|---|
-| `PetManagementSystem/` | Ứng dụng Web ASP.NET Core MVC, EF Core, đăng nhập/phân quyền và các chức năng quản lý thú cưng, dịch vụ, lịch sử nhận diện. |
-| `AI-Service/` | Dịch vụ FastAPI phát hiện chó/mèo trong từng khung webcam bằng YOLOX, trích xuất embedding bằng ONNX Runtime CPU và tìm ứng viên bằng FAISS-CPU. Dockerfile nằm trong thư mục này. |
-| `docker-compose.yml` | Chạy riêng AI Service; mount model, FAISS index, mapping, gallery và ảnh nhận diện từ máy host. |
-| `PetManagementSystem.slnx` | Solution .NET. |
+| `PetManagementSystem/` | ASP.NET Core MVC trên .NET 10, EF Core, SQL Server |
+| `AI-Service/` | FastAPI, OpenCV, ONNX Runtime CPU, FAISS-CPU |
+| `Storage/gallery/` | Ảnh hồ sơ thú cưng, được Web và AI Service sử dụng |
+| `Storage/recognition/` | Ảnh được lưu khi người dùng xác nhận hồ sơ nhận diện |
+| `AI-Service/vector_store/` | FAISS index và mapping giữa vector với thú cưng |
+| `docker-compose.yml` | Chạy AI Service; Web và SQL Server chạy trên máy host |
 
-ASP.NET Core và SQL Server chạy trên máy host; Docker Compose chỉ khởi chạy AI Service. ASP.NET gọi AI qua `http://127.0.0.1:8000` khi chạy trên cùng máy.
+Khi Web chạy trên cùng máy với Docker, nó gọi AI Service tại `http://127.0.0.1:8000`.
 
-## Yêu cầu môi trường
+## Yêu cầu
 
-- Git.
-- **.NET 10 SDK**. Project hiện target `net10.0` và sử dụng EF Core 10; .NET 8 SDK không thể build project hiện tại. Cài SDK từ [dotnet.microsoft.com/download](https://dotnet.microsoft.com/download).
-- SQL Server (SQL Server Express/Developer hoặc LocalDB) và công cụ quản trị như SSMS.
-- Docker Desktop với backend WSL 2.
-- Nếu cần tải model hoặc tự tạo FAISS index: Python 3.11 và kết nối Internet.
+- Git và Git LFS.
+- .NET 10 SDK.
+- SQL Server (Express, Developer hoặc LocalDB).
+- Docker Desktop có Docker Compose; trên Windows nên bật WSL 2.
+- Python 3.11 chỉ cần nếu muốn tự dựng lại FAISS index.
 
-Clone repository kèm AI Service:
+## 1. Clone nhánh và tải model
+
+AI Service nằm trực tiếp trong repository, không phải submodule. Các model ONNX và FAISS index được quản lý bằng Git LFS. Cài Git LFS trước khi clone để lấy đầy đủ các tệp lớn:
 
 ```powershell
-git clone --recurse-submodules https://github.com/hytu4535/Group6NET.git
+git lfs install
+git clone --branch NThiY-Fix https://github.com/hytu4535/Group6NET.git
 cd Group6NET
+git lfs pull
 ```
 
-Nếu đã clone trước đó mà chưa lấy submodule:
+Sau khi clone, cần có các tệp `AI-Service/models/pet-recognition-base.onnx`, `AI-Service/models/object_detection_yolox_2022nov.onnx`, `AI-Service/vector_store/pets.faiss` và `AI-Service/vector_store/mapping.json`. Ảnh mẫu trong `Storage/gallery/` cũng được lưu trong repository.
 
-```powershell
-git submodule update --init --recursive
-```
+Nếu model hoặc index bị thiếu, kiểm tra Git LFS đã cài chưa rồi chạy lại `git lfs pull`. Không commit `.env`, thông tin đăng nhập hay dữ liệu nhận diện cá nhân lên Git.
 
-> Bản model ONNX, index FAISS, mapping và ảnh gallery là tài nguyên dữ liệu lớn, không nên đóng gói vào image. Sau khi clone, cần chuẩn bị các tệp bên dưới nếu chúng chưa có trong thư mục làm việc.
+## 2. Cấu hình khóa đồng bộ Web - AI
 
-## Bước 1: Khởi chạy AI Service bằng Docker
+Web gửi khóa chia sẻ trong các yêu cầu thêm/xóa ảnh để AI Service xác thực. Mỗi thành viên tạo khóa riêng trên máy của mình; phải cấu hình cùng một giá trị cho Docker Compose và ASP.NET User Secrets.
 
-Kiểm tra các tệp đầu vào:
-
-```text
-AI-Service/
-├── models/
-│   ├── pet-recognition-base.onnx
-│   ├── object_detection_yolox_2022nov.onnx  # detector chó/mèo (OpenCV Zoo, Apache-2.0)
-│   └── object_detection_yolox.LICENSE       # license của model detector
-├── vector_store/
-│   ├── pets.faiss
-│   └── mapping.json
-...
-Storage/
-├── gallery/
-│   └── PET.../             # ảnh hồ sơ; ảnh tải từ web được lưu tại đây theo mã PET
-└── recognition/            # ảnh tải lên và ảnh webcam được lưu khi xác nhận hồ sơ
-```
-
-Ảnh thú cưng mới được lưu vào `Storage/gallery/PET<ID>/` và phục vụ qua `/gallery/...`. Khi thêm ảnh, Web yêu cầu AI Service đọc ảnh, trích xuất embedding và cập nhật FAISS theo từng ảnh; ảnh đã đồng bộ sẽ không tạo vector trùng lặp. Cơ chế tương tự áp dụng khi xóa ảnh hoặc thú cưng. Không chạy `build_gallery.py` cho mỗi lần tải ảnh vì script này dựng lại toàn bộ gallery; chỉ dùng để khởi tạo hoặc chủ động rebuild khi cần.
-
-API đồng bộ gallery dùng một **khóa chia sẻ**: chuỗi bí mật nội bộ mà Web gửi trong request để AI Service xác thực Web. Đây không phải khóa public/private, không cần tự nhập hay gửi cho người khác. Tạo khóa một lần từ thư mục gốc solution; `.env` bị Git bỏ qua và ASP.NET lưu khóa bằng User Secrets:
+Mở PowerShell tại thư mục gốc repository. Tạo `.env` mới:
 
 ```powershell
 $bytes = New-Object byte[] 32
@@ -71,50 +55,29 @@ Set-Content -Path .env -Value "PET_AI_API_KEY=$key" -Encoding ascii
 dotnet user-secrets set "AIService:ApiKey" $key --project PetManagementSystem
 ```
 
-Chỉ cần tạo khóa một lần. Nếu `.env` đã có các thiết lập khác, hãy thêm/cập nhật riêng dòng `PET_AI_API_KEY=...` thay vì ghi đè toàn bộ file. Sau đó chạy/recreate AI Service để Docker đọc `.env`, rồi khởi động lại Web để ASP.NET nạp User Secrets:
+`.env` đã được Git bỏ qua. Nếu đã có `.env`, hãy chỉ thêm hoặc cập nhật dòng `PET_AI_API_KEY=...`; không ghi đè các thiết lập khác và không gửi giá trị khóa cho người khác.
+
+## 3. Chạy AI Service
+
+Từ thư mục gốc, build và khởi động container:
 
 ```powershell
 docker compose up -d --build --force-recreate pet-ai-service
-dotnet run --project PetManagementSystem
-```
-
-Index và mapping được lưu thành các snapshot trong `AI-Service/vector_store`; Compose mount thư mục này có quyền ghi để các thay đổi được giữ lại sau khi container khởi động lại. Lần khởi động đầu tiên tự chuyển index `IndexFlatIP` và mapping cũ sang định dạng có ID mà không trích xuất lại embedding.
-
-Nếu thiếu model, có thể cài dependency runtime rồi chạy script tải/kiểm tra model:
-
-```powershell
-cd AI-Service
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python scripts/test_pet_recognition.py
-```
-
-Nếu chưa có FAISS index và mapping, chuẩn bị ảnh trong các thư mục con `gallery/<PetId>/`, sau đó chạy:
-
-```powershell
-python scripts/build_gallery.py
-cd ..
-```
-
-Từ thư mục gốc solution, build và chạy AI Service:
-
-```powershell
-docker compose up -d --build
-```
-
-Kiểm tra trạng thái và endpoint health:
-
-```powershell
 docker compose ps
 curl.exe http://localhost:8000/health
 ```
 
-Health response cần có `"status":"ok"` và `"ready":true`. Nếu container không healthy, xem log bằng `docker compose logs -f pet-ai-service`; thường cần kiểm tra lại model, index và `mapping.json`.
+Health response cần có `"status":"ok"` và `"ready":true`. Xem log nếu service chưa sẵn sàng:
 
-## Bước 2: Cấu hình SQL Server và cập nhật database
+```powershell
+docker compose logs -f pet-ai-service
+```
 
-Sửa `ConnectionStrings:DefaultConnection` trong `PetManagementSystem/appsettings.json` để trỏ tới SQL Server đang chạy trên máy host. Ví dụ với SQL Server Express:
+Docker Compose chỉ khởi chạy AI Service. Các model và gallery được mount chỉ đọc; `AI-Service/vector_store/` được mount có quyền ghi để lưu các cập nhật index. `Storage/recognition/` được mount để lưu ảnh nhận diện đã xác nhận.
+
+## 4. Cấu hình SQL Server và database
+
+Mở `PetManagementSystem/appsettings.json` và đặt `ConnectionStrings:DefaultConnection` trỏ tới SQL Server của bạn. Ví dụ SQL Server Express:
 
 ```json
 "ConnectionStrings": {
@@ -122,66 +85,84 @@ Sửa `ConnectionStrings:DefaultConnection` trong `PetManagementSystem/appsettin
 }
 ```
 
-Với LocalDB, có thể dùng `Server=(localdb)\\MSSQLLocalDB;Database=PetsManager;Trusted_Connection=True;TrustServerCertificate=True;`.
+Với LocalDB, dùng server `(localdb)\MSSQLLocalDB`. Không đưa connection string chứa mật khẩu vào Git.
 
-Từ thư mục gốc solution, cập nhật database theo EF Core migrations:
+Cài EF Core CLI nếu máy chưa có:
 
 ```powershell
 dotnet tool install --global dotnet-ef --version 10.0.12
+```
+
+Cập nhật database từ thư mục gốc repository:
+
+```powershell
 dotnet ef database update --project PetManagementSystem
 ```
 
-Nếu `dotnet-ef` đã cài, bỏ qua lệnh cài đặt. Solution có migration `InitialCreate`.
+Migration tạo/cập nhật cấu trúc database. Nếu database mới chưa có dữ liệu để đăng nhập hoặc thử nghiệp vụ, hãy nạp dữ liệu test theo quy trình của nhóm hoặc tạo dữ liệu qua ứng dụng.
 
-`PetManagementSystem/Database/PetsManager.sql` là bản dump SQL mẫu. **Không chạy mù quáng trên database đang có dữ liệu**: kiểm tra nội dung trước khi import vì script dump có các thao tác xóa/tạo lại database. Ưu tiên EF Core migrations cho cài đặt mới.
+`PetManagementSystem/Database/PetsManager.sql` là bản dump tham khảo. Không chạy trên database đang có dữ liệu nếu chưa kiểm tra nội dung; ưu tiên EF Core migrations cho cài đặt mới.
 
-## Bước 3: Chạy ứng dụng Web ASP.NET Core
+## 5. Chạy Web
 
-Đảm bảo AI Service đang healthy và SQL Server đang chạy. Từ thư mục gốc:
+Đảm bảo SQL Server đang chạy, database đã được cập nhật và AI Service đang healthy. Từ thư mục gốc:
 
 ```powershell
 dotnet run --project PetManagementSystem
 ```
 
-Hoặc mở `PetManagementSystem.slnx` trong Visual Studio và nhấn **F5**. Project hiện cấu hình launch URLs:
+Hoặc mở `PetManagementSystem.slnx` trong Visual Studio và chạy project Web. URL phát triển:
 
-- HTTPS: `https://localhost:7172`
 - HTTP: `http://localhost:5269`
+- HTTPS: `https://localhost:7172`
 
-Nếu trình duyệt cảnh báo chứng chỉ HTTPS khi chạy lần đầu, tin cậy chứng chỉ phát triển bằng:
+Nếu cần tin cậy chứng chỉ HTTPS phát triển:
 
 ```powershell
 dotnet dev-certs https --trust
 ```
 
-Địa chỉ AI mặc định trong `appsettings.json` là `http://127.0.0.1:8000`, phù hợp khi ASP.NET chạy trực tiếp trên host và Docker publish cổng `8000`.
+## 6. Kiểm tra nhanh
 
-## Lệnh Docker hữu ích
+1. Mở `http://localhost:8000/health`; kết quả cần báo service sẵn sàng.
+2. Mở Web tại `http://localhost:5269` và đăng nhập bằng tài khoản đã được thiết lập cho database.
+3. Thêm thú cưng hoặc tải ảnh lên. Ảnh được lưu dưới `Storage/gallery/PET<ID>/`; các thao tác ảnh sẽ yêu cầu AI Service cập nhật index.
+4. Mở chức năng nhận diện và cấp quyền webcam nếu muốn thử trực tiếp.
 
-Chạy lại và build image:
+Nếu cập nhật ảnh không đồng bộ, kiểm tra khóa `PET_AI_API_KEY` trong `.env` có trùng với `AIService:ApiKey` trong User Secrets, sau đó xem log bằng `docker compose logs -f pet-ai-service`.
+
+## Lưu ý về dữ liệu và nhận diện
+
+- Không chạy `build_gallery.py` mỗi lần tải ảnh. Web đồng bộ ảnh và cập nhật FAISS theo từng ảnh; script này chỉ dùng khi cần dựng lại toàn bộ index.
+- `Storage/gallery/` chứa ảnh mẫu được quản lý bằng Git. Ảnh và thay đổi dữ liệu do thành viên tạo khi test là dữ liệu cục bộ; không push dữ liệu test hoặc ảnh cá nhân nếu chưa được đồng ý.
+- Các frame webcam không được lưu liên tục. Ảnh nhận diện chỉ được lưu khi người dùng xác nhận hồ sơ.
+- YOLOX xác định vị trí chó/mèo, không xác định cá thể. Model embedding hiện tại chưa được xác thực cho nhận diện cá thể mèo; kết quả nhận diện mèo chỉ mang tính thử nghiệm.
+- Model detector đi kèm `AI-Service/models/object_detection_yolox.LICENSE`; tham khảo giấy phép trước khi tái phân phối model ngoài phạm vi dự án.
+
+## Lệnh Docker thường dùng
 
 ```powershell
 docker compose up -d --build
-```
-
-Theo dõi log:
-
-```powershell
-docker compose logs -f
-```
-
-Kiểm tra trạng thái:
-
-```powershell
 docker compose ps
-```
-
-Dừng và gỡ container/network:
-
-```powershell
+docker compose logs -f pet-ai-service
 docker compose down
 ```
 
-Các thư mục `AI-Service/models` và `Storage/gallery` được bind-mount vào container ở chế độ chỉ đọc. `AI-Service/vector_store` và `Storage/recognition` được mount có quyền ghi để lưu trạng thái FAISS và ảnh tải lên; khung hình webcam chỉ được lưu khi người dùng xác nhận hồ sơ, không lưu các frame trong quá trình phát hiện liên tục.
+## Tự dựng lại FAISS index (tùy chọn)
 
-Khi dùng webcam, trang gửi tuần tự từng khung JPEG đến AI Service. Giao diện vẽ bounding box và detection confidence, đồng thời hiển thị nhóm hồ sơ ứng viên tương ứng cho từng phát hiện; không chụp theo lô hoặc lưu các frame webcam. Detector chỉ tìm vị trí chó/mèo, không xác định cá thể; model embedding hiện tại chưa được xác thực cho nhận diện cá thể mèo, nên kết quả mèo chỉ mang tính thử nghiệm.
+Chỉ thực hiện khi cần tạo lại index từ gallery. Cài Python 3.11, sau đó từ thư mục gốc:
+
+```powershell
+cd AI-Service
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python scripts/build_gallery.py
+```
+
+Sau khi dựng lại index, quay về thư mục gốc và khởi động lại AI Service:
+
+```powershell
+cd ..
+docker compose up -d --build --force-recreate pet-ai-service
+```
