@@ -1,8 +1,5 @@
 using System.Globalization;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using PetManagementSystem.Models;
 using PetManagementSystem.Repositories;
@@ -10,22 +7,17 @@ using PetManagementSystem.Repositories;
 namespace PetManagementSystem.Services;
 
 public class ClientAiChatService(
-    IChatConversationRepository chatConversationRepository,
-    HttpClient httpClient,
-    IConfiguration configuration,
-    ILogger<ClientAiChatService> logger) : IClientAiChatService
+    IChatConversationRepository chatConversationRepository) : IClientAiChatService
 {
-    private const string ChatCompletionsUrl = "https://api.openai.com/v1/chat/completions";
     private const string FallbackReply =
-        "Mình chưa có đủ thông tin để trả lời chính xác câu hỏi này. Bạn có thể liên hệ đội ngũ PetCare tại trang Liên hệ để được hỗ trợ nhé.";
+        "Xin lỗi, hiện hệ thống chưa có mục FAQ phù hợp với câu hỏi này nên mình không muốn suy đoán giá, chính sách hoặc thông tin riêng của bạn. Bạn có thể chọn câu hỏi gợi ý bên trên về quản lý hồ sơ thú cưng, dịch vụ/đặt lịch, ảnh nhận diện, kết quả hoặc lịch sử nhận diện. Các chức năng tương ứng nằm trong Tài khoản > Thú cưng của tôi, Dịch vụ và trang Nhận diện/Lịch sử nhận diện nếu tài khoản được cấp quyền. Nếu vẫn cần trợ giúp, hãy vào mục Liên hệ.";
 
     public Task<PagedResult<ChatConversation>> GetHistoryAsync(int userId, int page, int pageSize)
     {
         return chatConversationRepository.GetByUserIdPagedAsync(userId, page, pageSize);
     }
 
-    public async Task<ServiceResult<string>> SendMessageAsync(
-        int userId, string message, CancellationToken cancellationToken)
+    public async Task<ServiceResult<string>> SendMessageAsync(int userId, string message)
     {
         if (string.IsNullOrWhiteSpace(message))
         {
@@ -33,26 +25,12 @@ public class ClientAiChatService(
         }
 
         var question = message.Trim();
-        var reply = GetFaqReply(question);
-        if (reply is null)
+        if (question.Length > 2000)
         {
-            var apiKey = configuration["AiChat:ApiKey"];
-            if (string.IsNullOrWhiteSpace(apiKey))
-            {
-                reply = FallbackReply;
-            }
-            else
-            {
-                var aiResult = await GetAiReplyAsync(question, apiKey, cancellationToken);
-                if (!aiResult.Success)
-                {
-                    return aiResult;
-                }
-
-                reply = aiResult.Data!;
-            }
+            return ServiceResult<string>.Fail("Tin nhắn không được vượt quá 2.000 ký tự.", "message");
         }
 
+        var reply = GetFaqReply(question) ?? FallbackReply;
         await chatConversationRepository.AddAsync(new ChatConversation
         {
             UserId = userId,
@@ -65,139 +43,72 @@ public class ClientAiChatService(
         return ServiceResult<string>.Ok(reply);
     }
 
-    private async Task<ServiceResult<string>> GetAiReplyAsync(
-        string question, string apiKey, CancellationToken cancellationToken)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, ChatCompletionsUrl);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        request.Content = JsonContent.Create(new
-        {
-            model = configuration["AiChat:Model"] ?? "gpt-4o-mini",
-            max_tokens = 500,
-            messages = new object[]
-            {
-                new
-                {
-                    role = "system",
-                    content = """
-                        Bạn là trợ lý chăm sóc khách hàng của PetCare. Chỉ hướng dẫn khách tìm thông tin và sử dụng website.
-                        Không bịa giá, dịch vụ, chính sách, giờ hoạt động hoặc thông tin đơn hàng vì bạn không được kết nối dữ liệu trực tiếp.
-                        Với triệu chứng, bệnh, thuốc hoặc điều trị cho thú cưng, không chẩn đoán hay kê đơn; khuyên khách liên hệ bác sĩ thú y.
-                        Không yêu cầu mật khẩu, mã xác thực hoặc thông tin thanh toán. Trả lời bằng tiếng Việt, ngắn gọn và lịch sự.
-                        Nếu không chắc chắn, hãy nói rõ và hướng dẫn khách liên hệ PetCare.
-                        """
-                },
-                new { role = "user", content = question }
-            }
-        });
-
-        try
-        {
-            using var response = await httpClient.SendAsync(request, cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                logger.LogWarning("PetCare AI request failed with status code {StatusCode}.",
-                    (int)response.StatusCode);
-                return ServiceResult<string>.Fail(
-                    "Trợ lý AI hiện chưa thể trả lời. Vui lòng thử lại sau hoặc liên hệ PetCare.");
-            }
-
-            await using var responseStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var document = await JsonDocument.ParseAsync(responseStream, cancellationToken: cancellationToken);
-            var reply = document.RootElement
-                .GetProperty("choices")[0]
-                .GetProperty("message")
-                .GetProperty("content")
-                .GetString();
-            if (string.IsNullOrWhiteSpace(reply))
-            {
-                logger.LogWarning("PetCare AI returned an empty response.");
-                return ServiceResult<string>.Fail(
-                    "Trợ lý AI chưa tạo được câu trả lời. Vui lòng thử lại hoặc liên hệ PetCare.");
-            }
-
-            return ServiceResult<string>.Ok(reply.Trim());
-        }
-        catch (HttpRequestException exception)
-        {
-            logger.LogWarning(exception, "PetCare AI service could not be reached.");
-            return ServiceResult<string>.Fail(
-                "Trợ lý AI hiện chưa thể kết nối. Vui lòng thử lại sau hoặc liên hệ PetCare.");
-        }
-        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning(exception, "PetCare AI request timed out.");
-            return ServiceResult<string>.Fail(
-                "Trợ lý AI phản hồi quá lâu. Vui lòng thử lại sau hoặc liên hệ PetCare.");
-        }
-        catch (JsonException exception)
-        {
-            logger.LogWarning(exception, "PetCare AI returned an invalid response.");
-            return ServiceResult<string>.Fail(
-                "Trợ lý AI trả về phản hồi không hợp lệ. Vui lòng thử lại sau hoặc liên hệ PetCare.");
-        }
-        catch (KeyNotFoundException exception)
-        {
-            logger.LogWarning(exception, "PetCare AI response did not contain a reply.");
-            return ServiceResult<string>.Fail(
-                "Trợ lý AI trả về phản hồi không hợp lệ. Vui lòng thử lại sau hoặc liên hệ PetCare.");
-        }
-        catch (IndexOutOfRangeException exception)
-        {
-            logger.LogWarning(exception, "PetCare AI response contained no choices.");
-            return ServiceResult<string>.Fail(
-                "Trợ lý AI chưa tạo được câu trả lời. Vui lòng thử lại sau hoặc liên hệ PetCare.");
-        }
-        catch (InvalidOperationException exception)
-        {
-            logger.LogWarning(exception, "PetCare AI response had an unexpected structure.");
-            return ServiceResult<string>.Fail(
-                "Trợ lý AI trả về phản hồi không hợp lệ. Vui lòng thử lại sau hoặc liên hệ PetCare.");
-        }
-    }
-
     private static string? GetFaqReply(string question)
     {
         var normalized = Normalize(question);
-        if (ContainsAny(normalized, "benh", "trieu chung", "dau bung", "bo an", "khong an", "non",
-                "tieu chay", "chay mau", "kho tho", "co giat", "thuoc", "dieu tri", "so cuu"))
+        if (ContainsAny(normalized, "benh", "benh ly", "trieu chung", "dau bung", "bi dau",
+                "bo an", "khong an", "non", "tieu chay", "chay mau", "kho tho", "co giat",
+                "thuoc", "uong thuoc", "lieu dung", "dieu tri", "so cuu", "chan thuong",
+                "bi thuong", "vet thuong", "gay xuong", "gay chan", "dau rang", "dau chan",
+                "dau lung", "ngo doc", "an phai", "sot", "ho", "di ung", "viem", "sung",
+                "tiem phong", "vaccin", "vaccine", "injury", "injured", "wound", "bleeding",
+                "illness", "sick", "symptom", "medicine", "medication", "poison", "poisoned",
+                "fever", "veterinary"))
         {
-            return "Mình không thể chẩn đoán hoặc hướng dẫn dùng thuốc. Nếu thú cưng có dấu hiệu bất thường, bạn hãy liên hệ bác sĩ thú y để được tư vấn trực tiếp; trường hợp khẩn cấp, hãy đưa bé đến cơ sở thú y gần nhất.";
+            return "Trợ lý FAQ không thể chẩn đoán, hướng dẫn dùng thuốc hoặc thay thế tư vấn thú y. Nếu thú cưng có dấu hiệu bất thường hay bị chấn thương, hãy liên hệ hoặc đưa bé đến cơ sở thú y gần nhất để được kiểm tra trực tiếp; trường hợp khẩn cấp, hãy đi cấp cứu thú y ngay.";
         }
 
         if (ContainsAny(normalized, "xin chao", "chao petcare", "hello", "ban la ai", "tro giup"))
         {
-            return "Xin chào! Mình có thể hướng dẫn bạn tìm dịch vụ, sản phẩm, đặt lịch hoặc xem thông tin thú cưng trên PetCare. Bạn cần hỗ trợ nội dung nào?";
+            return "Xin chào! Mình là Trợ lý FAQ PetCare. Mình có thể hướng dẫn bạn quản lý hồ sơ thú cưng, sử dụng dịch vụ/đặt lịch, chuẩn bị ảnh nhận diện và tìm các chức năng trong hệ thống.";
+        }
+
+        if (ContainsAny(normalized, "lich su nhan dien", "ket qua nhan dien cua toi", "lich su ai"))
+        {
+            return "Mình không truy cập được lịch sử nhận diện cá nhân. Nếu tài khoản của bạn được cấp quyền, hãy mở mục Lịch sử nhận diện; nếu không thấy mục này, vui lòng liên hệ PetCare để được hỗ trợ.";
+        }
+
+        if (ContainsAny(normalized, "match", "maybe", "not recognized", "do tin cay", "do tuong dong",
+                "ket qua nhan dien", "y nghia ket qua"))
+        {
+            return "Kết quả nhận diện là gợi ý so khớp, không phải xác nhận tuyệt đối: MATCH cho biết có ứng viên đạt ngưỡng so khớp; MAYBE cần được kiểm tra thêm; NOT_RECOGNIZED nghĩa là chưa tìm thấy ứng viên đủ tin cậy. Hãy đối chiếu ảnh và thông tin thú cưng trước khi kết luận.";
+        }
+
+        if (ContainsAny(normalized, "nhan dien", "chup anh", "anh nhan dien", "tai anh", "upload anh"))
+        {
+            return "Để ảnh hỗ trợ nhận diện tốt hơn, hãy chụp ảnh rõ nét, đủ sáng, không bị rung hoặc che khuất đặc điểm của thú cưng; tránh bộ lọc làm thay đổi ảnh và tải ảnh gốc nếu có thể. Kết quả vẫn có thể chưa xác định được cá thể nếu ảnh hoặc dữ liệu tham chiếu chưa phù hợp.";
+        }
+
+        if (ContainsAny(normalized, "dang ky thu cung", "them thu cung", "ho so thu cung",
+                "quan ly thu cung", "thu cung cua toi", "thong tin thu cung", "cap nhat thu cung"))
+        {
+            return "Bạn có thể mở Tài khoản > Thú cưng của tôi để xem và quản lý hồ sơ thú cưng. Hãy kiểm tra thông tin trước khi lưu; nếu không thấy chức năng cần dùng, vui lòng liên hệ PetCare.";
         }
 
         if (ContainsAny(normalized, "dat lich", "lich hen", "hen kham", "dat hen"))
         {
-            return "Bạn có thể xem dịch vụ và tạo lịch hẹn tại mục Dịch vụ trên thanh điều hướng. Nếu cần hỗ trợ thêm, hãy vào trang Liên hệ.";
-        }
-
-        if (ContainsAny(normalized, "san pham", "mua hang", "mua do", "thuc an", "do choi"))
-        {
-            return "Bạn có thể xem các sản phẩm đang có tại mục Sản phẩm trên thanh điều hướng. Thông tin và giá sản phẩm được hiển thị tại trang đó.";
+            return "Bạn có thể xem các dịch vụ tại mục Dịch vụ và làm theo hướng dẫn đặt lịch trên hệ thống. Lịch hẹn của bạn có thể xem trong mục Tài khoản > Lịch hẹn của tôi. Nếu cần hỗ trợ, hãy vào trang Liên hệ.";
         }
 
         if (ContainsAny(normalized, "don hang", "tinh trang don", "theo doi don", "lich su mua"))
         {
-            return "Bạn có thể xem thông tin đơn hàng trong mục Tài khoản > Đơn hàng của tôi. Nếu cần hỗ trợ với một đơn cụ thể, vui lòng liên hệ PetCare.";
+            return "Bạn có thể xem thông tin đơn hàng trong mục Tài khoản > Đơn hàng của tôi. Mình không truy cập được trạng thái của đơn hàng cụ thể; nếu cần hỗ trợ thêm, vui lòng liên hệ PetCare.";
         }
 
-        if (ContainsAny(normalized, "thu cung cua toi", "ho so thu cung", "them thu cung", "thong tin thu cung"))
+        if (ContainsAny(normalized, "san pham", "mua hang", "mua do", "thuc an", "do choi"))
         {
-            return "Bạn có thể xem và quản lý hồ sơ thú cưng tại mục Tài khoản > Thú cưng của tôi.";
+            return "Bạn có thể xem sản phẩm và thông tin đang được niêm yết tại mục Sản phẩm trên thanh điều hướng.";
         }
 
-        if (ContainsAny(normalized, "dich vu", "goi dich vu", "spa", "tiem phong", "kham"))
+        if (ContainsAny(normalized, "dich vu", "goi dich vu", "spa", "kham"))
         {
-            return "Bạn có thể xem các dịch vụ hiện có tại mục Dịch vụ trên thanh điều hướng. Để hỏi thêm về dịch vụ phù hợp, hãy liên hệ đội ngũ PetCare.";
+            return "Bạn có thể xem các dịch vụ hiện có tại mục Dịch vụ trên thanh điều hướng. Để đặt lịch, hãy chọn dịch vụ và làm theo hướng dẫn trên trang.";
         }
 
-        if (ContainsAny(normalized, "lien he", "so dien thoai", "gio mo cua", "dia chi", "nhan vien", "tu van"))
+        if (ContainsAny(normalized, "lien he", "so dien thoai", "gio mo cua", "dia chi",
+                "nhan vien", "tu van", "chinh sach", "gia ca", "gia tien"))
         {
-            return "Bạn hãy mở mục Liên hệ trên thanh điều hướng để xem các kênh hỗ trợ chính thức của PetCare.";
+            return "Mình không có dữ liệu đã xác minh về giá, giờ hoạt động hoặc chính sách cụ thể. Bạn hãy mở mục Liên hệ trên thanh điều hướng để xem kênh hỗ trợ chính thức của PetCare.";
         }
 
         return null;
@@ -205,7 +116,10 @@ public class ClientAiChatService(
 
     private static bool ContainsAny(string text, params string[] phrases)
     {
-        return phrases.Any(text.Contains);
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return phrases.Any(phrase => phrase.Contains(' ')
+            ? text.Contains(phrase, StringComparison.Ordinal)
+            : words.Contains(phrase, StringComparer.Ordinal));
     }
 
     private static string Normalize(string value)
@@ -215,8 +129,8 @@ public class ClientAiChatService(
             .Where(character => CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark)
             .ToArray())
             .Replace('đ', 'd');
-        return Regex.Replace(withoutDiacritics, @"[^a-z0-9\s]", " ")
-            .ReplaceLineEndings(" ")
-            .Trim();
+        var normalized = Regex.Replace(withoutDiacritics, @"[^a-z0-9\s]", " ")
+            .ReplaceLineEndings(" ");
+        return Regex.Replace(normalized, @"\s+", " ").Trim();
     }
 }

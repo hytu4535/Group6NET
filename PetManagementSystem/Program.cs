@@ -38,8 +38,7 @@ builder.Services.AddScoped<IPetRepository, PetRepository>();
 builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IChatConversationRepository, ChatConversationRepository>();
-builder.Services.AddHttpClient<IClientAiChatService, ClientAiChatService>(client =>
-    client.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddScoped<IClientAiChatService, ClientAiChatService>();
 builder.Services.AddScoped<IClientCartRepository, ClientCartRepository>();
 builder.Services.AddScoped<IClientOrderRepository, ClientOrderRepository>();
 builder.Services.AddScoped<IStorefrontRepository, StorefrontRepository>();

@@ -50,8 +50,7 @@ public class ClientAiChatApiController(IClientAiChatService aiChatService) : Con
     [ValidateAntiForgeryToken]
     [EnableRateLimiting("ai-chat")]
     public async Task<ActionResult<ApiResponse<object>>> SendMessage(
-        [FromBody] SendAiChatMessageViewModel model,
-        CancellationToken cancellationToken)
+        [FromBody] SendAiChatMessageViewModel model)
     {
         if (!TryGetUserId(out var userId))
         {
@@ -68,16 +67,16 @@ public class ClientAiChatApiController(IClientAiChatService aiChatService) : Con
             return BadRequest(ApiResponse<object>.Fail("Tin nhắn không hợp lệ.", errors));
         }
 
-        var result = await aiChatService.SendMessageAsync(userId, model.Message, cancellationToken);
+        var result = await aiChatService.SendMessageAsync(userId, model.Message);
         if (!result.Success)
         {
             return result.Field is not null
                 ? BadRequest(ApiResponse<object>.Fail(result.Error ?? "Tin nhắn không hợp lệ."))
                 : StatusCode(StatusCodes.Status503ServiceUnavailable,
-                    ApiResponse<object>.Fail(result.Error ?? "Dịch vụ AI hiện không khả dụng."));
+                    ApiResponse<object>.Fail(result.Error ?? "Trợ lý FAQ hiện không thể xử lý yêu cầu."));
         }
 
-        return Ok(ApiResponse<object>.Ok(new { reply = result.Data }, "AI đã trả lời."));
+        return Ok(ApiResponse<object>.Ok(new { reply = result.Data }, "Trợ lý FAQ đã trả lời."));
     }
 
     private bool TryGetUserId(out int userId)
