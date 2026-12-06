@@ -8,14 +8,19 @@ services:
     environment:
       PET_AI_ROOT: /app
       PET_MODEL_PATH: /app/models/pet-recognition-base.onnx
+      PET_DETECTOR_MODEL_PATH: /app/models/object_detection_yolox_2022nov.onnx
+      PET_GALLERY_DIR: /app/gallery
+      PET_RECOGNITION_DIR: /app/recognition
       PET_FAISS_INDEX_PATH: /app/vector_store/pets.faiss
       PET_MAPPING_PATH: /app/vector_store/mapping.json
+      PET_AI_API_KEY: ${PET_AI_API_KEY:-}
       PET_AI_HOST: 0.0.0.0
       PET_AI_PORT: "8000"
     volumes:
       - ./AI-Service/models:/app/models:ro
-      - ./AI-Service/vector_store:/app/vector_store:ro
-      - ./AI-Service/gallery:/app/gallery:ro
+      - ./AI-Service/vector_store:/app/vector_store
+      - ./Storage/gallery:/app/gallery:ro
+      - ./Storage/recognition:/app/recognition
     healthcheck:
       test:
         - CMD

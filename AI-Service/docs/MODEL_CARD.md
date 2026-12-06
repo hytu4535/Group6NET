@@ -33,5 +33,22 @@ real-capture stress testing.
 - Owner contact is PDPA-sensitive; revealed only on a confident match.
 
 ## Caveats & recommendations
-Cold-start: matching needs a populated gallery (mitigated by the 2026 registration wave). Cats unsupported
-in v1. Models trained on research-only datasets cannot ship commercially without re-licensing/retraining.
+Cold-start: matching needs a populated gallery (mitigated by the 2026 registration wave). Cats are
+unsupported by the identity embedding model in v1. Models trained on research-only datasets cannot ship
+commercially without re-licensing/retraining.
+
+## Camera prototype (2026)
+- The camera flow sends one JPEG frame at a time to the OpenCV Zoo YOLOX-S COCO detector, draws each
+  bounding box and detection confidence, and shows the corresponding identity candidates from the
+  embedding/FAISS search. Webcam frames are processed in memory and are not saved. The detector is for
+  localization only; it does not identify individuals.
+- The YOLOX model is licensed under Apache-2.0; its COCO validation reports AP 66.394 for cat and 60.096
+  for dog. These are object-detection metrics, not individual re-identification metrics. Source:
+  [OpenCV Zoo YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox);
+  the model license is included in `AI-Service/models/object_detection_yolox.LICENSE`.
+- The existing `pet-recognition-base.onnx` remains dog-oriented. Cat matches are experimental and have
+  not been independently validated. The current gallery has only five identities (three dogs and two cats)
+  with studio-style images, so it is not evidence of reliable real-camera recognition.
+- A local detector smoke test found an animal box in all five sample identities, but labeled both cat
+  samples as `dog`. The class label is not used for identity matching; this only verifies rough localization
+  on the gallery images, not reliable cat detection in real webcam scenes.
