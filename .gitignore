@@ -484,3 +484,8 @@ $RECYCLE.BIN/
 # Local config
 **/appsettings.Development.json
 **/appsettings.*.local.json
+/Storage/recognition/*
+!/Storage/recognition/.gitkeep
+/AI-Service/vector_store/gallery_state.json
+/AI-Service/vector_store/pets.*.faiss
+/AI-Service/vector_store/mapping.*.json

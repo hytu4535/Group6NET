@@ -63,6 +63,11 @@ public class PetRepository(AppDbContext dbContext) : IPetRepository
             .FirstOrDefaultAsync(x => x.Id == id);
     }
 
+    public Task<Pet?> GetPetForImageUploadAsync(int id)
+    {
+        return dbContext.Pets.FirstOrDefaultAsync(pet => pet.Id == id);
+    }
+
     public async Task<Pet?> GetByTokenAsync(string token)
     {
         var pet = await dbContext.Pets
@@ -194,6 +199,21 @@ public class PetRepository(AppDbContext dbContext) : IPetRepository
             .OrderBy(pet => pet.Name)
             .ThenBy(pet => pet.Id)
             .ToListAsync();
+    }
+
+    public Task<List<PetImage>> GetAdminPetImagesAsync()
+    {
+        return dbContext.PetImages.ToListAsync();
+    }
+
+    public async Task SaveGalleryReconciliationAsync(IReadOnlyCollection<PetImage> newImages)
+    {
+        if (newImages.Count > 0)
+        {
+            await dbContext.PetImages.AddRangeAsync(newImages);
+        }
+
+        await dbContext.SaveChangesAsync();
     }
 
     public async Task<PagedResult<PetImage>> GetAdminPetImagesPagedAsync(

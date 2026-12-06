@@ -1,10 +1,17 @@
-import json
+import hashlib
 
 import faiss
 import numpy as np
 
+from gallery_index import write_gallery_snapshot
 from pet_embedder import PetEmbedder
-from runtime_paths import GALLERY_DIR, INDEX_PATH, MAPPING_PATH, VECTOR_STORE_DIR
+from runtime_paths import (
+    GALLERY_DIR,
+    INDEX_PATH,
+    MAPPING_PATH,
+    STATE_PATH,
+    VECTOR_STORE_DIR,
+)
 
 
 def build_gallery():
@@ -15,7 +22,9 @@ def build_gallery():
     embedder = PetEmbedder()
 
     vectors = []
-    mapping = []
+    entries = {}
+    content_ids = {}
+    next_id = 0
 
     # Mỗi thư mục con = một PetID
     #
@@ -47,7 +56,7 @@ def build_gallery():
 
         image_files = []
 
-        for extension in ("*.jpg", "*.jpeg", "*.png"):
+        for extension in ("*.jpg", "*.jpeg", "*.png", "*.webp"):
             image_files.extend(
                 pet_dir.glob(extension)
             )
@@ -62,18 +71,27 @@ def build_gallery():
 
         for image_path in sorted(image_files):
             try:
+                relative_image = image_path.relative_to(GALLERY_DIR.parent).as_posix()
+                image_hash = hashlib.sha256(image_path.read_bytes()).hexdigest()
+                content_key = (pet_id, image_hash)
+                existing_id = content_ids.get(content_key)
+                if existing_id is not None:
+                    entries[existing_id]["images"].append(relative_image)
+                    print(f"  [OK] {image_path.name} (duplicate content)")
+                    continue
+
                 embedding = embedder.embed(
                     str(image_path)
                 )
 
                 vectors.append(embedding)
-
-                mapping.append(
-                    {
-                        "pet_id": pet_id,
-                        "image": str(image_path.relative_to(GALLERY_DIR.parent)),
-                    }
-                )
+                entries[next_id] = {
+                    "pet_id": pet_id,
+                    "images": [relative_image],
+                    "sha256": image_hash,
+                }
+                content_ids[content_key] = next_id
+                next_id += 1
 
                 print(
                     f"  [OK] {image_path.name}"
@@ -97,34 +115,23 @@ def build_gallery():
     # Inner Product = cosine similarity.
     dimension = matrix.shape[1]
 
-    index = faiss.IndexFlatIP(dimension)
-
-    index.add(matrix)
-
-    faiss.write_index(
+    index = faiss.IndexIDMap2(faiss.IndexFlatIP(dimension))
+    index.add_with_ids(matrix, np.asarray(list(entries), dtype=np.int64))
+    write_gallery_snapshot(
         index,
-        str(INDEX_PATH),
-    )
-
-    with open(
+        entries,
+        next_id,
+        INDEX_PATH,
         MAPPING_PATH,
-        "w",
-        encoding="utf-8",
-    ) as file:
-        json.dump(
-            mapping,
-            file,
-            ensure_ascii=False,
-            indent=2,
-        )
+        STATE_PATH,
+    )
 
     print("\n==============================")
     print("FAISS GALLERY CREATED")
     print("==============================")
     print(f"Vectors : {index.ntotal}")
     print(f"Dimension: {dimension}")
-    print(f"Index   : {INDEX_PATH}")
-    print(f"Mapping : {MAPPING_PATH}")
+    print(f"State   : {STATE_PATH}")
 
 
 if __name__ == "__main__":

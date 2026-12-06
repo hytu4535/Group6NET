@@ -3,8 +3,7 @@ namespace PetManagementSystem.Services;
 public enum PetRecognitionConfirmationStatus
 {
     Confirmed,
-    InvalidImage,
-    StaffNotFound,
+    ActorNotAuthorized,
     PetNotFound
 }
 

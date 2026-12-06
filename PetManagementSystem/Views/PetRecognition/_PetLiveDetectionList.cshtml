@@ -1,0 +1,56 @@
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@using System.Globalization
+@model PetManagementSystem.ViewModels.PetLiveDetectionListViewModel
+@{
+    var candidateCount = Model.Detections.Sum(detection => detection.Candidates.Count);
+}
+
+<div data-live-detection-list
+     data-live-detection-count="@Model.Detections.Count"
+     data-live-candidate-count="@candidateCount"
+     data-frame-width="@Model.FrameWidth"
+     data-frame-height="@Model.FrameHeight">
+    @if (Model.Detections.Count == 0)
+    {
+        <div class="pr-empty">
+            <i class="bi bi-bounding-box"></i>
+            <strong>Chưa phát hiện chó hoặc mèo</strong>
+            <p>Đưa thú cưng vào khung hình, đủ sáng và đứng yên để nhận diện.</p>
+        </div>
+    }
+    else
+    {
+        foreach (var detection in Model.Detections)
+        {
+            var statusLabel = detection.RecognitionStatus switch
+            {
+                "MATCH" => "Có kết quả khớp",
+                "MAYBE" => "Ứng viên cần đối chiếu",
+                _ => "Chưa tìm thấy hồ sơ khớp"
+            };
+            var detectionViewData = new ViewDataDictionary(ViewData)
+            {
+                ["CandidateMode"] = "ai",
+                ["RecognitionStatus"] = detection.RecognitionStatus
+            };
+
+            <section class="pr-live-detection"
+                     data-live-detection-index="@detection.Index"
+                     data-x="@detection.X"
+                     data-y="@detection.Y"
+                     data-width="@detection.Width"
+                     data-height="@detection.Height"
+                     data-confidence="@detection.Confidence.ToString(CultureInfo.InvariantCulture)"
+                     data-recognition-status="@detection.RecognitionStatus">
+                <div class="pr-live-detection-head">
+                    <h4>Phát hiện @detection.Index · @statusLabel</h4>
+                    <div class="pr-live-detection-meta">
+                        <span>Độ tin cậy phát hiện: @((detection.Confidence * 100).ToString("F1", CultureInfo.InvariantCulture))%</span>
+                        <span>Bounding Box: @detection.X, @detection.Y · @detection.Width × @detection.Height</span>
+                    </div>
+                </div>
+                @await Html.PartialAsync("_PetCandidateList", detection.Candidates, detectionViewData)
+            </section>
+        }
+    }
+</div>

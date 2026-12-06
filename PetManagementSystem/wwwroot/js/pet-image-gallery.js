@@ -70,6 +70,16 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    function updateGalleryStorageTarget() {
+        var petId = document.getElementById('uploadPetId').value;
+        var target = document.getElementById('galleryStorageTarget');
+        if (!target) return;
+
+        target.textContent = petId
+            ? 'Ảnh sẽ tự lưu vào Storage/gallery/PET' + String(petId).padStart(3, '0') + '/ theo Pet ID.'
+            : 'Chọn thú cưng để tự lưu ảnh vào thư mục gallery theo ID.';
+    }
+
     function createImageCard(image) {
         var column = document.createElement('div');
         column.className = 'col';
@@ -249,6 +259,8 @@ document.addEventListener('DOMContentLoaded', function () {
         currentPage = 1;
         loadImages();
     });
+
+    document.getElementById('uploadPetId').addEventListener('change', updateGalleryStorageTarget);
 
     uploadInput.addEventListener('change', function () {
         var file = uploadInput.files && uploadInput.files[0];

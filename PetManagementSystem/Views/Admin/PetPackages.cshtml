@@ -4,6 +4,8 @@
     var pets = ViewBag.Pets as List<PetManagementSystem.Models.Pet> ?? new();
     var activePetIds = ViewBag.ActivePetIds as List<int> ?? new();
     var servicePackages = ViewBag.ServicePackages as List<PetManagementSystem.Models.ServicePackage> ?? new();
+    var selectedPet = ViewBag.SelectedPet as PetManagementSystem.Models.Pet;
+    var selectedPetHasActivePackage = ViewBag.SelectedPetHasActivePackage is bool hasActive && hasActive;
 }
 
 <div class="d-flex justify-content-end mb-3">
@@ -11,6 +13,22 @@
         <i class="bi bi-plus-circle me-1"></i> Tạo gói thú cưng
     </button>
 </div>
+
+@if (selectedPet is not null)
+{
+    <div class="alert @(selectedPetHasActivePackage ? "alert-success" : "alert-info")">
+        <strong>@selectedPet.Name</strong> (@selectedPet.Species)
+        @if (selectedPetHasActivePackage)
+        {
+            <span> đã có gói dịch vụ đang hoạt động.</span>
+            <a asp-action="Appointments" asp-route-petId="@selectedPet.Id" class="alert-link ms-1">Đặt lịch hẹn cho gói này</a>
+        }
+        else
+        {
+            <span> được chọn sẵn. Hãy chọn gói dịch vụ muốn đăng ký trong biểu mẫu.</span>
+        }
+    </div>
+}
 
 <div class="card shadow-sm border-0">
     <div class="card-body">
@@ -67,6 +85,13 @@
                                         <button type="button" class="btn btn-sm btn-outline-info" title="Xem chi tiết gói" onclick="viewPetPackageDetails(@item.Id)">
                                             <i class="bi bi-eye"></i>
                                         </button>
+                                        @if (item.Status == 1)
+                                        {
+                                            <a asp-controller="Admin" asp-action="Appointments" asp-route-petId="@item.PetId" asp-route-packageId="@item.PackageId"
+                                               class="btn btn-sm btn-outline-success" title="Đặt lịch hẹn cho gói này">
+                                                <i class="bi bi-calendar-plus"></i> Đặt lịch
+                                            </a>
+                                        }
                                         <button class="btn btn-sm btn-outline-primary" title="Sửa" onclick="editPetPackage(@item.Id, @item.PetId, @item.PackageId, '@item.StartDate.ToString("yyyy-MM-dd")', '@item.EndDate.ToString("yyyy-MM-dd")', @item.Status)">
                                             <i class="bi bi-pencil-square"></i>
                                         </button>
@@ -260,6 +285,13 @@
                 });
             });
 
+            @if (ViewBag.InitialPetId is int initialPetId)
+            {
+                <text>
+                resetPetPackageForm();
+                $('#PetId').val('@initialPetId').trigger('change');
+                </text>
+            }
             @if (ViewBag.ShowModal != null)
             {
                 <text>

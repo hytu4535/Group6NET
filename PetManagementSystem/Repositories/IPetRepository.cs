@@ -7,6 +7,7 @@ public interface IPetRepository
     Task<List<Pet>> GetAllAsync(string? searchKeyword = null);
     Task<PagedResult<Pet>> GetPagedAsync(string? searchKeyword, int page, int pageSize);
     Task<Pet?> GetByIdAsync(int id);
+    Task<Pet?> GetPetForImageUploadAsync(int id);
     Task<Pet?> GetByTokenAsync(string token);
     Task<List<Pet>> GetByUserIdAsync(int userId);
     Task AddAsync(Pet pet, string? avatarUrl = null);
@@ -16,6 +17,8 @@ public interface IPetRepository
     Task<PagedResult<Pet>> GetPagedByUserIdAsync(int userId, int page, int pageSize);
     Task<Pet?> GetByIdAndUserIdAsync(int petId, int userId);
     Task<List<Pet>> GetAdminPetImagePetsAsync();
+    Task<List<PetImage>> GetAdminPetImagesAsync();
+    Task SaveGalleryReconciliationAsync(IReadOnlyCollection<PetImage> newImages);
     Task<PagedResult<PetImage>> GetAdminPetImagesPagedAsync(
         int? petId,
         string? searchKeyword,

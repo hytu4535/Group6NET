@@ -15,8 +15,10 @@ namespace PetManagementSystem.Controllers;
 [Route("PetRecognition")]
 public class PetRecognitionController(
     IPetRecognitionService petRecognitionService,
-    AppDbContext dbContext) : Controller
+    AppDbContext dbContext,
+    RecognitionImageStorage recognitionImageStorage) : Controller
 {
+    private const double MinimumDisplayedSimilarity = 0.45;
     private const long MaximumUploadRequestBytes =
         RecognitionImageFileAttribute.MaximumFileSizeBytes + 64 * 1024;
 
@@ -143,29 +145,103 @@ public class PetRecognitionController(
             return ValidationProblem(ModelState);
         }
 
-        var mappedCandidates = new List<(PetRecognitionCandidate Candidate, int DatabasePetId)>();
-        foreach (var candidate in aiResult.Candidates)
+        var profiles = await GetCandidateProfilesAsync(
+            aiResult.Candidates,
+            cancellationToken);
+        var candidates = MapCandidates(aiResult.Candidates, profiles);
+
+        ViewData["CandidateMode"] = "ai";
+        ViewData["RecognitionStatus"] = aiResult.Status;
+        ViewData["RecognitionImageKey"] = aiResult.ImageKey;
+        return PartialView("_PetCandidateList", candidates);
+    }
+
+    [HttpPost("DetectLive")]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaximumUploadRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaximumUploadRequestBytes)]
+    public async Task<IActionResult> DetectLive(
+        [FromForm] RecognizePetRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
         {
+            return ValidationProblem(ModelState);
+        }
+
+        PetLiveDetectionResponse aiResult;
+        try
+        {
+            aiResult = await petRecognitionService.DetectLiveAsync(
+                request.File,
+                cancellationToken);
+        }
+        catch (InvalidDataException exception)
+        {
+            ModelState.AddModelError(nameof(request.File), exception.Message);
+            return ValidationProblem(ModelState);
+        }
+
+        var profiles = await GetCandidateProfilesAsync(
+            aiResult.Detections.SelectMany(detection => detection.Candidates),
+            cancellationToken);
+        var detections = aiResult.Detections
+            .Select((detection, index) => new PetLiveDetectionItemViewModel
+            {
+                Index = index + 1,
+                X = detection.BoundingBox.X,
+                Y = detection.BoundingBox.Y,
+                Width = detection.BoundingBox.Width,
+                Height = detection.BoundingBox.Height,
+                Confidence = detection.Confidence,
+                RecognitionStatus = detection.Status,
+                Candidates = MapCandidates(detection.Candidates, profiles)
+            })
+            .ToList();
+
+        return PartialView(
+            "_PetLiveDetectionList",
+            new PetLiveDetectionListViewModel
+            {
+                FrameWidth = aiResult.Width,
+                FrameHeight = aiResult.Height,
+                Detections = detections
+            });
+    }
+
+    private async Task<Dictionary<string, PetRecognitionCandidateViewModel>> GetCandidateProfilesAsync(
+        IEnumerable<PetRecognitionCandidate> candidates,
+        CancellationToken cancellationToken)
+    {
+        var databasePetIdsByPetId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var candidate in candidates)
+        {
+            if (candidate.Similarity < MinimumDisplayedSimilarity)
+            {
+                continue;
+            }
+
             if (PetIdMappingService.TryGetDatabasePetId(
                     candidate.PetId,
                     out var databasePetId))
             {
-                mappedCandidates.Add((candidate, databasePetId));
+                databasePetIdsByPetId[candidate.PetId] = databasePetId;
             }
         }
 
-        var petIds = mappedCandidates
-            .Select(candidate => candidate.DatabasePetId)
-            .Distinct()
-            .ToArray();
+        var databasePetIds = databasePetIdsByPetId.Values.Distinct().ToArray();
+        if (databasePetIds.Length == 0)
+        {
+            return new Dictionary<string, PetRecognitionCandidateViewModel>(
+                StringComparer.OrdinalIgnoreCase);
+        }
 
         var pets = await dbContext.Pets
             .AsNoTracking()
-            .Where(pet => petIds.Contains(pet.Id))
+            .Where(pet => databasePetIds.Contains(pet.Id))
             .Select(pet => new PetRecognitionCandidateViewModel
             {
                 DatabasePetId = pet.Id,
-                PetId = $"PET{pet.Id:000}",
                 PetName = pet.Name,
                 Species = pet.Species,
                 Breed = pet.Breed,
@@ -187,20 +263,49 @@ public class PetRecognitionController(
             .ToListAsync(cancellationToken);
 
         var petsById = pets.ToDictionary(pet => pet.DatabasePetId);
-        var candidates = new List<PetRecognitionCandidateViewModel>(mappedCandidates.Count);
-        foreach (var (candidate, databasePetId) in mappedCandidates)
+        var profiles = new Dictionary<string, PetRecognitionCandidateViewModel>(
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var (petId, databasePetId) in databasePetIdsByPetId)
         {
-            if (petsById.TryGetValue(databasePetId, out var pet))
+            if (petsById.TryGetValue(databasePetId, out var profile))
             {
-                pet.PetId = candidate.PetId;
-                pet.Similarity = candidate.Similarity;
-                candidates.Add(pet);
+                profile.PetId = petId;
+                profiles[petId] = profile;
             }
         }
 
-        ViewData["CandidateMode"] = "ai";
-        ViewData["RecognitionStatus"] = aiResult.Status;
-        return PartialView("_PetCandidateList", candidates);
+        return profiles;
+    }
+
+    private static List<PetRecognitionCandidateViewModel> MapCandidates(
+        IEnumerable<PetRecognitionCandidate> candidates,
+        IReadOnlyDictionary<string, PetRecognitionCandidateViewModel> profiles)
+    {
+        var result = new List<PetRecognitionCandidateViewModel>();
+        foreach (var candidate in candidates)
+        {
+            if (candidate.Similarity < MinimumDisplayedSimilarity ||
+                !profiles.TryGetValue(candidate.PetId, out var profile))
+            {
+                continue;
+            }
+
+            result.Add(new PetRecognitionCandidateViewModel
+            {
+                PetId = candidate.PetId,
+                DatabasePetId = profile.DatabasePetId,
+                PetName = profile.PetName,
+                Species = profile.Species,
+                Breed = profile.Breed,
+                OwnerName = profile.OwnerName,
+                OwnerPhone = profile.OwnerPhone,
+                OwnerEmail = profile.OwnerEmail,
+                PetImageUrl = profile.PetImageUrl,
+                Similarity = candidate.Similarity
+            });
+        }
+
+        return result;
     }
 
     [HttpGet("SearchOwners")]
@@ -275,28 +380,35 @@ public class PetRecognitionController(
             });
         }
 
-        var result = await petRecognitionService.ConfirmAsync(
-            request.File,
-            request.PetId,
-            userId,
-            request.Similarity,
-            cancellationToken);
+        PetRecognitionConfirmationResult result;
+        try
+        {
+            result = await petRecognitionService.ConfirmAsync(
+                request.PetId,
+                userId,
+                request.Similarity,
+                request.ImageKey,
+                request.ImageFile,
+                cancellationToken);
+        }
+        catch (InvalidDataException exception)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = exception.Message,
+                Status = StatusCodes.Status400BadRequest
+            });
+        }
 
         if (result.Status != PetRecognitionConfirmationStatus.Confirmed)
         {
             return result.Status switch
             {
-                PetRecognitionConfirmationStatus.InvalidImage =>
-                    BadRequest(new ProblemDetails
+                PetRecognitionConfirmationStatus.ActorNotAuthorized =>
+                    StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
                     {
                         Title = result.Message,
-                        Status = StatusCodes.Status400BadRequest
-                    }),
-                PetRecognitionConfirmationStatus.StaffNotFound =>
-                    BadRequest(new ProblemDetails
-                    {
-                        Title = result.Message,
-                        Status = StatusCodes.Status400BadRequest
+                        Status = StatusCodes.Status403Forbidden
                     }),
                 PetRecognitionConfirmationStatus.PetNotFound =>
                     NotFound(new ProblemDetails
@@ -315,5 +427,16 @@ public class PetRecognitionController(
             petId = result.PetId,
             imageUrl = result.ImageUrl
         });
+    }
+
+    [HttpGet("RecognitionImages/{fileName}")]
+    public IActionResult RecognitionImage(string fileName)
+    {
+        if (!recognitionImageStorage.TryGetImage(fileName, out var path, out var contentType))
+        {
+            return NotFound();
+        }
+
+        return PhysicalFile(path, contentType);
     }
 }

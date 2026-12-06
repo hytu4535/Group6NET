@@ -21,10 +21,20 @@ MODEL_PATH = _configured_path(
     PROJECT_ROOT / "models" / "pet-recognition-base.onnx",
     root=PROJECT_ROOT,
 )
+DETECTOR_MODEL_PATH = _configured_path(
+    "PET_DETECTOR_MODEL_PATH",
+    PROJECT_ROOT / "models" / "object_detection_yolox_2022nov.onnx",
+    root=PROJECT_ROOT,
+)
 GALLERY_DIR = _configured_path(
     "PET_GALLERY_DIR",
-    PROJECT_ROOT / "gallery",
-    root=PROJECT_ROOT,
+    PROJECT_ROOT.parent / "Storage" / "gallery",
+    root=PROJECT_ROOT.parent,
+)
+RECOGNITION_DIR = _configured_path(
+    "PET_RECOGNITION_DIR",
+    PROJECT_ROOT.parent / "Storage" / "recognition",
+    root=PROJECT_ROOT.parent,
 )
 VECTOR_STORE_DIR = _configured_path(
     "PET_VECTOR_STORE_DIR",
@@ -39,5 +49,10 @@ INDEX_PATH = _configured_path(
 MAPPING_PATH = _configured_path(
     "PET_MAPPING_PATH",
     VECTOR_STORE_DIR / "mapping.json",
+    root=PROJECT_ROOT,
+)
+STATE_PATH = _configured_path(
+    "PET_GALLERY_STATE_PATH",
+    VECTOR_STORE_DIR / "gallery_state.json",
     root=PROJECT_ROOT,
 )

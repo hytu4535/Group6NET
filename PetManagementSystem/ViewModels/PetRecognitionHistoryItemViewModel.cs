@@ -14,6 +14,6 @@ public sealed class PetRecognitionHistoryItemViewModel
     public string? PetImageUrl { get; init; }
     public decimal? SimilarityScore { get; init; }
     public DateTime RecognizedAt { get; init; }
-    public string StaffName { get; init; } = "Không xác định";
+    public string ConfirmedByName { get; init; } = "Không xác định";
     public string? Notes { get; init; }
 }

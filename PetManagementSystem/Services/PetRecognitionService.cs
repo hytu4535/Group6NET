@@ -10,9 +10,10 @@ namespace PetManagementSystem.Services;
 public class PetRecognitionService(
     HttpClient httpClient,
     AppDbContext dbContext,
-    IWebHostEnvironment environment) : IPetRecognitionService
+    RecognitionImageStorage recognitionImageStorage) : IPetRecognitionService
 {
     private const string RecognizeEndpoint = "/api/ai/recognize";
+    private const string DetectLiveEndpoint = "/api/ai/detect-live";
     private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     public async Task<PetRecognitionResponse> RecognizeAsync(
@@ -43,31 +44,61 @@ public class PetRecognitionService(
         return result ?? throw new InvalidOperationException("AI service returned an empty response.");
     }
 
-    public async Task<PetRecognitionConfirmationResult> ConfirmAsync(
+    public async Task<PetLiveDetectionResponse> DetectLiveAsync(
         IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (!IsFileMetadataValid(file) ||
+            !await HasValidImageSignatureAsync(file, cancellationToken))
+        {
+            throw new InvalidDataException("Ảnh camera không hợp lệ hoặc vượt quá 5 MB.");
+        }
+
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        using var content = new MultipartFormDataContent();
+        await using var stream = file.OpenReadStream();
+        using var fileContent = new StreamContent(stream);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(GetContentType(extension));
+        content.Add(fileContent, "file", $"live-frame{extension}");
+
+        using var response = await httpClient.PostAsync(
+            DetectLiveEndpoint,
+            content,
+            cancellationToken);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<PetLiveDetectionResponse>(
+            cancellationToken: cancellationToken);
+        return result ?? throw new InvalidOperationException("AI service returned an empty live-detection response.");
+    }
+
+    public async Task<PetRecognitionConfirmationResult> ConfirmAsync(
         int petId,
         int userId,
         double? similarity,
+        string? imageKey,
+        IFormFile? imageFile,
         CancellationToken cancellationToken)
     {
-        if (!IsFileMetadataValid(file) || !await HasValidImageSignatureAsync(file, cancellationToken))
-        {
-            return new PetRecognitionConfirmationResult(
-                PetRecognitionConfirmationStatus.InvalidImage,
-                "Ảnh không hợp lệ. Chỉ chấp nhận JPG, JPEG, PNG hoặc WEBP tối đa 5 MB.");
-        }
-
         var staffId = await dbContext.Staff
             .AsNoTracking()
             .Where(staff => staff.UserId == userId)
             .Select(staff => (int?)staff.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (staffId is null)
+        var isAdmin = staffId is null && await dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(
+                user => user.Id == userId &&
+                    user.Role != null &&
+                    user.Role.Name == "admin",
+                cancellationToken);
+
+        if (staffId is null && !isAdmin)
         {
             return new PetRecognitionConfirmationResult(
-                PetRecognitionConfirmationStatus.StaffNotFound,
-                "Tài khoản hiện tại chưa được liên kết với nhân viên.");
+                PetRecognitionConfirmationStatus.ActorNotAuthorized,
+                "Chỉ tài khoản nhân viên hoặc admin mới được xác nhận nhận diện.");
         }
 
         var pet = await dbContext.Pets
@@ -88,68 +119,34 @@ public class PetRecognitionService(
                 "Không tìm thấy thú cưng.");
         }
 
-        var webRoot = environment.WebRootPath;
-        if (string.IsNullOrWhiteSpace(webRoot))
+        var image = await recognitionImageStorage.GetOrSaveAsync(
+            imageKey,
+            imageFile,
+            cancellationToken);
+
+        var history = new PetRecognitionHistory
         {
-            webRoot = Path.Combine(environment.ContentRootPath, "wwwroot");
-        }
+            StaffId = staffId,
+            UserId = userId,
+            ImageUrl = image.Url,
+            SelectedPetId = pet.Id,
+            DetectedSpecies = pet.Species,
+            DetectedBreed = pet.Breed,
+            TopSimilarity = similarity.HasValue ? Convert.ToDecimal(similarity.Value) : null,
+            CreatedAt = DateTime.UtcNow
+        };
 
-        var uploadFolder = Path.Combine(webRoot, "uploads", "pet-recognition");
-        Directory.CreateDirectory(uploadFolder);
+        dbContext.PetRecognitionHistories.Add(history);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-        var fileName = $"{Guid.NewGuid():N}{extension}";
-        var filePath = Path.Combine(uploadFolder, fileName);
-        var imageUrl = $"/uploads/pet-recognition/{fileName}";
-
-        var imageCreated = false;
-        try
-        {
-            await using (var destination = new FileStream(
-                filePath,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.None,
-                bufferSize: 81920,
-                useAsync: true))
-            {
-                imageCreated = true;
-                await using var source = file.OpenReadStream();
-                await source.CopyToAsync(destination, cancellationToken);
-            }
-
-            var history = new PetRecognitionHistory
-            {
-                StaffId = staffId.Value,
-                ImageUrl = imageUrl,
-                SelectedPetId = pet.Id,
-                DetectedSpecies = pet.Species,
-                DetectedBreed = pet.Breed,
-                TopSimilarity = similarity.HasValue ? Convert.ToDecimal(similarity.Value) : null,
-                CreatedAt = DateTime.UtcNow
-            };
-
-            dbContext.PetRecognitionHistories.Add(history);
-            await dbContext.SaveChangesAsync(cancellationToken);
-
-            return new PetRecognitionConfirmationResult(
-                PetRecognitionConfirmationStatus.Confirmed,
-                similarity.HasValue
-                    ? "Đã xác nhận thú cưng và lưu lịch sử nhận diện AI."
-                    : "Đã xác nhận hồ sơ thủ công và lưu lịch sử.",
-                history.Id,
-                pet.Id,
-                imageUrl);
-        }
-        catch
-        {
-            if (imageCreated && File.Exists(filePath))
-            {
-                File.Delete(filePath);
-            }
-
-            throw;
-        }
+        return new PetRecognitionConfirmationResult(
+            PetRecognitionConfirmationStatus.Confirmed,
+            similarity.HasValue
+                ? "Đã xác nhận thú cưng và lưu lịch sử nhận diện AI."
+                : "Đã xác nhận hồ sơ thủ công và lưu lịch sử.",
+            history.Id,
+            pet.Id,
+            image.Url);
     }
 
     public async Task<PetRecognitionHistoryPageViewModel> GetRecognitionHistoriesAsync(
@@ -222,9 +219,9 @@ public class PetRecognitionService(
                             .FirstOrDefault(),
                 SimilarityScore = history.TopSimilarity,
                 RecognizedAt = history.CreatedAt,
-                StaffName = history.Staff == null || history.Staff.User == null
+                ConfirmedByName = history.User == null
                     ? "Không xác định"
-                    : history.Staff.User.FullName ?? history.Staff.User.Username,
+                    : history.User.FullName ?? history.User.Username,
                 Notes = history.DetectedSpecies == null && history.DetectedBreed == null
                     ? null
                     : (history.DetectedSpecies ?? string.Empty) +
@@ -265,7 +262,7 @@ public class PetRecognitionService(
     private static bool IsFileMetadataValid(IFormFile file) =>
         new RecognitionImageFileAttribute().IsValid(file);
 
-    private static async Task<bool> HasValidImageSignatureAsync(
+    internal static async Task<bool> HasValidImageSignatureAsync(
         IFormFile file,
         CancellationToken cancellationToken)
     {

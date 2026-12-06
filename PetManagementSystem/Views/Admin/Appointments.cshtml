@@ -170,7 +170,7 @@
                 @Html.AntiForgeryToken()
                 <input type="hidden" id="appointmentId" name="Id" value="0" />
                 <input type="hidden" id="appointmentPetId" name="PetId" value="" />
-                <input type="hidden" id="ServicePackageId" name="PackageId" value="" />
+                <input type="hidden" id="ServicePackageId" name="ServicePackageId" value="" />
                 <div class="modal-header bg-light">
                     <h5 class="modal-title fw-bold" id="appointmentModalTitle">Đặt lịch hẹn mới</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -280,6 +280,9 @@
         }
 
         $(document).ready(function() {
+            var initialPetIdForPackage = @(ViewBag.SelectedPetId is int initialPetId ? initialPetId : 0);
+            var initialPackageId = @(ViewBag.SelectedPackageId is int initialPackageIdValue ? initialPackageIdValue : 0);
+
             $('#AppointmentPackageId').on('change', function() {
                 $('#ServicePackageId').val($(this).val());
             });
@@ -299,7 +302,9 @@
                     $('#recognitionPetOwner').addClass('d-none').text('');
                 }
                 if (petId) {
-                    $.get('/Admin/GetActivePetPackage', { petId: petId }, function(res) {
+                    var packageId = Number(petId) === initialPetIdForPackage ? initialPackageId : null;
+                    initialPackageId = 0;
+                    $.get('/Admin/GetActivePetPackage', { petId: petId, packageId: packageId }, function(res) {
                         if (res.success && res.packageId) {
                             // Trường hợp 1: Thú cưng ĐÃ CÓ gói dịch vụ active
                             $('#AppointmentPackageId').val(res.packageId).prop('disabled', true);
@@ -439,6 +444,7 @@
                 new bootstrap.Modal('#appointmentModal').show();
                 var currentUrl = new URL(window.location.href);
                 currentUrl.searchParams.delete('petId');
+                currentUrl.searchParams.delete('packageId');
                 window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
                 </text>
             }

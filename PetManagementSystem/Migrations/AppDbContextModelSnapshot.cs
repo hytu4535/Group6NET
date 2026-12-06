@@ -929,7 +929,7 @@ namespace PetManagementSystem.Migrations
                         .HasColumnType("int")
                         .HasColumnName("selected_pet_id");
 
-                    b.Property<int>("StaffId")
+                    b.Property<int?>("StaffId")
                         .HasColumnType("int")
                         .HasColumnName("staff_id");
 
@@ -937,11 +937,17 @@ namespace PetManagementSystem.Migrations
                         .HasColumnType("decimal(5,4)")
                         .HasColumnName("top_similarity");
 
+                    b.Property<int>("UserId")
+                        .HasColumnType("int")
+                        .HasColumnName("user_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("SelectedPetId");
 
                     b.HasIndex("StaffId");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("pet_recognition_history", (string)null);
                 });
@@ -1731,12 +1737,19 @@ namespace PetManagementSystem.Migrations
                     b.HasOne("PetManagementSystem.Models.Staff", "Staff")
                         .WithMany()
                         .HasForeignKey("StaffId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PetManagementSystem.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("SelectedPet");
 
                     b.Navigation("Staff");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("PetManagementSystem.Models.Product", b =>

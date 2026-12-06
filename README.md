@@ -7,8 +7,8 @@
 | Thư mục / tệp | Vai trò |
 |---|---|
 | `PetManagementSystem/` | Ứng dụng Web ASP.NET Core MVC, EF Core, đăng nhập/phân quyền và các chức năng quản lý thú cưng, dịch vụ, lịch sử nhận diện. |
-| `AI-Service/` | Dịch vụ FastAPI nhận ảnh, trích xuất embedding bằng ONNX Runtime CPU và tìm kiếm ứng viên bằng FAISS-CPU. Dockerfile nằm trong thư mục này. |
-| `docker-compose.yml` | Chạy riêng AI Service và mount model, FAISS index, mapping cùng gallery từ máy host. |
+| `AI-Service/` | Dịch vụ FastAPI phát hiện chó/mèo trong từng khung webcam bằng YOLOX, trích xuất embedding bằng ONNX Runtime CPU và tìm ứng viên bằng FAISS-CPU. Dockerfile nằm trong thư mục này. |
+| `docker-compose.yml` | Chạy riêng AI Service; mount model, FAISS index, mapping, gallery và ảnh nhận diện từ máy host. |
 | `PetManagementSystem.slnx` | Solution .NET. |
 
 ASP.NET Core và SQL Server chạy trên máy host; Docker Compose chỉ khởi chạy AI Service. ASP.NET gọi AI qua `http://127.0.0.1:8000` khi chạy trên cùng máy.
@@ -43,13 +43,42 @@ Kiểm tra các tệp đầu vào:
 ```text
 AI-Service/
 ├── models/
-│   └── pet-recognition-base.onnx
+│   ├── pet-recognition-base.onnx
+│   ├── object_detection_yolox_2022nov.onnx  # detector chó/mèo (OpenCV Zoo, Apache-2.0)
+│   └── object_detection_yolox.LICENSE       # license của model detector
 ├── vector_store/
 │   ├── pets.faiss
 │   └── mapping.json
-└── gallery/
-    └── PET.../             # ảnh hồ sơ dùng để dựng/cập nhật index
+...
+Storage/
+├── gallery/
+│   └── PET.../             # ảnh hồ sơ; ảnh tải từ web được lưu tại đây theo mã PET
+└── recognition/            # ảnh tải lên và ảnh webcam được lưu khi xác nhận hồ sơ
 ```
+
+Ảnh thú cưng mới được lưu vào `Storage/gallery/PET<ID>/` và phục vụ qua `/gallery/...`. Khi thêm ảnh, Web yêu cầu AI Service đọc ảnh, trích xuất embedding và cập nhật FAISS theo từng ảnh; ảnh đã đồng bộ sẽ không tạo vector trùng lặp. Cơ chế tương tự áp dụng khi xóa ảnh hoặc thú cưng. Không chạy `build_gallery.py` cho mỗi lần tải ảnh vì script này dựng lại toàn bộ gallery; chỉ dùng để khởi tạo hoặc chủ động rebuild khi cần.
+
+API đồng bộ gallery dùng một **khóa chia sẻ**: chuỗi bí mật nội bộ mà Web gửi trong request để AI Service xác thực Web. Đây không phải khóa public/private, không cần tự nhập hay gửi cho người khác. Tạo khóa một lần từ thư mục gốc solution; `.env` bị Git bỏ qua và ASP.NET lưu khóa bằng User Secrets:
+
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$key = [Convert]::ToBase64String($bytes)
+$rng.Dispose()
+
+Set-Content -Path .env -Value "PET_AI_API_KEY=$key" -Encoding ascii
+dotnet user-secrets set "AIService:ApiKey" $key --project PetManagementSystem
+```
+
+Chỉ cần tạo khóa một lần. Nếu `.env` đã có các thiết lập khác, hãy thêm/cập nhật riêng dòng `PET_AI_API_KEY=...` thay vì ghi đè toàn bộ file. Sau đó chạy/recreate AI Service để Docker đọc `.env`, rồi khởi động lại Web để ASP.NET nạp User Secrets:
+
+```powershell
+docker compose up -d --build --force-recreate pet-ai-service
+dotnet run --project PetManagementSystem
+```
+
+Index và mapping được lưu thành các snapshot trong `AI-Service/vector_store`; Compose mount thư mục này có quyền ghi để các thay đổi được giữ lại sau khi container khởi động lại. Lần khởi động đầu tiên tự chuyển index `IndexFlatIP` và mapping cũ sang định dạng có ID mà không trích xuất lại embedding.
 
 Nếu thiếu model, có thể cài dependency runtime rồi chạy script tải/kiểm tra model:
 
@@ -153,4 +182,6 @@ Dừng và gỡ container/network:
 docker compose down
 ```
 
-Các thư mục `AI-Service/models`, `AI-Service/vector_store` và `AI-Service/gallery` được bind-mount vào container ở chế độ chỉ đọc. Vì vậy, container restart không làm mất model/index; thay index trên máy host sẽ được phản ánh qua mount.
+Các thư mục `AI-Service/models` và `Storage/gallery` được bind-mount vào container ở chế độ chỉ đọc. `AI-Service/vector_store` và `Storage/recognition` được mount có quyền ghi để lưu trạng thái FAISS và ảnh tải lên; khung hình webcam chỉ được lưu khi người dùng xác nhận hồ sơ, không lưu các frame trong quá trình phát hiện liên tục.
+
+Khi dùng webcam, trang gửi tuần tự từng khung JPEG đến AI Service. Giao diện vẽ bounding box và detection confidence, đồng thời hiển thị nhóm hồ sơ ứng viên tương ứng cho từng phát hiện; không chụp theo lô hoặc lưu các frame webcam. Detector chỉ tìm vị trí chó/mèo, không xác định cá thể; model embedding hiện tại chưa được xác thực cho nhận diện cá thể mèo, nên kết quả mèo chỉ mang tính thử nghiệm.

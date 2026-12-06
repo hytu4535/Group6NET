@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.EntityFrameworkCore;
 using PetManagementSystem.Data;
 using PetManagementSystem.Filters;
@@ -47,6 +48,7 @@ builder.Services.AddScoped<IStorefrontRepository, StorefrontRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IPetService, PetService>();
+builder.Services.AddScoped<PetGalleryImageStorage>();
 builder.Services.AddScoped<IAppointmentManagerService, AppointmentManagerService>();
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
@@ -54,6 +56,7 @@ builder.Services.AddScoped<IChatConversationService, ChatConversationService>();
 builder.Services.AddScoped<IClientCartService, ClientCartService>();
 builder.Services.AddScoped<IClientOrderService, ClientOrderService>();
 builder.Services.AddScoped<IStorefrontService, StorefrontService>();
+builder.Services.AddScoped<RecognitionImageStorage>();
 builder.Services.AddScoped<ICheckoutService, CheckoutService>();
 
 // Commerce
@@ -155,6 +158,26 @@ builder.Services.AddHttpClient<IPetRecognitionService, PetRecognitionService>(
         client.Timeout = TimeSpan.FromSeconds(60);
     });
 
+builder.Services.AddHttpClient<IPetGalleryAiClient, PetGalleryAiClient>(
+    (serviceProvider, client) =>
+    {
+        var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+        var baseUrl = configuration["AIService:BaseUrl"];
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            throw new InvalidOperationException("AIService:BaseUrl is not configured.");
+        }
+
+        client.BaseAddress = new Uri(baseUrl);
+        client.Timeout = TimeSpan.FromSeconds(60);
+
+        var apiKey = configuration["AIService:ApiKey"] ?? configuration["PET_AI_API_KEY"];
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            client.DefaultRequestHeaders.Add("X-Pet-AI-Key", apiKey);
+        }
+    });
+
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
@@ -216,6 +239,14 @@ if (!app.Environment.IsDevelopment())
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseStaticFiles();
+var petGalleryDirectory = Path.GetFullPath(
+    Path.Combine(app.Environment.ContentRootPath, "..", "Storage", "gallery"));
+Directory.CreateDirectory(petGalleryDirectory);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(petGalleryDirectory),
+    RequestPath = "/gallery"
+});
 
 app.UseRouting();
 app.UseAuthentication();
