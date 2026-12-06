@@ -996,11 +996,11 @@
         const header = document.createElement("div");
         header.className = "pr-live-detection-head";
         const title = document.createElement("h4");
-        title.textContent = "Ứng viên từng đạt độ tương đồng từ 45%";
+        title.textContent = "Thú cưng có độ tương đồng cao nhất (từ 45%)";
         const meta = document.createElement("div");
         meta.className = "pr-live-detection-meta";
         const hint = document.createElement("span");
-        hint.textContent = "Danh sách được giữ nguyên; điểm chỉ cập nhật khi tăng";
+        hint.textContent = "Chỉ giữ ứng viên cao nhất; thay thế khi kết quả khác có điểm cao hơn";
         meta.append(hint);
         header.append(title, meta);
 
@@ -1037,6 +1037,8 @@
     function mergeLiveCandidates(result, frameFile) {
         const list = getLiveCandidateList();
         const detections = [...result.querySelectorAll("[data-live-detection-index]")];
+        let bestCandidate = null;
+
         detections.forEach(detection => {
             const recognitionStatus = (detection.dataset.recognitionStatus || "").toUpperCase();
             detection.querySelectorAll(".pr-candidate [data-confirm]").forEach(button => {
@@ -1044,33 +1046,66 @@
                 const similarity = Number(button.dataset.similarity);
                 if (!petId || !Number.isFinite(similarity) || similarity < 0.45) return;
 
-                const key = petId.toLowerCase();
-                const existing = liveCandidateEntries.get(key);
-                if (existing) {
-                    if (similarity > existing.similarity) {
-                        updateLiveCandidateScore(existing, similarity, frameFile, recognitionStatus);
-                    }
-                    return;
-                }
-
                 const sourceCard = button.closest(".pr-candidate");
                 if (!sourceCard) return;
-                const card = document.importNode(sourceCard, true);
-                const candidateButton = card.querySelector("[data-confirm]");
-                candidateButton.dataset.liveCandidateKey = key;
-                liveCandidateEntries.set(key, {
-                    card,
+                if (!bestCandidate || similarity > bestCandidate.similarity) {
+                    bestCandidate = {
+                    key: petId.toLowerCase(),
+                    sourceCard,
                     similarity,
-                    frameFile,
                     recognitionStatus
-                });
-                list.append(card);
+                    };
+                }
             });
         });
 
-        if (liveCandidateEntries.size > 0) {
-            list.querySelector(".pr-empty")?.remove();
+        if (!bestCandidate) return;
+
+        const currentBest = [...liveCandidateEntries.entries()]
+            .reduce((best, entry) =>
+                !best || entry[1].similarity > best[1].similarity ? entry : best, null);
+        if (currentBest &&
+            currentBest[0] !== bestCandidate.key &&
+            bestCandidate.similarity <= currentBest[1].similarity) {
+            for (const [key, entry] of liveCandidateEntries) {
+                if (key !== currentBest[0]) {
+                    entry.card.remove();
+                    liveCandidateEntries.delete(key);
+                }
+            }
+            return;
         }
+
+        for (const [key, entry] of liveCandidateEntries) {
+            if (key !== bestCandidate.key) {
+                entry.card.remove();
+                liveCandidateEntries.delete(key);
+            }
+        }
+
+        const existing = liveCandidateEntries.get(bestCandidate.key);
+        if (existing) {
+            if (bestCandidate.similarity > existing.similarity) {
+                updateLiveCandidateScore(
+                    existing,
+                    bestCandidate.similarity,
+                    frameFile,
+                    bestCandidate.recognitionStatus);
+            }
+            return;
+        }
+
+        const card = document.importNode(bestCandidate.sourceCard, true);
+        const candidateButton = card.querySelector("[data-confirm]");
+        if (!candidateButton) return;
+        candidateButton.dataset.liveCandidateKey = bestCandidate.key;
+        liveCandidateEntries.set(bestCandidate.key, {
+            card,
+            similarity: bestCandidate.similarity,
+            frameFile,
+            recognitionStatus: bestCandidate.recognitionStatus
+        });
+        list.replaceChildren(card);
     }
 
     function renderCandidatePartial(html, fallbackMode) {
@@ -1396,7 +1431,7 @@
         serviceActions.hidden = true;
         candidateCount.textContent = `${detectionCount} phát hiện · ${liveCandidateEntries.size} ứng viên`;
         $("listHint").textContent = liveCandidateEntries.size
-            ? "Ứng viên đạt 45% được giữ; điểm chỉ tăng khi kết quả mới cao hơn"
+            ? "Đang giữ ứng viên cao nhất; chỉ thay khi thú cưng khác có điểm cao hơn"
             : detectionCount
                 ? "Chưa có ứng viên đạt độ tương đồng 45%"
                 : "Chưa phát hiện chó hoặc mèo";
