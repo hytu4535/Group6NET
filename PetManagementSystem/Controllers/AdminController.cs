@@ -225,6 +225,22 @@ namespace PetManagementSystem.Controllers
             return RedirectToAction(nameof(Feedbacks), new { page, pageSize });
         }
 
+        [Authorize(Policy = "feedbacks.update")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ReplyToFeedback(
+            int id,
+            string reply,
+            int page = 1,
+            int pageSize = 10)
+        {
+            var (success, errorMessage) = await _feedbackService.ReplyToFeedbackAsync(id, reply);
+            TempData[success ? "SuccessMessage" : "ErrorMessage"] = success
+                ? "Đã gửi phản hồi đến khách hàng."
+                : errorMessage;
+            return RedirectToAction(nameof(Feedbacks), new { page, pageSize });
+        }
+
 
         public async Task<IActionResult> Customers(
             string? search,
@@ -234,11 +250,34 @@ namespace PetManagementSystem.Controllers
             int page = 1,
             int pageSize = 10)
         {
+            return await RenderCustomersAsync(search, status, sort, descending, page, pageSize);
+        }
+
+        private async Task<IActionResult> RenderCustomersAsync(
+            string? search,
+            string? status,
+            string? sort,
+            bool descending,
+            int page,
+            int pageSize,
+            CustomerFormViewModel? createForm = null,
+            bool openCreateForm = false)
+        {
             SetNav("Quản lý Khách hàng", "Customers", "Identity");
             page = Math.Max(page, 1);
             pageSize = Math.Clamp(pageSize, 1, 100);
             var result = await _customerService.SearchAsync(search, status, sort, descending, page, pageSize);
-            ViewData["CustomerForm"] = await _customerService.PrepareCreateFormAsync();
+            if (createForm is null)
+            {
+                createForm = await _customerService.PrepareCreateFormAsync();
+            }
+            else
+            {
+                createForm.UserOptions = (await _customerService.PrepareCreateFormAsync()).UserOptions;
+            }
+
+            ViewData["CustomerForm"] = createForm;
+            ViewData["OpenCreateCustomerModal"] = openCreateForm;
             ViewData["Search"] = search;
             ViewData["Status"] = status;
             ViewData["Sort"] = sort;
@@ -269,8 +308,15 @@ namespace PetManagementSystem.Controllers
         {
             if (!ModelState.IsValid)
             {
-                TempData["ErrorMessage"] = "Dữ liệu khách hàng không hợp lệ.";
-                return RedirectToAction(nameof(Customers));
+                return await RenderCustomersAsync(
+                    search: null,
+                    status: null,
+                    sort: "created",
+                    descending: true,
+                    page: 1,
+                    pageSize: 10,
+                    createForm: model,
+                    openCreateForm: true);
             }
 
             var result = await _customerService.CreateAsync(model);

@@ -47,7 +47,7 @@ public static class AuthorizationExtensions
             }
         });
 
-        services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
+        services.AddScoped<IAuthorizationHandler, PermissionHandler>();
         return services;
     }
 }

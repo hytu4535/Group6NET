@@ -11,4 +11,5 @@ public interface IFeedbackRepository
     Task<PagedResult<Feedback>> GetByUserIdPagedAsync(int userId, int page, int pageSize);
     Task AddAsync(Feedback feedback);
     Task UpdateStatusAsync(int id, string newStatus);
+    Task<bool> UpdateReplyAsync(int id, string reply);
 }

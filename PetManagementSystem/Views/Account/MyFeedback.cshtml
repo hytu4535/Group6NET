@@ -107,6 +107,13 @@
                     comment.style.whiteSpace = 'pre-wrap';
                     comment.textContent = feedback.comment;
                     body.append(header, comment);
+                    if (feedback.adminReply) {
+                        const reply = document.createElement('div');
+                        reply.className = 'alert alert-success mt-3 mb-0';
+                        reply.style.whiteSpace = 'pre-wrap';
+                        reply.textContent = `Phản hồi từ quản trị viên: ${feedback.adminReply}`;
+                        body.append(reply);
+                    }
                     card.append(body);
                     feedbackList.append(card);
                 }

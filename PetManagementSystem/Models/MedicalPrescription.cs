@@ -7,6 +7,7 @@ public class MedicalPrescription
     public int Id { get; set; }
 
     [Required(ErrorMessage = "Vui lòng chọn hồ sơ sức khỏe.")]
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn hồ sơ sức khỏe hợp lệ.")]
     public int RecordId { get; set; }
 
     [Required(ErrorMessage = "Vui lòng nhập tên thuốc.")]

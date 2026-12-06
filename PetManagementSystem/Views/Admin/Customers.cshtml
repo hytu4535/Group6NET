@@ -32,7 +32,7 @@
         }
 
         <form method="get" asp-action="Customers" class="row g-2 mb-3">
-            <div class="col-md-4"><label for="customerSearch" class="form-label mb-1">Từ khóa</label><input id="customerSearch" name="search" value="@search" class="form-control" placeholder="Họ tên, username, email, SĐT..." /></div>
+            <div class="col-md-3"><label for="customerSearch" class="form-label mb-1">Từ khóa</label><input id="customerSearch" name="search" value="@search" class="form-control" placeholder="Họ tên, username, email, SĐT..." /></div>
             <div class="col-md-2"><label for="customerStatus" class="form-label mb-1">Trạng thái</label>
                 <select id="customerStatus" name="status" class="form-select">
                     <option value="">Tất cả</option>
@@ -40,7 +40,7 @@
                     <option value="inactive" selected="@(status == "inactive")">Đã khóa</option>
                 </select>
             </div>
-            <div class="col-md-3"><label for="customerSort" class="form-label mb-1">Sắp xếp theo</label>
+            <div class="col-md-2"><label for="customerSort" class="form-label mb-1">Sắp xếp theo</label>
                 <select id="customerSort" name="sort" class="form-select">
                     <option value="created" selected="@(sort == "created")">Ngày tạo</option>
                     <option value="fullname" selected="@(sort == "fullname")">Họ tên</option>
@@ -56,9 +56,9 @@
                     <option value="true" selected="@descending">Giảm dần</option>
                 </select>
             </div>
-            <div class="col-md-1 d-flex align-items-end gap-2">
-                <button class="btn btn-outline-primary" type="submit" title="Áp dụng bộ lọc"><i class="bi bi-funnel me-1"></i>Lọc</button>
-                <a class="btn btn-outline-secondary" asp-action="Customers" title="Xóa bộ lọc"><i class="bi bi-x-lg me-1"></i>Xóa</a>
+            <div class="col-md-3 d-flex align-items-end gap-2">
+                <button class="btn btn-outline-primary flex-fill text-nowrap" type="submit" title="Áp dụng bộ lọc"><i class="bi bi-funnel me-1"></i>Lọc</button>
+                <a class="btn btn-outline-secondary flex-fill text-nowrap" asp-action="Customers" title="Xóa bộ lọc"><i class="bi bi-x-lg me-1"></i>Xóa</a>
             </div>
         </form>
 
@@ -171,6 +171,9 @@
             select.addEventListener('change', loadUser);
             if (select.value) loadUser();
         });
+        if (@((ViewData["OpenCreateCustomerModal"] is true).ToString().ToLowerInvariant())) {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('createCustomerModal')).show();
+        }
     </script>
 }
     </div>

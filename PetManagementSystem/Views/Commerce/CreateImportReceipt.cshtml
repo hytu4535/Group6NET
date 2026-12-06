@@ -8,7 +8,7 @@
     <div class="card-body">
         <form asp-action="CreateImportReceipt" method="post" novalidate id="receiptForm">
             @Html.AntiForgeryToken()
-            <div asp-validation-summary="All" class="alert alert-danger"></div>
+            <div asp-validation-summary="All" class="alert alert-danger @(ViewData.ModelState.IsValid ? "d-none" : string.Empty)"></div>
 
             <div class="row g-3">
                 <div class="col-md-6">

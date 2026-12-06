@@ -624,6 +624,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.UserId).HasColumnName("user_id");
             entity.Property(e => e.Comment).HasColumnName("comment").HasMaxLength(2000).IsUnicode(true);
+            entity.Property(e => e.AdminReply).HasColumnName("admin_reply").HasMaxLength(2000).IsUnicode(true);
             entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20).IsUnicode(true);
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
 

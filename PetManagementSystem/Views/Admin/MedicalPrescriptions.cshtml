@@ -146,24 +146,24 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Tên thuốc</label>
-                        <input type="text" class="form-control" id="MedicationName" name="MedicationName" required />
+                        <input type="text" class="form-control" id="MedicationName" name="MedicationName" maxlength="255" required />
                         <span class="text-danger small" data-valmsg-for="MedicationName" data-valmsg-replace="true"></span>
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Liều dùng</label>
-                            <input type="text" class="form-control" id="Dosage" name="Dosage" placeholder="Ví dụ: 1 viên" required />
+                            <input type="text" class="form-control" id="Dosage" name="Dosage" maxlength="100" placeholder="Ví dụ: 1 viên" required />
                             <span class="text-danger small" data-valmsg-for="Dosage" data-valmsg-replace="true"></span>
                         </div>
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Tần suất</label>
-                            <input type="text" class="form-control" id="Frequency" name="Frequency" placeholder="Ví dụ: Sáng 1, Tối 1" required />
+                            <input type="text" class="form-control" id="Frequency" name="Frequency" maxlength="100" placeholder="Ví dụ: Sáng 1, Tối 1" required />
                             <span class="text-danger small" data-valmsg-for="Frequency" data-valmsg-replace="true"></span>
                         </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Số ngày dùng (ngày)</label>
-                        <input type="number" min="1" class="form-control" id="DurationDays" name="DurationDays" value="5" required />
+                        <input type="number" min="1" max="365" class="form-control" id="DurationDays" name="DurationDays" value="5" required />
                         <span class="text-danger small" data-valmsg-for="DurationDays" data-valmsg-replace="true"></span>
                     </div>
                 </div>
@@ -179,15 +179,73 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script>
+        function resetPrescriptionValidation() {
+            var form = $('#prescriptionForm');
+            var validator = form.data('validator');
+            if (validator) {
+                validator.resetForm();
+            }
+            form.find('.is-invalid, .input-validation-error').removeClass('is-invalid input-validation-error');
+            form.find('[aria-invalid="true"]').removeAttr('aria-invalid');
+            form.find('[data-valmsg-for]').empty();
+        }
+
         function resetPrescriptionForm() {
             $('#prescriptionForm').attr('action', '/Admin/CreateMedicalPrescription');
             $('#prescriptionForm')[0].reset();
             $('#prescriptionId').val(0);
             $('#prescriptionModalTitle').text('Tạo đơn thuốc');
-            $('.text-danger').text('');
+            resetPrescriptionValidation();
         }
 
         $(document).ready(function() {
+            var prescriptionForm = $('#prescriptionForm');
+            prescriptionForm.validate({
+                errorElement: 'span',
+                errorClass: 'text-danger',
+                rules: {
+                    RecordId: { required: true },
+                    MedicationName: { required: true, maxlength: 255 },
+                    Dosage: { required: true, maxlength: 100 },
+                    Frequency: { required: true, maxlength: 100 },
+                    DurationDays: { required: true, digits: true, range: [1, 365] }
+                },
+                messages: {
+                    RecordId: { required: 'Vui lòng chọn hồ sơ sức khỏe.' },
+                    MedicationName: {
+                        required: 'Vui lòng nhập tên thuốc.',
+                        maxlength: 'Tên thuốc không được vượt quá 255 ký tự.'
+                    },
+                    Dosage: {
+                        required: 'Vui lòng nhập liều dùng.',
+                        maxlength: 'Liều dùng không được vượt quá 100 ký tự.'
+                    },
+                    Frequency: {
+                        required: 'Vui lòng nhập tần suất dùng.',
+                        maxlength: 'Tần suất dùng không được vượt quá 100 ký tự.'
+                    },
+                    DurationDays: {
+                        required: 'Vui lòng nhập số ngày dùng thuốc.',
+                        digits: 'Số ngày dùng thuốc phải là số nguyên.',
+                        range: 'Số ngày dùng thuốc phải từ 1 đến 365 ngày.'
+                    }
+                },
+                errorPlacement: function(error, element) {
+                    var message = prescriptionForm.find('[data-valmsg-for="' + element.attr('name') + '"]');
+                    if (message.length) {
+                        message.empty().append(error);
+                    } else {
+                        error.insertAfter(element);
+                    }
+                },
+                highlight: function(element) {
+                    $(element).addClass('is-invalid');
+                },
+                unhighlight: function(element) {
+                    $(element).removeClass('is-invalid');
+                }
+            });
+
             $(document).on('click', '.btn-edit-prescription', function() {
                 var id = $(this).data('id');
                 $.get('/Admin/GetMedicalPrescriptionById/' + id, function(res) {
@@ -200,7 +258,7 @@
                         $('#Frequency').val(res.frequency);
                         $('#DurationDays').val(res.durationDays);
                         $('#prescriptionModalTitle').text('Cập nhật đơn thuốc');
-                        $('.text-danger').text('');
+                        resetPrescriptionValidation();
                         new bootstrap.Modal('#prescriptionModal').show();
                     }
                 });
@@ -217,7 +275,7 @@
                 }
             });
 
-            $('#prescriptionForm').on('submit', function (e) {
+            prescriptionForm.on('submit', function (e) {
                 e.preventDefault();
                 if (!$(this).valid()) return;
 
@@ -231,8 +289,39 @@
                             location.reload();
                         }
                     },
-                    error: function(err) {
-                        alert('Có lỗi xảy ra khi lưu đơn thuốc.');
+                    error: function(xhr) {
+                        var errors = xhr.responseJSON && (xhr.responseJSON.errors || xhr.responseJSON);
+                        if (errors && typeof errors === 'object') {
+                            resetPrescriptionValidation();
+                            for (var key in errors) {
+                                var field = key.split('.').pop();
+                                var messages = Array.isArray(errors[key]) ? errors[key] : [errors[key]];
+                                var msg = messages[0];
+                                if (typeof msg === 'string' && !/[À-ỹ]/.test(msg)) {
+                                    var localized = {
+                                        RecordId: 'Vui lòng chọn hồ sơ sức khỏe.',
+                                        MedicationName: $('#MedicationName').val().length > 255
+                                            ? 'Tên thuốc không được vượt quá 255 ký tự.'
+                                            : 'Vui lòng nhập tên thuốc.',
+                                        Dosage: $('#Dosage').val().length > 100
+                                            ? 'Liều dùng không được vượt quá 100 ký tự.'
+                                            : 'Vui lòng nhập liều dùng.',
+                                        Frequency: $('#Frequency').val().length > 100
+                                            ? 'Tần suất dùng không được vượt quá 100 ký tự.'
+                                            : 'Vui lòng nhập tần suất dùng.',
+                                        DurationDays: 'Số ngày dùng thuốc phải từ 1 đến 365 ngày.'
+                                    };
+                                    msg = localized[field] || 'Thông tin không hợp lệ.';
+                                }
+                                var target = prescriptionForm.find('[data-valmsg-for="' + field + '"]');
+                                if (target.length) {
+                                    target.text(msg);
+                                }
+                                prescriptionForm.find('[name="' + field + '"]').addClass('is-invalid').attr('aria-invalid', 'true');
+                            }
+                        } else {
+                            alert('Có lỗi xảy ra khi lưu đơn thuốc.');
+                        }
                     }
                 });
             });

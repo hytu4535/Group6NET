@@ -145,6 +145,33 @@ public class FeedbackService(
         }
     }
 
+    public async Task<(bool Success, string ErrorMessage)> ReplyToFeedbackAsync(int id, string reply)
+    {
+        if (string.IsNullOrWhiteSpace(reply))
+        {
+            return (false, "Vui lòng nhập nội dung phản hồi.");
+        }
+
+        var normalizedReply = reply.Trim();
+        if (normalizedReply.Length > 2000)
+        {
+            return (false, "Nội dung phản hồi không được vượt quá 2.000 ký tự.");
+        }
+
+        try
+        {
+            var updated = await feedbackRepository.UpdateReplyAsync(id, normalizedReply);
+            return updated
+                ? (true, string.Empty)
+                : (false, "Không tìm thấy phản hồi cần trả lời.");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Lỗi hệ thống khi trả lời feedback ID: {FeedbackId}", id);
+            return (false, "Không thể gửi phản hồi do lỗi hệ thống.");
+        }
+    }
+
     private int? GetCurrentUserId()
     {
         var claimValue = httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);

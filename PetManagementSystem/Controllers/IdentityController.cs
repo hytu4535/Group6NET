@@ -667,7 +667,7 @@ public class IdentityController(
         return View(staffList);
     }
 
-    [Authorize(Policy = "staff.update")]
+    [Authorize(Policy = "staff.create")]
     [HttpGet]
     public async Task<IActionResult> CreateStaff()
     {
@@ -675,7 +675,7 @@ public class IdentityController(
         return View(await BuildStaffVmAsync(new StaffUpsertViewModel()));
     }
 
-    [Authorize(Policy = "staff.update")]
+    [Authorize(Policy = "staff.create")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateStaff(StaffUpsertViewModel model)
@@ -690,7 +690,7 @@ public class IdentityController(
 
         if (await staffRepository.ExistsByUserIdAsync(model.UserId))
         {
-            ModelState.AddModelError(nameof(model.UserId), "User này đã được gán staff");
+            ModelState.AddModelError(nameof(model.UserId), "Tài khoản này đã được gán cho nhân viên.");
             return View(model);
         }
 
@@ -893,7 +893,7 @@ public class IdentityController(
         return View(vets);
     }
 
-    [Authorize(Policy = "veterinarians.update")]
+    [Authorize(Policy = "veterinarians.create")]
     [HttpGet]
     public async Task<IActionResult> CreateVeterinarian()
     {
@@ -901,7 +901,7 @@ public class IdentityController(
         return View(await BuildVeterinarianVmAsync(new VeterinarianUpsertViewModel()));
     }
 
-    [Authorize(Policy = "veterinarians.update")]
+    [Authorize(Policy = "veterinarians.create")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateVeterinarian(VeterinarianUpsertViewModel model)
@@ -916,7 +916,7 @@ public class IdentityController(
 
         if (await veterinarianRepository.ExistsByUserIdAsync(model.UserId))
         {
-            ModelState.AddModelError(nameof(model.UserId), "User này đã được gán veterinarian");
+            ModelState.AddModelError(nameof(model.UserId), "Tài khoản này đã được gán cho bác sĩ thú y.");
             return View(model);
         }
 

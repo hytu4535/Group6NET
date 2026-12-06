@@ -8,6 +8,7 @@ public class PetHealthRecord
     public int Id { get; set; }
 
     [Required(ErrorMessage = "Vui lòng chọn thú cưng.")]
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn thú cưng hợp lệ.")]
     public int PetId { get; set; }
 
     public int? AppointmentId { get; set; }

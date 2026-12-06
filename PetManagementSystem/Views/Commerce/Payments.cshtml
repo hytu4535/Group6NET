@@ -1,7 +1,14 @@
 @using PetManagementSystem.Helpers
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
 @model PetManagementSystem.ViewModels.Commerce.PaymentListViewModel
 @{
     Layout = "_AdminLayout";
+    var canCreatePayment = User.HasPermission("payments.create")
+        || (await AuthorizationService.AuthorizeAsync(User, null, "payments.create")).Succeeded;
+    var canUpdatePayment = User.HasPermission("payments.update")
+        || (await AuthorizationService.AuthorizeAsync(User, null, "payments.update")).Succeeded;
+    var canDeletePayment = User.HasPermission("payments.delete")
+        || (await AuthorizationService.AuthorizeAsync(User, null, "payments.delete")).Succeeded;
 }
 
 <div class="card shadow-sm border-0">
@@ -10,7 +17,7 @@
             <h5 class="mb-0">Thanh toán</h5>
             <small class="text-muted">@Model.TotalCount giao dịch</small>
         </div>
-        @if (User.HasPermission("payments.create"))
+        @if (canCreatePayment)
         {
             <a class="btn btn-primary" asp-action="CreatePayment"><i class="bi bi-plus-circle me-1"></i>Tạo giao dịch</a>
         }
@@ -84,11 +91,11 @@
                                 <td><span class="badge @PaymentStatuses.Badge(item.Status)">@PaymentStatuses.Label(item.Status)</span></td>
                                 <td>@(item.TransactionCode ?? "-")</td>
                                 <td class="text-end">
-                                    @if (User.HasPermission("payments.update"))
+                                    @if (canUpdatePayment)
                                     {
                                         <a class="btn btn-sm btn-outline-primary" asp-action="EditPayment" asp-route-id="@item.Id">Sửa</a>
                                     }
-                                    @if (User.HasPermission("payments.delete"))
+                                    @if (canDeletePayment)
                                     {
                                         <form asp-action="DeletePayment" method="post" class="d-inline" onsubmit="return confirm('Xóa giao dịch này?');">
                                             @Html.AntiForgeryToken()

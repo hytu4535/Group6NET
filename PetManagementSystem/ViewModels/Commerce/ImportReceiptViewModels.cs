@@ -30,18 +30,22 @@ public class ImportReceiptListViewModel : PagedListViewModel<ImportReceiptRowVie
 
 public class ImportLineInputViewModel
 {
+    [Required(ErrorMessage = "Vui lòng chọn sản phẩm cho dòng này.")]
     [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn sản phẩm cho từng dòng")]
     public int ProductId { get; set; }
 
+    [Required(ErrorMessage = "Vui lòng nhập số lượng.")]
     [Range(1, 1000000, ErrorMessage = "Số lượng phải từ 1 đến 1.000.000")]
     public int Quantity { get; set; } = 1;
 
+    [Required(ErrorMessage = "Vui lòng nhập giá nhập.")]
     [Range(typeof(decimal), "0", "9999999999", ErrorMessage = "Giá nhập phải từ 0 trở lên")]
     public decimal ImportPrice { get; set; }
 }
 
 public class ImportReceiptCreateViewModel
 {
+    [Required(ErrorMessage = "Vui lòng chọn nhà cung cấp.")]
     [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn nhà cung cấp")]
     public int SupplierId { get; set; }
 

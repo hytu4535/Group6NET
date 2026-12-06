@@ -42,6 +42,7 @@ public sealed class CustomerFormViewModel
     public int Id { get; set; }
 
     [Required(ErrorMessage = "Vui lòng chọn tài khoản.")]
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn tài khoản hợp lệ.")]
     public int UserId { get; set; }
 
     [Required(ErrorMessage = "Vui lòng nhập họ tên.")]

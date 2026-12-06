@@ -127,7 +127,7 @@ public class AuthService(
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.Username),
-            new(ClaimTypes.Role, user.Role?.Name ?? string.Empty)
+            new(ClaimTypes.Role, user.Role?.Name?.Trim() ?? string.Empty)
         };
 
         var permissions = user.Role?.RolePermissions

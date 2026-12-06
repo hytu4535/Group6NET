@@ -219,9 +219,9 @@ public class PetRecognitionService(
                             .FirstOrDefault(),
                 SimilarityScore = history.TopSimilarity,
                 RecognizedAt = history.CreatedAt,
-                ConfirmedByName = history.User == null
-                    ? "Không xác định"
-                    : history.User.FullName ?? history.User.Username,
+                ConfirmedByName = history.Staff == null || history.Staff.User == null
+                    ? "Quản trị viên"
+                    : history.Staff.User.FullName ?? history.Staff.User.Username,
                 Notes = history.DetectedSpecies == null && history.DetectedBreed == null
                     ? null
                     : (history.DetectedSpecies ?? string.Empty) +

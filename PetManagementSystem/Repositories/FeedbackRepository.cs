@@ -82,4 +82,18 @@ public class FeedbackRepository(AppDbContext dbContext) : IFeedbackRepository
             await dbContext.SaveChangesAsync();
         }
     }
+
+    public async Task<bool> UpdateReplyAsync(int id, string reply)
+    {
+        var feedback = await dbContext.Feedbacks.FindAsync(id);
+        if (feedback is null)
+        {
+            return false;
+        }
+
+        feedback.AdminReply = reply;
+        feedback.Status = "resolved";
+        await dbContext.SaveChangesAsync();
+        return true;
+    }
 }

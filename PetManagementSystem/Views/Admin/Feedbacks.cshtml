@@ -29,7 +29,7 @@
                     <tr>
                         <th>ID</th>
                         <th>Khách hàng</th>
-                        <th>Nội dung</th>
+                        <th>Nội dung phản hồi</th>
                         <th>Thời gian</th>
                         <th>Trạng thái</th>
                         <th class="text-end">Thao tác</th>
@@ -50,7 +50,16 @@
                             <tr>
                                 <td>@feedback.Id</td>
                                 <td><strong>@(feedback.User?.FullName ?? feedback.User?.Username ?? $"User #{feedback.UserId}")</strong></td>
-                                <td class="text-break">@feedback.Comment</td>
+                                <td class="text-break">
+                                    <div>@feedback.Comment</div>
+                                    @if (!string.IsNullOrWhiteSpace(feedback.AdminReply))
+                                    {
+                                        <div class="alert alert-success py-2 px-3 mt-2 mb-0">
+                                            <strong>Đã trả lời:</strong>
+                                            <div class="text-break">@feedback.AdminReply</div>
+                                        </div>
+                                    }
+                                </td>
                                 <td>@feedback.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
                                 <td>
                                     <span class="badge @(isResolved ? "text-bg-success" : "text-bg-warning")">
@@ -58,14 +67,15 @@
                                     </span>
                                 </td>
                                 <td class="text-end">
-                                    <form asp-action="UpdateFeedbackStatus" method="post" class="d-inline">
+                                    <form asp-action="ReplyToFeedback" method="post" class="d-grid gap-2">
                                         <input type="hidden" name="id" value="@feedback.Id" />
-                                        <input type="hidden" name="status" value="@(isResolved ? "pending" : "resolved")" />
                                         <input type="hidden" name="page" value="@currentPage" />
                                         <input type="hidden" name="pageSize" value="@pageSize" />
-                                        <button type="submit"
-                                                class="btn btn-sm @(isResolved ? "btn-outline-secondary" : "btn-success")">
-                                            @(isResolved ? "Đổi thành chờ" : "Đánh dấu đã xử lý")
+                                        <textarea name="reply" class="form-control form-control-sm" rows="2"
+                                                  maxlength="2000" required
+                                                  placeholder="Nhập lời cảm ơn, xin lỗi hoặc hướng hỗ trợ">@feedback.AdminReply</textarea>
+                                        <button type="submit" class="btn btn-sm btn-primary">
+                                            @(string.IsNullOrWhiteSpace(feedback.AdminReply) ? "Gửi phản hồi" : "Cập nhật phản hồi")
                                         </button>
                                     </form>
                                 </td>

@@ -16,7 +16,9 @@ public static class ClaimsPrincipalExtensions
     /// </summary>
     public static bool HasPermission(this ClaimsPrincipal principal, string permissionCode)
     {
-        if (principal.IsInRole("admin"))
+        if (principal.Claims.Any(claim =>
+                claim.Type == ClaimTypes.Role &&
+                string.Equals(claim.Value.Trim(), "admin", StringComparison.OrdinalIgnoreCase)))
         {
             return true;
         }

@@ -1,2 +1,43 @@
 ﻿<script src="~/lib/jquery-validation/dist/jquery.validate.min.js"></script>
 <script src="~/lib/jquery-validation-unobtrusive/dist/jquery.validate.unobtrusive.min.js"></script>
+<script>
+    document.querySelectorAll('[data-val-number]').forEach(function (element) {
+        element.setAttribute('data-val-number', 'Vui lòng nhập số hợp lệ.');
+    });
+
+    document.querySelectorAll('[data-val-date]').forEach(function (element) {
+        element.setAttribute('data-val-date', 'Vui lòng nhập ngày hợp lệ.');
+    });
+
+    document.querySelectorAll('[data-val-required]').forEach(function (element) {
+        var message = element.getAttribute('data-val-required') || '';
+        if (/^(the|a|an)\s/i.test(message)) {
+            element.setAttribute('data-val-required', 'Trường này là bắt buộc.');
+        }
+    });
+
+    $.validator.setDefaults({
+        errorElement: 'span',
+        errorClass: 'text-danger'
+    });
+
+    $.extend($.validator.messages, {
+        required: 'Trường này là bắt buộc.',
+        remote: 'Vui lòng kiểm tra lại thông tin này.',
+        email: 'Vui lòng nhập địa chỉ email hợp lệ.',
+        url: 'Vui lòng nhập địa chỉ URL hợp lệ.',
+        date: 'Vui lòng nhập ngày hợp lệ.',
+        dateISO: 'Vui lòng nhập ngày hợp lệ (YYYY-MM-DD).',
+        number: 'Vui lòng nhập số hợp lệ.',
+        digits: 'Vui lòng chỉ nhập chữ số.',
+        creditcard: 'Vui lòng nhập số thẻ hợp lệ.',
+        equalTo: 'Vui lòng nhập lại cùng một giá trị.',
+        maxlength: $.validator.format('Vui lòng nhập không quá {0} ký tự.'),
+        minlength: $.validator.format('Vui lòng nhập ít nhất {0} ký tự.'),
+        rangelength: $.validator.format('Vui lòng nhập từ {0} đến {1} ký tự.'),
+        range: $.validator.format('Vui lòng nhập giá trị từ {0} đến {1}.'),
+        max: $.validator.format('Vui lòng nhập giá trị nhỏ hơn hoặc bằng {0}.'),
+        min: $.validator.format('Vui lòng nhập giá trị lớn hơn hoặc bằng {0}.'),
+        step: 'Vui lòng nhập một bội số hợp lệ.'
+    });
+</script>

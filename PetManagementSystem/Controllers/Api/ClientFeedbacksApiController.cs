@@ -26,6 +26,7 @@ public class ClientFeedbacksApiController(IFeedbackService feedbackService) : Co
             {
                 Id = feedback.Id,
                 Comment = feedback.Comment,
+                AdminReply = feedback.AdminReply,
                 Status = feedback.Status,
                 CreatedAt = feedback.CreatedAt
             }).ToList(),

@@ -214,6 +214,19 @@ public class CommerceController(
 
         if (!ModelState.IsValid)
         {
+            LocalizeBindingErrors(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["CategoryId"] = "Danh mục",
+                ["ProductName"] = "Tên sản phẩm",
+                ["Description"] = "Mô tả",
+                ["Unit"] = "Đơn vị tính",
+                ["ImportPrice"] = "Giá nhập",
+                ["SellPrice"] = "Giá bán",
+                ["StockQuantity"] = "Số lượng tồn",
+                ["ImageUrl"] = "Đường dẫn ảnh",
+                ["ImageFile"] = "Tệp ảnh",
+                ["Status"] = "Trạng thái"
+            });
             return View(model);
         }
 
@@ -318,6 +331,15 @@ public class CommerceController(
 
         if (!ModelState.IsValid)
         {
+            LocalizeBindingErrors(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["SupplierId"] = "Nhà cung cấp",
+                ["ReceiptDate"] = "Ngày nhập",
+                ["Note"] = "Ghi chú",
+                ["ProductId"] = "Sản phẩm",
+                ["Quantity"] = "Số lượng",
+                ["ImportPrice"] = "Giá nhập"
+            });
             return View(model);
         }
 
@@ -471,6 +493,15 @@ public class CommerceController(
 
         if (!ModelState.IsValid)
         {
+            LocalizeBindingErrors(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["UserId"] = "Khách hàng",
+                ["Phone"] = "Số điện thoại nhận hàng",
+                ["ShippingAddress"] = "Địa chỉ giao hàng",
+                ["Note"] = "Ghi chú",
+                ["ProductId"] = "Sản phẩm",
+                ["Quantity"] = "Số lượng"
+            });
             return View(model);
         }
 
@@ -594,10 +625,16 @@ public class CommerceController(
 
     [Authorize(Policy = "payments.update")]
     [HttpGet]
-    public async Task<IActionResult> EditPayment(int id)
+    public async Task<IActionResult> EditPayment(int? id)
     {
         SetNav("Cập nhật giao dịch thanh toán", "Payments", "Commerce");
-        var model = await paymentService.GetForEditAsync(id);
+        if (id is not > 0)
+        {
+            TempData["Error"] = "Vui lòng chọn giao dịch cần cập nhật.";
+            return RedirectToAction(nameof(Payments));
+        }
+
+        var model = await paymentService.GetForEditAsync(id.Value);
         if (model is null)
         {
             return NotFound();
@@ -666,6 +703,12 @@ public class CommerceController(
 
         if (!ModelState.IsValid)
         {
+            LocalizeBindingErrors(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["OrderId"] = "Đơn hàng",
+                ["InvoiceDate"] = "Ngày lập hóa đơn",
+                ["TaxAmount"] = "Tiền thuế"
+            });
             return View(model);
         }
 
@@ -741,6 +784,72 @@ public class CommerceController(
         else
         {
             ModelState.AddModelError(string.Empty, result.Error ?? "Dữ liệu không hợp lệ");
+        }
+    }
+
+    private void LocalizeBindingErrors(IReadOnlyDictionary<string, string> fieldLabels)
+    {
+        foreach (var (key, entry) in ModelState)
+        {
+            var fieldName = key[(key.LastIndexOf('.') + 1)..];
+            var label = fieldLabels.TryGetValue(fieldName, out var translatedLabel)
+                ? translatedLabel
+                : "Giá trị";
+
+            foreach (var error in entry.Errors.ToList())
+            {
+                var message = error.ErrorMessage;
+                if (string.IsNullOrWhiteSpace(message)
+                    || !(message.StartsWith("The ", StringComparison.OrdinalIgnoreCase)
+                         || message.StartsWith("A ", StringComparison.OrdinalIgnoreCase)
+                         || message.StartsWith("An ", StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                entry.Errors.Remove(error);
+                var localizedMessage = message.Contains("field is required", StringComparison.OrdinalIgnoreCase)
+                    ? fieldName switch
+                    {
+                        "SupplierId" => "Vui lòng chọn nhà cung cấp.",
+                        "ProductId" => "Vui lòng chọn sản phẩm cho dòng này.",
+                        "Quantity" => "Vui lòng nhập số lượng.",
+                        "ImportPrice" => "Vui lòng nhập giá nhập.",
+                        "ReceiptDate" => "Vui lòng chọn ngày nhập.",
+                        "UserId" => "Vui lòng chọn khách hàng.",
+                        "CategoryId" => "Vui lòng chọn danh mục.",
+                        "ProductName" => "Vui lòng nhập tên sản phẩm.",
+                        "Description" => "Vui lòng nhập mô tả.",
+                        "Unit" => "Vui lòng nhập đơn vị tính.",
+                        "SellPrice" => "Vui lòng nhập giá bán.",
+                        "StockQuantity" => "Vui lòng nhập số lượng tồn.",
+                        "ImageUrl" => "Vui lòng nhập đường dẫn ảnh.",
+                        "ImageFile" => "Vui lòng chọn tệp ảnh.",
+                        "OrderId" => "Vui lòng chọn đơn hàng.",
+                        "InvoiceDate" => "Vui lòng chọn ngày lập hóa đơn.",
+                        "TaxAmount" => "Vui lòng nhập tiền thuế.",
+                        "ShippingAddress" => "Vui lòng nhập địa chỉ giao hàng.",
+                        "Phone" => "Vui lòng nhập số điện thoại nhận hàng.",
+                        _ => $"{label} là bắt buộc."
+                    }
+                    : message.Contains("must be a number", StringComparison.OrdinalIgnoreCase)
+                        || message.Contains("value", StringComparison.OrdinalIgnoreCase)
+                        ? fieldName switch
+                        {
+                            "CategoryId" => "Vui lòng chọn danh mục hợp lệ.",
+                            "ImportPrice" => "Giá nhập phải là số hợp lệ.",
+                            "SellPrice" => "Giá bán phải là số hợp lệ.",
+                            "StockQuantity" => "Số lượng tồn phải là số nguyên hợp lệ.",
+                            "OrderId" => "Vui lòng chọn đơn hàng hợp lệ.",
+                            "InvoiceDate" => "Vui lòng chọn ngày lập hóa đơn hợp lệ.",
+                            "TaxAmount" => "Tiền thuế phải là số hợp lệ.",
+                            "UserId" => "Vui lòng chọn khách hàng hợp lệ.",
+                            "Quantity" => "Số lượng phải là số nguyên hợp lệ.",
+                            _ => $"{label} không hợp lệ."
+                        }
+                    : $"{label} không hợp lệ.";
+                entry.Errors.Add(localizedMessage);
+            }
         }
     }
 

@@ -196,6 +196,17 @@ using (var scope = app.Services.CreateScope())
         Console.WriteLine($"[SETUP] Could not ensure orders receiver columns: {ex.Message}");
     }
 
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.feedbacks', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.feedbacks', N'admin_reply') IS NULL " +
+            "ALTER TABLE dbo.feedbacks ADD admin_reply NVARCHAR(2000) NULL;");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not ensure feedback admin reply column: {ex.Message}");
+    }
+
     var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
     var adminUser = dbContext.Users.FirstOrDefault(x => x.Username == "admin01");
     if (adminUser != null)

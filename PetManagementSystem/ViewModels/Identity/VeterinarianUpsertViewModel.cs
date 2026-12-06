@@ -8,6 +8,7 @@ public class VeterinarianUpsertViewModel
     public int? Id { get; set; }
 
     [Required(ErrorMessage = "Bác sĩ người dùng là bắt buộc")]
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn tài khoản bác sĩ hợp lệ")]
     public int UserId { get; set; }
 
     [StringLength(100)]

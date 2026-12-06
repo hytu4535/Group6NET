@@ -11,4 +11,5 @@ public interface IFeedbackService
     Task<PagedResult<Feedback>> GetMyFeedbacksPagedAsync(int page, int pageSize);
     Task<(bool Success, string ErrorMessage)> CreateFeedbackAsync(string comment);
     Task<(bool Success, string ErrorMessage)> UpdateStatusAsync(int id, string status);
+    Task<(bool Success, string ErrorMessage)> ReplyToFeedbackAsync(int id, string reply);
 }

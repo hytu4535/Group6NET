@@ -137,7 +137,7 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">Tên dịch vụ</label>
-                        <input type="text" class="form-control" id="ServiceName" name="Name" required />
+                        <input type="text" class="form-control" id="ServiceName" name="Name" maxlength="255" required />
                         <span class="text-danger small" data-valmsg-for="Name" data-valmsg-replace="true"></span>
                     </div>
                     <div class="mb-3">
@@ -148,12 +148,12 @@
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Giá (VNĐ)</label>
-                            <input type="number" step="1000" class="form-control" id="ServicePrice" name="Price" required />
+                            <input type="number" min="0" max="1000000000" step="1000" class="form-control" id="ServicePrice" name="Price" required />
                             <span class="text-danger small" data-valmsg-for="Price" data-valmsg-replace="true"></span>
                         </div>
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Thời lượng (phút)</label>
-                            <input type="number" class="form-control" id="ServiceDuration" name="DurationMinutes" required />
+                            <input type="number" min="1" max="10000" class="form-control" id="ServiceDuration" name="DurationMinutes" required />
                             <span class="text-danger small" data-valmsg-for="DurationMinutes" data-valmsg-replace="true"></span>
                         </div>
                     </div>
@@ -177,13 +177,24 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script>
+        function resetServiceValidation() {
+            var form = $('#serviceForm');
+            var validator = form.data('validator');
+            if (validator) {
+                validator.resetForm();
+            }
+            form.find('.is-invalid, .input-validation-error').removeClass('is-invalid input-validation-error');
+            form.find('[aria-invalid="true"]').removeAttr('aria-invalid');
+            form.find('[data-valmsg-for]').empty();
+        }
+
         function resetServiceForm() {
             $('#serviceForm').attr('action', '/Admin/CreateService');
             $('#serviceId').val(0);
             $('#serviceForm')[0].reset();
             $('#ServiceStatus').val('1');
             $('#serviceModalTitle').text('Tạo dịch vụ mới');
-            $('.text-danger').text('');
+            resetServiceValidation();
         }
 
         function editService(id, name, desc, price, duration, status) {
@@ -195,12 +206,55 @@
             $('#ServiceDuration').val(duration);
             $('#ServiceStatus').val(status);
             $('#serviceModalTitle').text('Cập nhật dịch vụ');
-            $('.text-danger').text('');
+            resetServiceValidation();
             new bootstrap.Modal('#serviceModal').show();
         }
 
         $(document).ready(function() {
-            $('#serviceForm').on('submit', function (e) {
+            var serviceForm = $('#serviceForm');
+            serviceForm.validate({
+                errorElement: 'span',
+                errorClass: 'text-danger',
+                rules: {
+                    Name: { required: true, maxlength: 255 },
+                    Price: { required: true, number: true, min: 0, max: 1000000000, step: 1000 },
+                    DurationMinutes: { required: true, digits: true, range: [1, 10000] }
+                },
+                messages: {
+                    Name: {
+                        required: 'Vui lòng nhập tên dịch vụ.',
+                        maxlength: 'Tên dịch vụ không được vượt quá 255 ký tự.'
+                    },
+                    Price: {
+                        required: 'Vui lòng nhập giá dịch vụ.',
+                        number: 'Giá dịch vụ phải là một số hợp lệ.',
+                        min: 'Giá dịch vụ phải lớn hơn hoặc bằng 0.',
+                        max: 'Giá dịch vụ không được vượt quá 1.000.000.000 đồng.',
+                        step: 'Giá dịch vụ phải là bội số của 1.000 đồng.'
+                    },
+                    DurationMinutes: {
+                        required: 'Vui lòng nhập thời lượng dịch vụ.',
+                        digits: 'Thời lượng dịch vụ phải là số nguyên.',
+                        range: 'Thời lượng dịch vụ phải từ 1 đến 10.000 phút.'
+                    }
+                },
+                errorPlacement: function(error, element) {
+                    var message = serviceForm.find('[data-valmsg-for="' + element.attr('name') + '"]');
+                    if (message.length) {
+                        message.empty().append(error);
+                    } else {
+                        error.insertAfter(element);
+                    }
+                },
+                highlight: function(element) {
+                    $(element).addClass('is-invalid');
+                },
+                unhighlight: function(element) {
+                    $(element).removeClass('is-invalid');
+                }
+            });
+
+            serviceForm.on('submit', function (e) {
                 e.preventDefault();
                 if (!$(this).valid()) {
                     return false;
@@ -214,12 +268,26 @@
                         location.reload();
                     },
                     error: function (xhr) {
-                        if (xhr.responseJSON && xhr.responseJSON.errors) {
-                            var errors = xhr.responseJSON.errors;
-                            $('.text-danger.small').text('');
+                        var errors = xhr.responseJSON && (xhr.responseJSON.errors || xhr.responseJSON);
+                        if (errors && typeof errors === 'object') {
+                            resetServiceValidation();
                             for (var key in errors) {
-                                var msg = Array.isArray(errors[key]) ? errors[key][0] : errors[key];
-                                $('[data-valmsg-for="' + key + '"]').text(msg);
+                                var field = key.split('.').pop();
+                                var messages = Array.isArray(errors[key]) ? errors[key] : [errors[key]];
+                                var msg = messages[0];
+                                if (typeof msg === 'string' && !/[À-ỹ]/.test(msg)) {
+                                    var localized = {
+                                        Name: 'Vui lòng kiểm tra tên dịch vụ.',
+                                        Price: 'Vui lòng kiểm tra giá dịch vụ.',
+                                        DurationMinutes: 'Vui lòng kiểm tra thời lượng dịch vụ.'
+                                    };
+                                    msg = localized[field] || 'Thông tin không hợp lệ.';
+                                }
+                                var target = serviceForm.find('[data-valmsg-for="' + field + '"]');
+                                if (target.length) {
+                                    target.text(msg);
+                                }
+                                serviceForm.find('[name="' + field + '"]').addClass('is-invalid').attr('aria-invalid', 'true');
                             }
                         } else {
                             location.reload();

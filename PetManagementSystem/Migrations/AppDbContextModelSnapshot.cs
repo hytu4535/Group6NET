@@ -252,6 +252,12 @@ namespace PetManagementSystem.Migrations
                         .HasColumnType("nvarchar(2000)")
                         .HasColumnName("comment");
 
+                    b.Property<string>("AdminReply")
+                        .HasMaxLength(2000)
+                        .IsUnicode(true)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("admin_reply");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2")
                         .HasColumnName("created_at");
