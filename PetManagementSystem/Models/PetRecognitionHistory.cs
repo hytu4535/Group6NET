@@ -4,7 +4,9 @@ public class PetRecognitionHistory
 {
     public int Id { get; set; }
 
-    public int StaffId { get; set; }
+    public int? StaffId { get; set; }
+
+    public int UserId { get; set; }
 
     public string ImageUrl { get; set; } = string.Empty;
 
@@ -21,6 +23,8 @@ public class PetRecognitionHistory
     public DateTime CreatedAt { get; set; }
 
     public Staff? Staff { get; set; }
+
+    public User? User { get; set; }
 
     public Pet? SelectedPet { get; set; }
 }

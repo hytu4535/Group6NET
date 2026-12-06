@@ -92,7 +92,6 @@ public class UserRepository(AppDbContext dbContext) : IUserRepository
     public async Task<bool> HasRelatedDataAsync(int userId)
     {
         var user = await dbContext.Users
-            .Include(x => x.Staff)
             .Include(x => x.Veterinarian)
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == userId);
@@ -109,7 +108,7 @@ public class UserRepository(AppDbContext dbContext) : IUserRepository
             || await dbContext.Feedbacks.AnyAsync(x => x.UserId == userId)
             || await dbContext.Notifications.AnyAsync(x => x.UserId == userId)
             || await dbContext.ChatConversations.AnyAsync(x => x.UserId == userId)
-            || (user.Staff != null && await dbContext.PetRecognitionHistories.AnyAsync(x => x.StaffId == user.Staff.Id));
+            || await dbContext.PetRecognitionHistories.AnyAsync(x => x.UserId == userId);
     }
 
     public async Task DeleteHardAsync(User user)

@@ -87,6 +87,11 @@ public class ClientPetsApiController(IPetService petService) : ControllerBase
                 await petService.DeleteClientPetAsync(userId, pet.Id);
                 return BadRequest(ApiResponse<PetDetailsViewModel>.Fail(ex.Message));
             }
+            catch (PetGallerySyncException ex)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    ApiResponse<PetDetailsViewModel>.Fail(ex.Message));
+            }
         }
 
         return CreatedAtAction(
@@ -122,6 +127,11 @@ public class ClientPetsApiController(IPetService petService) : ControllerBase
             {
                 return BadRequest(ApiResponse<PetDetailsViewModel>.Fail(ex.Message));
             }
+            catch (PetGallerySyncException ex)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    ApiResponse<PetDetailsViewModel>.Fail(ex.Message));
+            }
         }
 
         var pet = await petService.UpdateClientPetAsync(userId, id, ToPet(model));
@@ -155,7 +165,16 @@ public class ClientPetsApiController(IPetService petService) : ControllerBase
             return Unauthorized(ApiResponse<object>.Fail("Không xác định được người dùng."));
         }
 
-        var result = await petService.DeleteClientPetAsync(userId, id);
+        (bool Success, string? ErrorMessage) result;
+        try
+        {
+            result = await petService.DeleteClientPetAsync(userId, id);
+        }
+        catch (PetGallerySyncException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                ApiResponse<object>.Fail(ex.Message));
+        }
         if (!result.Success)
         {
             return result.ErrorMessage == "Không tìm thấy thú cưng."
@@ -210,6 +229,11 @@ public class ClientPetsApiController(IPetService petService) : ControllerBase
         {
             return BadRequest(ApiResponse<PetImageViewModel>.Fail(ex.Message));
         }
+        catch (PetGallerySyncException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                ApiResponse<PetImageViewModel>.Fail(ex.Message));
+        }
     }
 
     [HttpDelete("{id:int}/images/{imageId:int}")]
@@ -221,9 +245,17 @@ public class ClientPetsApiController(IPetService petService) : ControllerBase
             return Unauthorized(ApiResponse<object>.Fail("Không xác định được người dùng."));
         }
 
-        return await petService.DeleteClientPetImageAsync(userId, id, imageId)
-            ? Ok(ApiResponse<object>.Ok(new { id = imageId }, "Xóa ảnh thành công."))
-            : NotFound(ApiResponse<object>.Fail("Không tìm thấy ảnh thú cưng."));
+        try
+        {
+            return await petService.DeleteClientPetImageAsync(userId, id, imageId)
+                ? Ok(ApiResponse<object>.Ok(new { id = imageId }, "Xóa ảnh thành công."))
+                : NotFound(ApiResponse<object>.Fail("Không tìm thấy ảnh thú cưng."));
+        }
+        catch (PetGallerySyncException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                ApiResponse<object>.Fail(ex.Message));
+        }
     }
 
     [HttpPut("{id:int}/images/{imageId:int}/avatar")]

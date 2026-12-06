@@ -11,9 +11,12 @@ public class PetService(
     IPetRepository petRepository,
     IHttpContextAccessor httpContextAccessor,
     ILogger<PetService> logger,
-    IWebHostEnvironment webHostEnvironment) : IPetService
+    IWebHostEnvironment webHostEnvironment,
+    PetGalleryImageStorage petGalleryImageStorage,
+    IPetGalleryAiClient petGalleryAiClient) : IPetService
 {
     private const long MaxPetImageSize = 5 * 1024 * 1024;
+    private static readonly SemaphoreSlim GalleryReconciliationLock = new(1, 1);
     private static readonly HashSet<string> AllowedPetImageExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
 
@@ -32,56 +35,202 @@ public class PetService(
 
     public Task<List<Pet>> GetAdminPetImagePetsAsync() => petRepository.GetAdminPetImagePetsAsync();
 
-    public Task<PagedResult<PetImage>> GetAdminPetImagesPagedAsync(int? petId, string? searchKeyword, bool? isAvatar, int page, int pageSize) =>
-        petRepository.GetAdminPetImagesPagedAsync(petId, searchKeyword, isAvatar, page, pageSize);
+    public async Task<PagedResult<PetImage>> GetAdminPetImagesPagedAsync(
+        int? petId,
+        string? searchKeyword,
+        bool? isAvatar,
+        int page,
+        int pageSize)
+    {
+        await SynchronizeGalleryMetadataAsync();
+        return await petRepository.GetAdminPetImagesPagedAsync(
+            petId, searchKeyword, isAvatar, page, pageSize);
+    }
+
+    private async Task SynchronizeGalleryMetadataAsync()
+    {
+        await GalleryReconciliationLock.WaitAsync();
+        try
+        {
+            var galleryFiles = petGalleryImageStorage.GetGalleryImageFiles();
+            if (galleryFiles.Count == 0)
+            {
+                return;
+            }
+
+            var petIds = (await petRepository.GetAdminPetImagePetsAsync())
+                .Select(pet => pet.Id)
+                .ToHashSet();
+            var filesByKey = galleryFiles
+                .Where(file => petIds.Contains(file.PetId))
+                .ToDictionary(
+                    file => GetGalleryRecordKey(file.PetId, file.ImageKey),
+                    file => file,
+                    StringComparer.OrdinalIgnoreCase);
+            var existingImages = await petRepository.GetAdminPetImagesAsync();
+            var existingByKey = new Dictionary<string, PetImage>(StringComparer.OrdinalIgnoreCase);
+            var convertedLegacyUrls = 0;
+
+            foreach (var image in existingImages)
+            {
+                if (!petGalleryImageStorage.TryGetGalleryImageKey(image.PetId, image.ImageUrl, out var imageKey))
+                {
+                    continue;
+                }
+
+                var recordKey = GetGalleryRecordKey(image.PetId, imageKey);
+                if (!filesByKey.TryGetValue(recordKey, out var galleryFile))
+                {
+                    continue;
+                }
+
+                if (!string.Equals(image.ImageUrl, galleryFile.ImageUrl, StringComparison.Ordinal))
+                {
+                    image.ImageUrl = galleryFile.ImageUrl;
+                    convertedLegacyUrls++;
+                }
+
+                existingByKey.TryAdd(recordKey, image);
+            }
+
+            var newImages = filesByKey
+                .Where(entry => !existingByKey.ContainsKey(entry.Key))
+                .Select(entry => new PetImage
+                {
+                    PetId = entry.Value.PetId,
+                    ImageUrl = entry.Value.ImageUrl,
+                    UploadedAt = entry.Value.UploadedAt
+                })
+                .ToList();
+
+            await petRepository.SaveGalleryReconciliationAsync(newImages);
+
+            var allImagesByKey = new Dictionary<string, PetImage>(existingByKey, StringComparer.OrdinalIgnoreCase);
+            foreach (var image in newImages)
+            {
+                petGalleryImageStorage.TryGetGalleryImageKey(image.PetId, image.ImageUrl, out var imageKey);
+                allImagesByKey[GetGalleryRecordKey(image.PetId, imageKey)] = image;
+            }
+
+            foreach (var petFiles in filesByKey.Values.GroupBy(file => file.PetId))
+            {
+                var petImages = petFiles
+                    .Select(file => allImagesByKey[GetGalleryRecordKey(file.PetId, file.ImageKey)])
+                    .ToList();
+                if (petImages.Any(image => image.IsAvatar))
+                {
+                    continue;
+                }
+
+                var avatarFile = petFiles.OrderBy(file => file.ImageKey, StringComparer.OrdinalIgnoreCase).First();
+                await petRepository.SetPetImageAsAvatarAsync(
+                    allImagesByKey[GetGalleryRecordKey(avatarFile.PetId, avatarFile.ImageKey)]);
+            }
+
+            if (newImages.Count > 0 || convertedLegacyUrls > 0)
+            {
+                logger.LogInformation(
+                    "Synchronized pet gallery metadata: imported {ImportedCount} images and normalized {NormalizedCount} legacy URLs.",
+                    newImages.Count,
+                    convertedLegacyUrls);
+            }
+        }
+        finally
+        {
+            GalleryReconciliationLock.Release();
+        }
+    }
+
+    private static string GetGalleryRecordKey(int petId, string imageKey) =>
+        $"{petId}:{imageKey.ToUpperInvariant()}";
 
     public async Task<PetImage?> AddAdminPetImageAsync(int petId, IFormFile file, bool setAsAvatar)
     {
         await ValidateClientPetImageAsync(file);
-        var pet = await petRepository.GetByIdAsync(petId);
-        if (pet is null)
-        {
-            return null;
-        }
-
-        var (imageUrl, filePath) = await SaveAvatarAsync(file);
-        var image = new PetImage
-        {
-            PetId = petId,
-            ImageUrl = imageUrl,
-            UploadedAt = DateTime.UtcNow,
-            Pet = pet
-        };
-
+        await GalleryReconciliationLock.WaitAsync();
         try
         {
-            await petRepository.AddPetImageAsync(image, setAsAvatar);
-            return image;
+            var pet = await petRepository.GetPetForImageUploadAsync(petId);
+            if (pet is null)
+            {
+                return null;
+            }
+
+            var (imageUrl, filePath) = await SaveAvatarAsync(file, petId);
+            var image = new PetImage
+            {
+                PetId = petId,
+                ImageUrl = imageUrl,
+                UploadedAt = DateTime.UtcNow,
+                Pet = pet
+            };
+
+            try
+            {
+                await RegisterGalleryImageAsync(petId, imageUrl);
+                await petRepository.AddPetImageAsync(image, setAsAvatar);
+                return image;
+            }
+            catch
+            {
+                await TryDeleteGalleryImageAsync(petId, imageUrl);
+                DeleteFileIfExists(filePath);
+                throw;
+            }
         }
-        catch
+        finally
         {
-            DeleteFileIfExists(filePath);
-            throw;
+            GalleryReconciliationLock.Release();
         }
     }
 
     public async Task<(bool Success, string ErrorMessage)> SetAdminPetImageAsAvatarAsync(int petId, int imageId)
     {
-        var updated = await petRepository.SetAvatarAsync(petId, imageId);
-        return updated ? (true, string.Empty) : (false, "Không tìm thấy ảnh thuộc thú cưng đã chọn.");
+        await GalleryReconciliationLock.WaitAsync();
+        try
+        {
+            var updated = await petRepository.SetAvatarAsync(petId, imageId);
+            return updated ? (true, string.Empty) : (false, "Không tìm thấy ảnh thuộc thú cưng đã chọn.");
+        }
+        finally
+        {
+            GalleryReconciliationLock.Release();
+        }
     }
 
     public async Task<(bool Success, string ErrorMessage)> DeleteAdminPetImageAsync(int petId, int imageId)
     {
-        var image = await petRepository.GetAdminPetImageAsync(petId, imageId);
-        if (image is null)
+        await GalleryReconciliationLock.WaitAsync();
+        try
         {
-            return (false, "Không tìm thấy ảnh thú cưng.");
-        }
+            var image = await petRepository.GetAdminPetImageAsync(petId, imageId);
+            if (image is null)
+            {
+                return (false, "Không tìm thấy ảnh thú cưng.");
+            }
 
-        await petRepository.DeletePetImageAsync(image);
-        DeletePetImageFile(image.ImageUrl);
-        return (true, string.Empty);
+            var imageKey = GetGalleryImageKey(petId, image.ImageUrl);
+            try
+            {
+                if (imageKey is not null)
+                {
+                    await petGalleryAiClient.DeleteImageAsync(petId, imageKey);
+                }
+                await petRepository.DeletePetImageAsync(image);
+            }
+            catch
+            {
+                await TryRestoreGalleryImageAsync(petId, image.ImageUrl);
+                throw;
+            }
+
+            DeletePetImageFile(image.ImageUrl);
+            return (true, string.Empty);
+        }
+        finally
+        {
+            GalleryReconciliationLock.Release();
+        }
     }
 
     public async Task<PagedResult<Pet>> GetPagedPetsAsync(string? searchKeyword, int page, int pageSize)
@@ -142,6 +291,7 @@ public class PetService(
         IFormFile? avatarFile = null)
     {
         string? savedAvatarPath = null;
+        string? savedAvatarUrl = null;
         try
         {
             if (IsUserAdmin())
@@ -167,19 +317,52 @@ public class PetService(
                 return (false, validationError);
             }
 
-            (string Url, string FilePath)? avatar = avatarFile is null
-                ? null
-                : await SaveAvatarAsync(avatarFile);
-            savedAvatarPath = avatar?.FilePath;
+            if (avatarFile is not null)
+            {
+                await ValidateClientPetImageAsync(avatarFile);
+            }
 
-            await petRepository.AddAsync(pet, avatar?.Url);
+            await petRepository.AddAsync(pet);
+            if (avatarFile is not null)
+            {
+                var (avatarUrl, filePath) = await SaveAvatarAsync(avatarFile, pet.Id);
+                savedAvatarUrl = avatarUrl;
+                savedAvatarPath = filePath;
+                await RegisterGalleryImageAsync(pet.Id, avatarUrl);
+                await petRepository.AddPetImageAsync(new PetImage
+                {
+                    PetId = pet.Id,
+                    ImageUrl = avatarUrl,
+                    UploadedAt = DateTime.UtcNow
+                }, setAsAvatar: true);
+            }
+
             return (true, string.Empty);
         }
         catch (Exception ex)
         {
+            if (savedAvatarUrl is not null)
+            {
+                await TryDeleteGalleryImageAsync(pet.Id, savedAvatarUrl);
+            }
             DeleteFileIfExists(savedAvatarPath);
+            if (pet.Id > 0 && avatarFile is not null)
+            {
+                try
+                {
+                    await petRepository.DeleteAsync(pet.Id);
+                }
+                catch (Exception rollbackException)
+                {
+                    logger.LogError(
+                        rollbackException,
+                        "Không thể hoàn tác hồ sơ thú cưng {PetId} sau khi tải ảnh thất bại.",
+                        pet.Id);
+                }
+            }
+
             logger.LogError(ex, "Lỗi hệ thống khi thêm thú cưng mới.");
-            return (false, ex is InvalidDataException
+            return (false, ex is PetGallerySyncException or InvalidDataException or ArgumentException
                 ? ex.Message
                 : "Không thể thêm thú cưng do lỗi hệ thống.");
         }
@@ -190,6 +373,7 @@ public class PetService(
         IFormFile? avatarFile = null)
     {
         string? savedAvatarPath = null;
+        string? savedAvatarUrl = null;
         try
         {
             var existingPet = await petRepository.GetByIdAsync(pet.Id);
@@ -229,18 +413,27 @@ public class PetService(
 
             (string Url, string FilePath)? avatar = avatarFile is null
                 ? null
-                : await SaveAvatarAsync(avatarFile);
+                : await SaveAvatarAsync(avatarFile, existingPet.Id);
+            savedAvatarUrl = avatar?.Url;
             savedAvatarPath = avatar?.FilePath;
 
+            if (avatar is not null)
+            {
+                await RegisterGalleryImageAsync(existingPet.Id, avatar.Value.Url);
+            }
             await petRepository.UpdateAsync(existingPet, avatar?.Url);
 
             return (true, string.Empty);
         }
         catch (Exception ex)
         {
+            if (savedAvatarUrl is not null)
+            {
+                await TryDeleteGalleryImageAsync(pet.Id, savedAvatarUrl);
+            }
             DeleteFileIfExists(savedAvatarPath);
             logger.LogError(ex, "Lỗi hệ thống khi cập nhật thú cưng ID: {PetId}", pet.Id);
-            return (false, ex is InvalidDataException
+            return (false, ex is PetGallerySyncException or InvalidDataException
                 ? ex.Message
                 : "Không thể cập nhật thú cưng do lỗi hệ thống.");
         }
@@ -276,6 +469,9 @@ public class PetService(
 
     public async Task<(bool Success, string ErrorMessage)> DeletePetAsync(int id)
     {
+        Pet? petToRestore = null;
+        var galleryDeleteAttempted = false;
+        var petDeleted = false;
         try
         {
             var pet = await petRepository.GetByIdAsync(id);
@@ -292,13 +488,40 @@ public class PetService(
                 return (false, "Bạn không có quyền xóa thú cưng này.");
             }
 
+            petToRestore = pet;
+            galleryDeleteAttempted = true;
+            await petGalleryAiClient.DeletePetAsync(id);
             await petRepository.DeleteAsync(id);
+            petDeleted = true;
+            foreach (var image in pet.PetImages)
+            {
+                try
+                {
+                    DeletePetImageFile(image.ImageUrl);
+                }
+                catch (Exception cleanupException)
+                {
+                    logger.LogWarning(
+                        cleanupException,
+                        "Không thể xóa tệp ảnh {ImageUrl} sau khi xóa thú cưng {PetId}.",
+                        image.ImageUrl,
+                        id);
+                }
+            }
+
             return (true, string.Empty);
         }
         catch (Exception ex)
         {
+            if (galleryDeleteAttempted && !petDeleted && petToRestore is not null)
+            {
+                await TryRestoreGalleryPetAsync(petToRestore);
+            }
+
             logger.LogError(ex, "Lỗi hệ thống khi xóa thú cưng ID: {PetId}", id);
-            return (false, "Không thể xóa thú cưng vì còn ràng buộc.");
+            return (false, ex is PetGallerySyncException
+                ? ex.Message
+                : "Không thể xóa thú cưng vì còn ràng buộc.");
         }
     }
 
@@ -406,17 +629,45 @@ public class PetService(
 
         try
         {
+            await petGalleryAiClient.DeletePetAsync(petId);
+        }
+        catch
+        {
+            await TryRestoreGalleryPetAsync(pet);
+            throw;
+        }
+
+        try
+        {
             await petRepository.DeleteClientPetAsync(pet);
         }
         catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 547 })
         {
+            await TryRestoreGalleryPetAsync(pet);
             return (false, "Không thể xóa thú cưng vì vẫn còn dữ liệu liên quan, chẳng hạn như lịch hẹn.");
         }
-        var petDirectory = GetPetImageDirectory(userId, petId);
-        if (Directory.Exists(petDirectory))
+        catch
         {
-            Directory.Delete(petDirectory, recursive: true);
+            await TryRestoreGalleryPetAsync(pet);
+            throw;
         }
+
+        foreach (var image in pet.PetImages)
+        {
+            try
+            {
+                DeletePetImageFile(image.ImageUrl);
+            }
+            catch (Exception cleanupException)
+            {
+                logger.LogWarning(
+                    cleanupException,
+                    "Không thể xóa tệp ảnh {ImageUrl} sau khi xóa thú cưng {PetId}.",
+                    image.ImageUrl,
+                    petId);
+            }
+        }
+
         return (true, null);
     }
 
@@ -427,38 +678,38 @@ public class PetService(
         bool setAsAvatar)
     {
         await ValidateClientPetImageAsync(file);
-        var extension = Path.GetExtension(file.FileName);
-
-        if (await petRepository.GetByIdAndUserIdAsync(petId, userId) is null)
-        {
-            return null;
-        }
-
-        var directory = GetPetImageDirectory(userId, petId);
-        Directory.CreateDirectory(directory);
-        var fileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
-        var physicalPath = Path.Combine(directory, fileName);
-        var image = new PetImage
-        {
-            PetId = petId,
-            ImageUrl = $"/uploads/pets/{userId}/{petId}/{fileName}",
-            UploadedAt = DateTime.UtcNow
-        };
-
-        await using (var stream = new FileStream(physicalPath, FileMode.CreateNew, FileAccess.Write))
-        {
-            await file.CopyToAsync(stream);
-        }
-
+        await GalleryReconciliationLock.WaitAsync();
         try
         {
-            await petRepository.AddPetImageAsync(image, setAsAvatar);
-            return image;
+            if (await petRepository.GetByIdAndUserIdAsync(petId, userId) is null)
+            {
+                return null;
+            }
+
+            var (imageUrl, physicalPath) = await SaveAvatarAsync(file, petId);
+            var image = new PetImage
+            {
+                PetId = petId,
+                ImageUrl = imageUrl,
+                UploadedAt = DateTime.UtcNow
+            };
+
+            try
+            {
+                await RegisterGalleryImageAsync(petId, imageUrl);
+                await petRepository.AddPetImageAsync(image, setAsAvatar);
+                return image;
+            }
+            catch
+            {
+                await TryDeleteGalleryImageAsync(petId, imageUrl);
+                DeleteFileIfExists(physicalPath);
+                throw;
+            }
         }
-        catch
+        finally
         {
-            File.Delete(physicalPath);
-            throw;
+            GalleryReconciliationLock.Release();
         }
     }
 
@@ -504,48 +755,133 @@ public class PetService(
 
     public async Task<bool> DeleteClientPetImageAsync(int userId, int petId, int imageId)
     {
-        var image = await petRepository.GetPetImageAsync(imageId, petId, userId);
-        if (image is null)
+        await GalleryReconciliationLock.WaitAsync();
+        try
         {
-            return false;
-        }
+            var image = await petRepository.GetPetImageAsync(imageId, petId, userId);
+            if (image is null)
+            {
+                return false;
+            }
 
-        await petRepository.DeletePetImageAsync(image);
-        DeletePetImageFile(image.ImageUrl);
-        return true;
+            var imageKey = GetGalleryImageKey(petId, image.ImageUrl);
+            try
+            {
+                if (imageKey is not null)
+                {
+                    await petGalleryAiClient.DeleteImageAsync(petId, imageKey);
+                }
+                await petRepository.DeletePetImageAsync(image);
+            }
+            catch
+            {
+                await TryRestoreGalleryImageAsync(petId, image.ImageUrl);
+                throw;
+            }
+
+            DeletePetImageFile(image.ImageUrl);
+            return true;
+        }
+        finally
+        {
+            GalleryReconciliationLock.Release();
+        }
     }
 
     public async Task<bool> SetClientPetImageAsAvatarAsync(int userId, int petId, int imageId)
     {
-        var image = await petRepository.GetPetImageAsync(imageId, petId, userId);
-        if (image is null)
+        await GalleryReconciliationLock.WaitAsync();
+        try
         {
-            return false;
+            var image = await petRepository.GetPetImageAsync(imageId, petId, userId);
+            if (image is null)
+            {
+                return false;
+            }
+
+            await petRepository.SetPetImageAsAvatarAsync(image);
+            return true;
         }
-
-        await petRepository.SetPetImageAsAvatarAsync(image);
-        return true;
+        finally
+        {
+            GalleryReconciliationLock.Release();
+        }
     }
 
-    private string GetPetImageDirectory(int userId, int petId)
-    {
-        return Path.Combine(webHostEnvironment.WebRootPath, "uploads", "pets", userId.ToString(), petId.ToString());
-    }
-
-    private async Task<(string Url, string FilePath)> SaveAvatarAsync(IFormFile file)
+    private async Task<(string Url, string FilePath)> SaveAvatarAsync(IFormFile file, int petId)
     {
         await ValidateClientPetImageAsync(file);
+        return await petGalleryImageStorage.SaveAsync(petId, file);
+    }
 
-        var directory = Path.Combine(webHostEnvironment.WebRootPath, "uploads", "pets", "admin");
-        Directory.CreateDirectory(directory);
+    private async Task RegisterGalleryImageAsync(int petId, string imageUrl)
+    {
+        var imageKey = GetGalleryImageKey(petId, imageUrl);
+        if (imageKey is null)
+        {
+            throw new InvalidOperationException("Ảnh không nằm trong Storage/gallery của thú cưng.");
+        }
 
-        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-        var fileName = $"{Guid.NewGuid():N}{extension}";
-        var filePath = Path.Combine(directory, fileName);
-        await using var stream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write);
-        await file.CopyToAsync(stream);
+        await petGalleryAiClient.RegisterImageAsync(petId, imageKey);
+    }
 
-        return ($"/uploads/pets/admin/{fileName}", filePath);
+    private string? GetGalleryImageKey(int petId, string imageUrl) =>
+        petGalleryImageStorage.TryGetGalleryImageKey(petId, imageUrl, out var imageKey)
+            ? imageKey
+            : null;
+
+    private async Task TryDeleteGalleryImageAsync(int petId, string imageUrl)
+    {
+        var imageKey = GetGalleryImageKey(petId, imageUrl);
+        if (imageKey is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await petGalleryAiClient.DeleteImageAsync(petId, imageKey);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(
+                ex,
+                "Không thể hoàn tác đồng bộ ảnh {ImageKey} của thú cưng {PetId}.",
+                imageKey,
+                petId);
+        }
+    }
+
+    private async Task TryRestoreGalleryImageAsync(int petId, string imageUrl)
+    {
+        var imageKey = GetGalleryImageKey(petId, imageUrl);
+        if (imageKey is null ||
+            !petGalleryImageStorage.TryGetFilePath(imageUrl, out var filePath) ||
+            !File.Exists(filePath))
+        {
+            return;
+        }
+
+        try
+        {
+            await petGalleryAiClient.RegisterImageAsync(petId, imageKey);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(
+                ex,
+                "Không thể khôi phục đồng bộ ảnh {ImageKey} của thú cưng {PetId}.",
+                imageKey,
+                petId);
+        }
+    }
+
+    private async Task TryRestoreGalleryPetAsync(Pet pet)
+    {
+        foreach (var image in pet.PetImages)
+        {
+            await TryRestoreGalleryImageAsync(pet.Id, image.ImageUrl);
+        }
     }
 
     private static void DeleteFileIfExists(string? filePath)
@@ -558,6 +894,11 @@ public class PetService(
 
     private void DeletePetImageFile(string imageUrl)
     {
+        if (petGalleryImageStorage.TryDeleteFile(imageUrl))
+        {
+            return;
+        }
+
         var relativePath = imageUrl.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
         var physicalPath = Path.GetFullPath(Path.Combine(webHostEnvironment.WebRootPath, relativePath));
         var uploadRoot = Path.GetFullPath(Path.Combine(webHostEnvironment.WebRootPath, "uploads", "pets"))

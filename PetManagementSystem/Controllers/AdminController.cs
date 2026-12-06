@@ -569,7 +569,7 @@ namespace PetManagementSystem.Controllers
             return RedirectToAction(nameof(ServicePackages));
         }
 
-        public async Task<IActionResult> PetPackages()
+        public async Task<IActionResult> PetPackages(int? petId)
         {
             SetNav("Gói dịch vụ của thú cưng", "PetPackages", "ServiceMedical");
             var petPackages = await context.PetPackages
@@ -584,6 +584,27 @@ namespace PetManagementSystem.Controllers
             ViewBag.AvailablePets = await context.Pets.AsNoTracking().Where(p => !activePetIds.Contains(p.Id)).ToListAsync();
             ViewBag.ActivePetIds = activePetIds;
             ViewBag.ServicePackages = await context.ServicePackages.AsNoTracking().ToListAsync();
+
+            if (petId is > 0)
+            {
+                var selectedPet = await context.Pets
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(pet => pet.Id == petId.Value);
+                if (selectedPet is null)
+                {
+                    return NotFound();
+                }
+
+                var hasActivePackage = activePetIds.Contains(selectedPet.Id);
+                ViewBag.InitialPetId = selectedPet.Id;
+                ViewBag.SelectedPet = selectedPet;
+                ViewBag.SelectedPetHasActivePackage = hasActivePackage;
+                if (!hasActivePackage)
+                {
+                    ViewBag.ShowModal = "petPackageModal";
+                }
+            }
+
             return View(petPackages);
         }
 
@@ -678,12 +699,17 @@ namespace PetManagementSystem.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetActivePetPackage(int petId)
+        public async Task<IActionResult> GetActivePetPackage(int petId, int? packageId)
         {
             var activePp = await context.PetPackages
                 .Include(pp => pp.ServicePackage)
+                    .ThenInclude(package => package!.ServicePackageServices)
                 .AsNoTracking()
-                .FirstOrDefaultAsync(pp => pp.PetId == petId && pp.Status == 1);
+                .FirstOrDefaultAsync(pp =>
+                    pp.PetId == petId &&
+                    pp.Status == 1 &&
+                    pp.EndDate >= DateTime.Today &&
+                    (!packageId.HasValue || pp.PackageId == packageId.Value));
 
             if (activePp == null)
             {
@@ -693,7 +719,10 @@ namespace PetManagementSystem.Controllers
             return Json(new {
                 success = true,
                 packageId = activePp.PackageId,
-                packageName = activePp.ServicePackage?.Name
+                packageName = activePp.ServicePackage?.Name,
+                serviceIds = activePp.ServicePackage?.ServicePackageServices?
+                    .Select(servicePackageService => servicePackageService.ServiceId)
+                    .ToArray() ?? Array.Empty<int>()
             });
         }
 
@@ -743,7 +772,7 @@ namespace PetManagementSystem.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Appointments(int? petId, int? status, string? search)
+        public async Task<IActionResult> Appointments(int? petId, int? packageId, int? status, string? search)
         {
             SetNav("Quản lý Lịch hẹn", "Appointments", "ServiceMedical");
             var pets = await context.Pets
@@ -792,6 +821,7 @@ namespace PetManagementSystem.Controllers
 
             ViewBag.Pets = pets;
             ViewBag.SelectedPetId = petId;
+            ViewBag.SelectedPackageId = packageId;
             ViewBag.SelectedStatus = status;
             ViewBag.Search = search;
             ViewBag.Veterinarians = await context.Veterinarians.Include(v => v.User).AsNoTracking().ToListAsync();
@@ -845,6 +875,36 @@ namespace PetManagementSystem.Controllers
         public async Task<IActionResult> SaveAppointment(Appointment model, int? ServicePackageId, List<int>? serviceIds)
         {
             serviceIds ??= new List<int>();
+
+            if (ServicePackageId is > 0)
+            {
+                var activePetPackage = await context.PetPackages
+                    .Include(pp => pp.ServicePackage)
+                        .ThenInclude(package => package!.ServicePackageServices)
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(pp =>
+                        pp.PetId == model.PetId &&
+                        pp.PackageId == ServicePackageId.Value &&
+                        pp.Status == 1 &&
+                        pp.EndDate >= DateTime.Today);
+
+                if (activePetPackage == null)
+                {
+                    const string errorMessage = "Gói dịch vụ không còn hiệu lực hoặc không thuộc thú cưng đã chọn.";
+                    if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                    {
+                        return Json(new { success = false, message = errorMessage });
+                    }
+
+                    ModelState.AddModelError("PackageId", errorMessage);
+                }
+                else
+                {
+                    serviceIds.AddRange(activePetPackage.ServicePackage?.ServicePackageServices
+                        .Select(servicePackageService => servicePackageService.ServiceId) ?? Enumerable.Empty<int>());
+                    serviceIds = serviceIds.Distinct().ToList();
+                }
+            }
 
             bool isPetBusy = await context.Appointments
                 .AsNoTracking()
@@ -972,7 +1032,8 @@ namespace PetManagementSystem.Controllers
             }
 
             int? packageId = null;
-            var activePp = await context.PetPackages.AsNoTracking().FirstOrDefaultAsync(pp => pp.PetId == appt.PetId && pp.Status == 1);
+            var activePp = await context.PetPackages.AsNoTracking()
+                .FirstOrDefaultAsync(pp => pp.PetId == appt.PetId && pp.Status == 1 && pp.EndDate >= DateTime.Today);
             if (activePp != null)
             {
                 packageId = activePp.PackageId;

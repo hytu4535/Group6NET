@@ -10,7 +10,8 @@ namespace PetManagementSystem.Controllers.Api;
 [Route("api/admin/pet-images")]
 public class AdminPetImagesApiController(
     IPetService petService,
-    ILogger<AdminPetImagesApiController> logger) : ControllerBase
+    ILogger<AdminPetImagesApiController> logger,
+    PetGalleryImageStorage petGalleryImageStorage) : ControllerBase
 {
     [HttpGet]
     [Authorize(Policy = "pet_images.view")]
@@ -90,6 +91,12 @@ public class AdminPetImagesApiController(
         {
             return BadRequest(ApiResponse<AdminPetImageListItemViewModel>.Fail(ex.Message));
         }
+        catch (PetGallerySyncException ex)
+        {
+            logger.LogError(ex, "Không thể đồng bộ ảnh thú cưng {PetId} với AI Service.", model.PetId);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                ApiResponse<AdminPetImageListItemViewModel>.Fail(ex.Message));
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Lỗi khi tải ảnh lên cho thú cưng {PetId}.", model.PetId);
@@ -131,6 +138,12 @@ public class AdminPetImagesApiController(
                 ? Ok(ApiResponse<object>.Ok(new { id = imageId }, "Đã xóa ảnh thú cưng."))
                 : NotFound(ApiResponse<object>.Fail(result.ErrorMessage));
         }
+        catch (PetGallerySyncException ex)
+        {
+            logger.LogError(ex, "Không thể đồng bộ xóa ảnh {ImageId} của thú cưng {PetId} với AI Service.", imageId, petId);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                ApiResponse<object>.Fail(ex.Message));
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Lỗi khi xóa ảnh {ImageId} của thú cưng {PetId}.", imageId, petId);
@@ -139,7 +152,7 @@ public class AdminPetImagesApiController(
         }
     }
 
-    private static AdminPetImageListItemViewModel ToListItem(PetImage image)
+    private AdminPetImageListItemViewModel ToListItem(PetImage image)
     {
         return ToListItem(
             image,
@@ -148,15 +161,22 @@ public class AdminPetImagesApiController(
                 ?? (image.Pet is null ? null : $"User #{image.Pet.UserId}"));
     }
 
-    private static AdminPetImageListItemViewModel ToListItem(PetImage image, string? petName, string? ownerName)
+    private AdminPetImageListItemViewModel ToListItem(PetImage image, string? petName, string? ownerName)
     {
+        var imageUrl = petGalleryImageStorage.TryGetGalleryUrlForLegacyImage(
+            image.PetId,
+            image.ImageUrl,
+            out var galleryUrl)
+            ? galleryUrl
+            : image.ImageUrl;
+
         return new AdminPetImageListItemViewModel
         {
             Id = image.Id,
             PetId = image.PetId,
             PetName = petName ?? string.Empty,
             OwnerName = ownerName,
-            ImageUrl = image.ImageUrl,
+            ImageUrl = imageUrl,
             IsAvatar = image.IsAvatar,
             UploadedAt = image.UploadedAt
         };

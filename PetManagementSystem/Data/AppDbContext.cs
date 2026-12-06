@@ -719,6 +719,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.StaffId)
                 .HasColumnName("staff_id");
 
+            entity.Property(e => e.UserId)
+                .HasColumnName("user_id");
+
             entity.Property(e => e.ImageUrl)
                 .HasColumnName("image_url")
                 .HasMaxLength(500)
@@ -748,6 +751,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasOne(e => e.Staff)
                 .WithMany()
                 .HasForeignKey(e => e.StaffId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasOne(e => e.SelectedPet)

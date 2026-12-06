@@ -7,6 +7,9 @@ public class PetRecognitionResponse
     [JsonPropertyName("status")]
     public string Status { get; set; } = string.Empty;
 
+    [JsonPropertyName("image_key")]
+    public string? ImageKey { get; set; }
+
     [JsonPropertyName("pet_id")]
     public string? PetId { get; set; }
 

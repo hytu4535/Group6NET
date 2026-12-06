@@ -8,11 +8,16 @@ public interface IPetRecognitionService
         IFormFile file,
         CancellationToken cancellationToken);
 
-    Task<PetRecognitionConfirmationResult> ConfirmAsync(
+    Task<PetLiveDetectionResponse> DetectLiveAsync(
         IFormFile file,
+        CancellationToken cancellationToken);
+
+    Task<PetRecognitionConfirmationResult> ConfirmAsync(
         int petId,
         int userId,
         double? similarity,
+        string? imageKey,
+        IFormFile? imageFile,
         CancellationToken cancellationToken);
 
     Task<PetRecognitionHistoryPageViewModel> GetRecognitionHistoriesAsync(

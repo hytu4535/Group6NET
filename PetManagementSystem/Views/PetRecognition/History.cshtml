@@ -104,7 +104,7 @@
                         <th>Giống loài</th>
                         <th>Tên chủ</th>
                         <th>Độ tương đồng</th>
-                        <th>Nhân viên xử lý</th>
+                        <th>Người xác nhận</th>
                         <th class="text-end">Thao tác</th>
                     </tr>
                 </thead>
@@ -190,7 +190,7 @@
                                         <span class="badge rounded-pill text-bg-secondary">Thủ công</span>
                                     }
                                 </td>
-                                <td class="py-3">@history.StaffName</td>
+                                <td class="py-3">@history.ConfirmedByName</td>
                                 <td class="text-end py-3">
                                     <button type="button" class="btn btn-outline-primary text-nowrap"
                                             data-bs-toggle="modal" data-bs-target="#@modalId">
@@ -265,8 +265,8 @@
                             <div class="text-muted">@(string.IsNullOrWhiteSpace(history.OwnerPhone) ? "Chưa có số điện thoại" : history.OwnerPhone)</div>
                         </div>
                         <div class="col-md-6">
-                            <strong>Nhân viên xử lý</strong>
-                            <div>@history.StaffName</div>
+                            <strong>Người xác nhận</strong>
+                            <div>@history.ConfirmedByName</div>
                         </div>
                         <div class="col-md-6">
                             <strong>Độ tương đồng</strong>
