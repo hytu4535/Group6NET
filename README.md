@@ -114,20 +114,15 @@ Health response cần có `"status":"ok"` và `"ready":true`. Nếu container kh
 
 ## Bước 2: Cấu hình SQL Server và cập nhật database
 
-Tên SQL Server khác nhau trên từng máy, vì vậy `appsettings.json` và `appsettings.Development.json` là cấu hình local và không được commit. Nếu chưa có `PetManagementSystem/appsettings.json`, hãy tạo file này trên máy của bạn với nội dung tối thiểu:
+`appsettings.json` và `appsettings.Development.json` được commit để chia sẻ các thiết lập chung; chúng không chứa connection string, tên máy chủ SQL, tài khoản hay mật khẩu. Mỗi thành viên cần lưu connection string của máy mình bằng .NET User Secrets trước khi chạy ứng dụng:
 
-```json
-{
-  "ConnectionStrings": {
-    "DefaultConnection": "Server=YOUR_SQL_SERVER_NAME;Database=PetsManager;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True;Connect Timeout=30;"
-  },
-  "AIService": {
-    "BaseUrl": "http://127.0.0.1:8000"
-  }
-}
+```powershell
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=YOUR_SQL_SERVER_NAME;Database=PetsManager;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True;Connect Timeout=30;" --project PetManagementSystem
 ```
 
-Thay `YOUR_SQL_SERVER_NAME` bằng đúng tên instance trên máy bạn. Với LocalDB, có thể dùng `Server=(localdb)\\MSSQLLocalDB;Database=PetsManager;Trusted_Connection=True;TrustServerCertificate=True;`. Các file `appsettings.json` và `appsettings.Development.json` đã được `.gitignore` bỏ qua; không commit tên server hoặc thông tin kết nối local lên Git.
+Thay `YOUR_SQL_SERVER_NAME` bằng đúng tên instance trên máy bạn. Với LocalDB, có thể dùng `Server=(localdb)\\MSSQLLocalDB;Database=PetsManager;Trusted_Connection=True;TrustServerCertificate=True;`. Nếu SQL Server của bạn yêu cầu tài khoản/mật khẩu, chỉ lưu connection string đó trong User Secrets hoặc biến môi trường; tuyệt đối không đưa thông tin đăng nhập vào các file cấu hình được commit.
+
+Nếu checkout cũ của bạn đang có các file `PetManagementSystem/appsettings.json` hoặc `appsettings.Development.json` local bị Git bỏ qua, hãy lưu connection string hiện tại vào User Secrets rồi di chuyển/xóa các file local đó trước khi pull. Sau khi cập nhật, đặt connection string riêng như lệnh trên; các file cấu hình dùng chung trong repository sẽ không ghi đè cấu hình database của từng máy.
 
 Từ thư mục gốc solution, cập nhật database theo EF Core migrations:
 
