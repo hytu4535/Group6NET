@@ -225,6 +225,15 @@ public class AppointmentManagerService(
                 return ServiceResult.Fail("Không thể chuyển trạng thái lịch hẹn lùi hoặc bỏ qua bước.");
             }
 
+            if (newStatus == AppointmentStatus.Completed &&
+                !AppointmentStatus.IsAppointmentTimeReached(
+                    appointment.AppointmentDate,
+                    appointment.AppointmentTime,
+                    DateTime.Now))
+            {
+                return ServiceResult.Fail("Không thể hoàn thành lịch hẹn trước thời gian đã hẹn.");
+            }
+
             appointment.Status = newStatus;
             if (vetId.HasValue && vetId.Value > 0)
             {

@@ -587,7 +587,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Species).HasColumnName("species").HasMaxLength(50).IsUnicode(true);
             entity.Property(e => e.Breed).HasColumnName("breed").HasMaxLength(80).IsUnicode(true);
             entity.Property(e => e.Gender).HasColumnName("gender").HasMaxLength(10).IsUnicode(true);
-            entity.Property(e => e.WeightKg).HasColumnName("weight_kg").HasColumnType("decimal(4, 2)");
+            entity.Property(e => e.WeightKg).HasColumnName("weight_kg").HasColumnType("decimal(5, 2)");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
 

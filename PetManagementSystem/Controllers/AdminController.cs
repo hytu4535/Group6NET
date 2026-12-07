@@ -905,6 +905,18 @@ namespace PetManagementSystem.Controllers
                 return RedirectToAction(nameof(Appointments));
             }
 
+            if (status == AppointmentStatus.Completed &&
+                !AppointmentStatus.IsAppointmentTimeReached(appt.AppointmentDate, appt.AppointmentTime, DateTime.Now))
+            {
+                const string errorMessage = "Không thể hoàn thành lịch hẹn trước thời gian đã hẹn.";
+                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                {
+                    return Json(new { success = false, message = errorMessage });
+                }
+                TempData["Error"] = errorMessage;
+                return RedirectToAction(nameof(Appointments));
+            }
+
             appt.Status = status;
             await context.SaveChangesAsync();
 

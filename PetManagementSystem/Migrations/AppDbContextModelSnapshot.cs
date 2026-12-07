@@ -761,7 +761,7 @@ namespace PetManagementSystem.Migrations
                         .HasColumnName("user_id");
 
                     b.Property<decimal?>("WeightKg")
-                        .HasColumnType("decimal(4, 2)")
+                        .HasColumnType("decimal(5, 2)")
                         .HasColumnName("weight_kg");
 
                     b.HasKey("Id");

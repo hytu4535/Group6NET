@@ -20,7 +20,7 @@ public class PetUpsertViewModel
     [RegularExpression("^(Male|Female)$", ErrorMessage = "Giới tính không hợp lệ.")]
     public string Gender { get; set; } = string.Empty;
 
-    [Range(typeof(decimal), "0.01", "999.99", ErrorMessage = "Cân nặng phải lớn hơn 0.")]
+    [Range(typeof(decimal), "0.01", "999.99", ErrorMessage = "Cân nặng phải lớn hơn 0.", ParseLimitsInInvariantCulture = true)]
     public decimal? WeightKg { get; set; }
 
     public IFormFile? Image { get; set; }

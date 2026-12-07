@@ -1,56 +1,107 @@
 @model PetManagementSystem.Models.User
+
 @{
     ViewData["Title"] = "Hồ sơ của tôi";
+    var displayName = !string.IsNullOrWhiteSpace(Model.FullName) ? Model.FullName! : Model.Username;
+    var initials = string.Join("", displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
+        .Select(part => part[0])).ToUpperInvariant();
+    var statusLabel = Model.Status switch
+    {
+        "active" => "Đang hoạt động",
+        "inactive" => "Không hoạt động",
+        "deleted" => "Đã ngừng hoạt động",
+        _ => Model.Status
+    };
 }
 
-<div class="container py-5">
-    <div class="row">
-        <div class="col-md-8 offset-md-2">
-            <div class="card shadow-sm">
-                <div class="card-header">
-                    <h4 class="mb-0">Hồ sơ của tôi</h4>
+@section Styles {
+    <link rel="stylesheet" href="~/css/account-pages.css" asp-append-version="true" />
+}
+
+<div class="account-page profile-page">
+    <header class="account-page-hero">
+        <div class="account-page-hero-copy">
+            <span class="account-page-eyebrow"><i class="bi bi-person-badge-fill me-2"></i>Tài khoản PetCare</span>
+            <h1 class="account-page-title">Hồ sơ của tôi</h1>
+            <p class="account-page-lead">Xem và quản lý thông tin tài khoản của bạn.</p>
+        </div>
+        <div class="account-page-hero-side" aria-hidden="true">
+            <span class="account-page-hero-art"><i class="bi bi-person-heart"></i></span>
+        </div>
+    </header>
+
+    @if (TempData["SuccessMessage"] is string successMessage)
+    {
+        <div class="alert alert-success account-alert" role="status">
+            <i class="bi bi-check-circle-fill me-2"></i>@successMessage
+        </div>
+    }
+
+    <div class="row g-4 align-items-stretch">
+        <div class="col-12 col-lg-4">
+            <section class="profile-identity-panel h-100" aria-label="Thông tin tài khoản">
+                <div class="profile-avatar" aria-hidden="true">@initials</div>
+                <h2 class="profile-display-name">@displayName</h2>
+                <p class="profile-username">@@@Model.Username</p>
+                <span class="profile-status @(Model.Status == "active" ? "is-active" : "is-inactive")">
+                    <span></span>@statusLabel
+                </span>
+
+                <div class="profile-actions">
+                    <a asp-action="EditProfile" class="btn btn-custom-primary">
+                        <i class="bi bi-pencil-square me-2"></i>Chỉnh sửa hồ sơ
+                    </a>
+                    <a asp-action="ChangePassword" class="btn account-outline-button">
+                        <i class="bi bi-shield-lock me-2"></i>Đổi mật khẩu
+                    </a>
                 </div>
-                <div class="card-body">
-                    @if (TempData["SuccessMessage"] is string successMessage)
-                    {
-                        <div class="alert alert-success">@successMessage</div>
-                    }
+            </section>
+        </div>
 
-                    <dl class="row">
-                        <dt class="col-sm-3">Họ tên</dt>
-                        <dd class="col-sm-9">@Model.FullName</dd>
-
-                        <dt class="col-sm-3">Tên đăng nhập</dt>
-                        <dd class="col-sm-9">@Model.Username</dd>
-
-                        <dt class="col-sm-3">Email</dt>
-                        <dd class="col-sm-9">@Model.Email</dd>
-
-                        <dt class="col-sm-3">Số điện thoại</dt>
-                        <dd class="col-sm-9">@Model.PhoneNumber</dd>
-
-                        <dt class="col-sm-3">Địa chỉ</dt>
-                        <dd class="col-sm-9">@Model.Address</dd>
-
-                        <dt class="col-sm-3">Trạng thái</dt>
-                        <dd class="col-sm-9">@Model.Status</dd>
-
-                        <dt class="col-sm-3">Ngày tạo</dt>
-                        <dd class="col-sm-9">@Model.CreatedAt.ToString("dd/MM/yyyy HH:mm")</dd>
-
-                        @if (Model.UpdatedAt.HasValue)
-                        {
-                            <dt class="col-sm-3">Ngày cập nhật</dt>
-                            <dd class="col-sm-9">@Model.UpdatedAt.Value.ToString("dd/MM/yyyy HH:mm")</dd>
-                        }
-                    </dl>
-
-                    <div class="mt-4">
-                        <a asp-action="EditProfile" class="btn btn-outline-primary me-2">Chỉnh sửa hồ sơ</a>
-                        <a asp-action="ChangePassword" class="btn btn-outline-secondary">Đổi mật khẩu</a>
+        <div class="col-12 col-lg-8">
+            <section class="profile-details-panel h-100" aria-labelledby="profile-details-title">
+                <div class="account-table-heading">
+                    <div>
+                        <h2 id="profile-details-title">Thông tin cá nhân</h2>
+                        <p class="mb-0">Thông tin dùng để liên hệ và quản lý tài khoản.</p>
                     </div>
+                    <span class="profile-details-icon"><i class="bi bi-card-list"></i></span>
                 </div>
-            </div>
+
+                <div class="profile-details-list">
+                    <div class="profile-detail-row">
+                        <span class="profile-detail-icon"><i class="bi bi-person"></i></span>
+                        <div><span>Họ tên</span><strong>@(string.IsNullOrWhiteSpace(Model.FullName) ? "Chưa cập nhật" : Model.FullName)</strong></div>
+                    </div>
+                    <div class="profile-detail-row">
+                        <span class="profile-detail-icon"><i class="bi bi-at"></i></span>
+                        <div><span>Tên đăng nhập</span><strong>@Model.Username</strong></div>
+                    </div>
+                    <div class="profile-detail-row">
+                        <span class="profile-detail-icon"><i class="bi bi-envelope"></i></span>
+                        <div><span>Email</span><strong>@(string.IsNullOrWhiteSpace(Model.Email) ? "Chưa cập nhật" : Model.Email)</strong></div>
+                    </div>
+                    <div class="profile-detail-row">
+                        <span class="profile-detail-icon"><i class="bi bi-telephone"></i></span>
+                        <div><span>Số điện thoại</span><strong>@(string.IsNullOrWhiteSpace(Model.PhoneNumber) ? "Chưa cập nhật" : Model.PhoneNumber)</strong></div>
+                    </div>
+                    <div class="profile-detail-row">
+                        <span class="profile-detail-icon"><i class="bi bi-geo-alt"></i></span>
+                        <div><span>Địa chỉ</span><strong>@(string.IsNullOrWhiteSpace(Model.Address) ? "Chưa cập nhật" : Model.Address)</strong></div>
+                    </div>
+                    <div class="profile-detail-row">
+                        <span class="profile-detail-icon"><i class="bi bi-calendar-check"></i></span>
+                        <div><span>Ngày tạo tài khoản</span><strong>@Model.CreatedAt.ToString("dd/MM/yyyy HH:mm")</strong></div>
+                    </div>
+                    @if (Model.UpdatedAt.HasValue)
+                    {
+                        <div class="profile-detail-row">
+                            <span class="profile-detail-icon"><i class="bi bi-arrow-repeat"></i></span>
+                            <div><span>Cập nhật lần cuối</span><strong>@Model.UpdatedAt.Value.ToString("dd/MM/yyyy HH:mm")</strong></div>
+                        </div>
+                    }
+                </div>
+            </section>
         </div>
     </div>
 </div>

@@ -91,6 +91,22 @@ public class PaymentService(
             return ServiceResult.Fail("Không thể tạo thanh toán cho đơn hàng đã hủy", nameof(model.OrderId));
         }
 
+        var alreadyPaid = order.Payments
+            .Where(payment => payment.Status == PaymentStatuses.Completed)
+            .Sum(payment => payment.Amount);
+        if (alreadyPaid >= order.TotalAmount)
+        {
+            return ServiceResult.Fail("Đơn hàng đã được thanh toán đủ", nameof(model.OrderId));
+        }
+
+        if (model.Status == PaymentStatuses.Pending &&
+            order.Payments.Any(payment => payment.Status == PaymentStatuses.Pending))
+        {
+            return ServiceResult.Fail(
+                "Đơn hàng đã có giao dịch đang chờ thanh toán",
+                nameof(model.OrderId));
+        }
+
         var amount = Math.Round(model.Amount, 2);
         var check = await ValidateAmountAsync(order, amount, model.Status, excludePaymentId: null);
         if (!check.Success)

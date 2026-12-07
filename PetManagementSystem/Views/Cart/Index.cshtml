@@ -4,96 +4,167 @@
     ViewData["Title"] = "Giỏ hàng";
 }
 
-<link rel="stylesheet" href="~/css/shop.css" asp-append-version="true" />
-
-<h2 class="mb-4">Giỏ hàng của tôi</h2>
-
-<partial name="Shop/_Alerts" />
-
-@if (Model.Items.Count == 0)
-{
-    <div class="alert alert-info">
-        Giỏ hàng của bạn đang trống. <a asp-controller="Product" asp-action="Index">Tiếp tục mua sắm</a>
-    </div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/shop.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/cart.css" asp-append-version="true" />
 }
-else
-{
-    <div class="card border-0 shadow-sm rounded-4">
-    <div class="table-responsive">
-            <table id="cart-table" class="table align-middle mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th>Sản phẩm</th>
-                        <th class="text-end">Đơn giá</th>
-                        <th style="width:130px;">Số lượng</th>
-                        <th class="text-end">Thành tiền</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                    @foreach (var item in Model.Items)
-                {
-                    <tr>
-                        <td>
-                                <div class="d-flex align-items-center gap-2">
-                                    <div class="shop-thumb-sm">
 
-                                        <img src="@ProductImages.Src(item.ImageUrl)" alt="@item.ProductName"
-                                             onerror="@ProductImages.OnError" referrerpolicy="no-referrer" />
-
-                                    </div>
-                                <div>
-                                        <a asp-controller="Product" asp-action="Details" asp-route-id="@item.ProductId" class="fw-semibold text-dark text-decoration-none">@item.ProductName</a>
-                                        @if (!string.IsNullOrEmpty(item.Unit))
-                                        {
-                                            <div class="small text-muted">@item.Unit</div>
-                                        }
-                                        @if (item.Issue is not null)
-                                        {
-                                            <div class="small text-danger line-issue"><i class="bi bi-exclamation-triangle me-1"></i>@item.Issue</div>
-                                        }
-                                </div>
-                            </div>
-                        </td>
-                            <td class="text-end">@CommerceFormat.Money(item.UnitPrice)</td>
-                        <td>
-                                <input type="number" class="form-control form-control-sm qty-input" value="@item.Quantity" data-prev="@item.Quantity"
-
-                                       min="1" max="@(item.StockQuantity > 0 ? Math.Min(item.StockQuantity, 9999) : 9999)" data-stock="@item.StockQuantity" data-item-id="@item.ItemId" aria-label="Số lượng @item.ProductName" />
-
-                        </td>
-                            <td class="text-end line-total">@CommerceFormat.Money(item.LineTotal)</td>
-                            <td class="text-end">
-                                <button type="button" class="btn btn-sm btn-outline-danger remove-item" data-item-id="@item.ItemId" aria-label="Xóa @item.ProductName">
-                                    <i class="bi bi-trash"></i>
-                                </button>
-                        </td>
-                    </tr>
-                }
-                </tbody>
-                <tfoot>
-                <tr class="table-light">
-                        <td colspan="3" class="text-end fw-bold">Tổng cộng (<span id="cart-count">@Model.TotalQuantity</span> sản phẩm)</td>
-                        <td id="cart-total" class="text-end fw-bold shop-price">@CommerceFormat.Money(Model.TotalAmount)</td>
-                    <td></td>
-                </tr>
-                </tfoot>
-        </table>
-    </div>
-    </div>
-
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4">
-        <a asp-controller="Product" asp-action="Index" class="btn btn-outline-secondary rounded-pill">Tiếp tục mua sắm</a>
-        <div class="text-end">
-            <a id="checkout-btn" asp-controller="Checkout" asp-action="Index"
-               class="btn btn-shop px-4 @(Model.HasIssues ? "disabled" : "")"
-               aria-disabled="@(Model.HasIssues ? "true" : "false")">Tiến hành thanh toán</a>
-            <div id="checkout-hint" class="small text-danger mt-1 @(Model.HasIssues ? "" : "d-none")">
-                Vui lòng điều chỉnh hoặc xóa các sản phẩm đang báo lỗi để tiếp tục.
-            </div>
+<div class="cart-page">
+    <header class="cart-page-header">
+        <div>
+            <span class="cart-eyebrow"><i class="bi bi-bag-heart-fill me-2"></i>PetCare shop</span>
+            <h1>Giỏ hàng của tôi</h1>
+            <p>Kiểm tra sản phẩm bạn đã chọn trước khi thanh toán.</p>
         </div>
-    </div>
-}
+        @if (Model.Items.Count > 0)
+        {
+            <div class="cart-count-chip">
+                <i class="bi bi-bag-check-fill"></i>
+                <span><strong>@Model.Items.Count</strong> sản phẩm</span>
+            </div>
+        }
+    </header>
+
+    <partial name="Shop/_Alerts" />
+
+    @if (Model.Items.Count == 0)
+    {
+        <section class="cart-empty-state" aria-labelledby="cart-empty-title">
+            <div class="cart-empty-art" aria-hidden="true">
+                <div class="cart-empty-orbit"></div>
+                <div class="cart-empty-bag"><i class="bi bi-bag-heart-fill"></i></div>
+                <span class="cart-empty-paw cart-empty-paw-one"><i class="bi bi-paw-fill"></i></span>
+                <span class="cart-empty-paw cart-empty-paw-two"><i class="bi bi-stars"></i></span>
+            </div>
+            <div class="cart-empty-content">
+                <span class="cart-empty-label">Giỏ hàng đang trống</span>
+                <h2 id="cart-empty-title">Chưa có món đồ nào cho bé</h2>
+                <p>
+                    Khám phá thức ăn, đồ chơi và phụ kiện yêu thích. Sản phẩm bạn chọn sẽ xuất hiện tại đây.
+                </p>
+                <a asp-controller="Product" asp-action="Index" class="btn btn-shop cart-shop-button">
+                    <i class="bi bi-arrow-left me-2"></i>Tiếp tục mua sắm
+                </a>
+            </div>
+        </section>
+
+        <div class="cart-empty-tip">
+            <span class="cart-empty-tip-icon"><i class="bi bi-lightbulb-fill"></i></span>
+            <span>Mẹo nhỏ: chọn sản phẩm phù hợp với độ tuổi và nhu cầu của thú cưng nhé.</span>
+        </div>
+    }
+    else
+    {
+        <div class="cart-content-grid">
+            <section class="cart-items-panel" aria-labelledby="cart-items-title">
+                <div class="cart-panel-heading">
+                    <div>
+                        <h2 id="cart-items-title">Sản phẩm đã chọn</h2>
+                        <p class="mb-0">Điều chỉnh số lượng hoặc xóa sản phẩm khỏi giỏ.</p>
+                    </div>
+                    <span class="cart-items-count">@Model.Items.Count mặt hàng</span>
+                </div>
+
+                <div class="table-responsive">
+                    <table id="cart-table" class="table align-middle cart-items-table mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Sản phẩm</th>
+                                <th scope="col" class="text-end">Đơn giá</th>
+                                <th scope="col" class="cart-quantity-column">Số lượng</th>
+                                <th scope="col" class="text-end">Thành tiền</th>
+                                <th scope="col"><span class="visually-hidden">Thao tác</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.Items)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-3">
+                                            <div class="shop-thumb-sm cart-item-image">
+                                                <img src="@ProductImages.Src(item.ImageUrl)" alt="@item.ProductName"
+                                                     onerror="@ProductImages.OnError" referrerpolicy="no-referrer" />
+                                            </div>
+                                            <div class="cart-item-description">
+                                                <a asp-controller="Product" asp-action="Details" asp-route-id="@item.ProductId"
+                                                   class="cart-item-name">@item.ProductName</a>
+                                                @if (!string.IsNullOrEmpty(item.Unit))
+                                                {
+                                                    <div class="small text-muted">@item.Unit</div>
+                                                }
+                                                @if (item.Issue is not null)
+                                                {
+                                                    <div class="small text-danger line-issue mt-1">
+                                                        <i class="bi bi-exclamation-triangle me-1"></i>@item.Issue
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="text-end cart-unit-price">@CommerceFormat.Money(item.UnitPrice)</td>
+                                    <td>
+                                        <input type="number" class="form-control form-control-sm qty-input cart-quantity-input"
+                                               value="@item.Quantity" data-prev="@item.Quantity"
+                                               min="1" max="@(item.StockQuantity > 0 ? Math.Min(item.StockQuantity, 9999) : 9999)"
+                                               data-stock="@item.StockQuantity" data-item-id="@item.ItemId"
+                                               aria-label="Số lượng @item.ProductName" />
+                                    </td>
+                                    <td class="text-end line-total cart-line-total">@CommerceFormat.Money(item.LineTotal)</td>
+                                    <td class="text-end">
+                                        <button type="button" class="btn btn-sm cart-remove-button remove-item"
+                                                data-item-id="@item.ItemId" aria-label="Xóa @item.ProductName"
+                                                title="Xóa sản phẩm">
+                                            <i class="bi bi-trash3"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <aside class="cart-summary-panel" aria-labelledby="cart-summary-title">
+                <div class="cart-summary-heading">
+                    <span class="cart-summary-icon"><i class="bi bi-receipt"></i></span>
+                    <div>
+                        <h2 id="cart-summary-title">Tóm tắt đơn hàng</h2>
+                        <p class="mb-0">Kiểm tra tổng tiền trước khi tiếp tục.</p>
+                    </div>
+                </div>
+
+                <div class="cart-summary-row">
+                    <span>Số lượng sản phẩm</span>
+                    <strong><span id="cart-count">@Model.TotalQuantity</span></strong>
+                </div>
+                <div class="cart-summary-total">
+                    <span>Tổng cộng</span>
+                    <strong id="cart-total" class="shop-price">@CommerceFormat.Money(Model.TotalAmount)</strong>
+                </div>
+
+                <div class="cart-summary-note">
+                    <i class="bi bi-shield-check me-2"></i>
+                    Phí giao hàng và thông tin nhận hàng sẽ được xác nhận ở bước thanh toán.
+                </div>
+
+                <div class="cart-summary-actions">
+                    <a id="checkout-btn" asp-controller="Checkout" asp-action="Index"
+                       class="btn btn-shop cart-checkout-button @(Model.HasIssues ? "disabled" : "")"
+                       aria-disabled="@(Model.HasIssues ? "true" : "false")">
+                        Tiến hành thanh toán<i class="bi bi-arrow-right ms-2"></i>
+                    </a>
+                    <div id="checkout-hint" class="small text-danger cart-checkout-hint @(Model.HasIssues ? "" : "d-none")">
+                        Vui lòng điều chỉnh hoặc xóa sản phẩm đang báo lỗi để tiếp tục.
+                    </div>
+                    <a asp-controller="Product" asp-action="Index" class="cart-continue-link">
+                        <i class="bi bi-arrow-left me-2"></i>Tiếp tục mua sắm
+                    </a>
+                </div>
+            </aside>
+        </div>
+    }
+</div>
 
 @Html.AntiForgeryToken()
 

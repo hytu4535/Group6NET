@@ -2,41 +2,65 @@
     ViewData["Title"] = "Gửi phản hồi";
 }
 
-<div class="row justify-content-center">
-    <div class="col-lg-9">
-        <div class="mb-4">
-            <h2 class="mb-1">Gửi phản hồi</h2>
-            <p class="text-muted mb-0">Ý kiến của bạn giúp PetCare phục vụ tốt hơn.</p>
-        </div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/account-pages.css" asp-append-version="true" />
+}
 
-        <div id="feedbackAlert" class="alert d-none" role="alert"></div>
-        @Html.AntiForgeryToken()
-        <div class="card border-0 shadow-sm rounded-4 mb-4">
-            <div class="card-body p-4">
-                <form id="feedbackForm">
-                    <label for="feedbackComment" class="form-label fw-semibold">Nội dung phản hồi</label>
-                    <textarea id="feedbackComment" class="form-control" rows="5" maxlength="2000"
-                              placeholder="Hãy chia sẻ góp ý hoặc trải nghiệm của bạn..." required></textarea>
-                    <div class="d-flex justify-content-between align-items-center mt-3">
-                        <span id="feedbackLength" class="small text-muted">0 / 2.000</span>
-                        <button id="sendFeedbackButton" type="submit" class="btn btn-custom-primary">
-                            <i class="bi bi-send me-1"></i>Gửi phản hồi
-                        </button>
-                    </div>
-                </form>
+<div class="account-page feedback-page">
+    <header class="account-page-hero">
+        <div class="account-page-hero-copy">
+            <span class="account-page-eyebrow"><i class="bi bi-chat-heart-fill me-2"></i>Chia sẻ cùng PetCare</span>
+            <h1 class="account-page-title">Gửi phản hồi</h1>
+            <p class="account-page-lead">Ý kiến của bạn giúp chúng tôi cải thiện trải nghiệm chăm sóc thú cưng.</p>
+        </div>
+        <div class="account-page-hero-side" aria-hidden="true">
+            <span class="account-page-hero-art"><i class="bi bi-chat-square-heart-fill"></i></span>
+        </div>
+    </header>
+
+    <div id="feedbackAlert" class="alert d-none" role="alert"></div>
+    @Html.AntiForgeryToken()
+    <section class="feedback-compose-panel" aria-labelledby="feedback-compose-title">
+        <div class="feedback-compose-heading">
+            <span class="feedback-compose-icon"><i class="bi bi-pencil-square"></i></span>
+            <div>
+                <h2 id="feedback-compose-title">Chia sẻ trải nghiệm của bạn</h2>
+                <p class="mb-0">Góp ý, câu hỏi hoặc lời nhắn của bạn đều được trân trọng.</p>
             </div>
         </div>
 
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h4 class="mb-0">Phản hồi của tôi</h4>
-            <span id="feedbackTotal" class="small text-muted"></span>
+        <form id="feedbackForm">
+            <label for="feedbackComment" class="form-label fw-semibold">Nội dung phản hồi</label>
+            <textarea id="feedbackComment" class="form-control feedback-textarea" rows="5" maxlength="2000"
+                      placeholder="Hãy chia sẻ góp ý hoặc trải nghiệm của bạn..." required></textarea>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3">
+                <span id="feedbackLength" class="small text-muted">0 / 2.000</span>
+                <button id="sendFeedbackButton" type="submit" class="btn btn-custom-primary feedback-submit-button">
+                    <i class="bi bi-send me-1"></i>Gửi phản hồi
+                </button>
+            </div>
+        </form>
+    </section>
+
+    <section class="feedback-history-section" aria-labelledby="feedback-history-title">
+        <div class="feedback-history-heading">
+            <div>
+                <span class="account-page-eyebrow">Lịch sử trao đổi</span>
+                <h2 id="feedback-history-title">Phản hồi của tôi</h2>
+            </div>
+            <span id="feedbackTotal" class="feedback-total-chip"></span>
         </div>
-        <div id="feedbackList" class="d-flex flex-column gap-3" aria-live="polite"></div>
-        <div id="feedbackEmpty" class="alert alert-info d-none">Bạn chưa gửi phản hồi nào.</div>
+        <div id="feedbackList" class="d-flex flex-column gap-3 feedback-list" aria-live="polite"></div>
+        <div id="feedbackEmpty" class="account-empty-state feedback-empty-state d-none">
+            <span class="account-empty-icon"><i class="bi bi-chat-square-text"></i></span>
+            <span class="account-empty-eyebrow">Chưa có nội dung</span>
+            <h3>Bạn chưa gửi phản hồi nào</h3>
+            <p>Phản hồi bạn gửi sẽ được lưu tại đây để tiện theo dõi.</p>
+        </div>
         <nav class="mt-4" aria-label="Phân trang phản hồi">
-            <ul id="feedbackPagination" class="pagination justify-content-center"></ul>
+            <ul id="feedbackPagination" class="pagination justify-content-center account-pagination"></ul>
         </nav>
-    </div>
+    </section>
 </div>
 
 @section Scripts {
@@ -88,13 +112,13 @@
                 emptyMessage.classList.toggle('d-none', feedbacks.length !== 0);
                 for (const feedback of feedbacks) {
                     const card = document.createElement('article');
-                    card.className = 'card border-0 shadow-sm rounded-4';
+                    card.className = 'card border-0 shadow-sm rounded-4 feedback-entry';
                     const body = document.createElement('div');
-                    body.className = 'card-body p-4';
+                    body.className = 'card-body p-4 feedback-entry-body';
                     const header = document.createElement('div');
-                    header.className = 'd-flex flex-wrap justify-content-between align-items-center gap-2 mb-3';
+                    header.className = 'd-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 feedback-entry-header';
                     const date = document.createElement('span');
-                    date.className = 'small text-muted';
+                    date.className = 'small text-muted feedback-entry-date';
                     date.textContent = new Date(feedback.createdAt).toLocaleString('vi-VN');
                     const status = document.createElement('span');
                     status.className = feedback.status === 'resolved'
@@ -103,13 +127,13 @@
                     status.textContent = feedback.status === 'resolved' ? 'Đã xử lý' : 'Đang chờ xử lý';
                     header.append(date, status);
                     const comment = document.createElement('p');
-                    comment.className = 'mb-0';
+                    comment.className = 'mb-0 feedback-entry-comment';
                     comment.style.whiteSpace = 'pre-wrap';
                     comment.textContent = feedback.comment;
                     body.append(header, comment);
                     if (feedback.adminReply) {
                         const reply = document.createElement('div');
-                        reply.className = 'alert alert-success mt-3 mb-0';
+                        reply.className = 'alert alert-success mt-3 mb-0 feedback-admin-reply';
                         reply.style.whiteSpace = 'pre-wrap';
                         reply.textContent = `Phản hồi từ quản trị viên: ${feedback.adminReply}`;
                         body.append(reply);

@@ -26,7 +26,7 @@ public class CreatePetViewModel
     [Required(ErrorMessage = "Vui lòng chọn giới tính.")]
     public string Gender { get; set; } = string.Empty;
 
-    [Range(typeof(decimal), "0.01", "500", ErrorMessage = "Cân nặng phải lớn hơn 0 và không quá 500 kg.")]
+    [Range(typeof(decimal), "0.01", "500", ErrorMessage = "Cân nặng phải lớn hơn 0 và không quá 500 kg.", ParseLimitsInInvariantCulture = true)]
     public decimal? WeightKg { get; set; }
 
     [RecognitionImageFile]

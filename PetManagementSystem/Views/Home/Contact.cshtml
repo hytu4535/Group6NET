@@ -2,21 +2,118 @@
     ViewData["Title"] = "Liên hệ";
 }
 
-<h2 class="mb-4">Liên hệ PetCare</h2>
-<div class="row g-4">
-    <div class="col-md-6">
-        <div class="feature-card h-100">
-            <h5>Thông tin liên hệ</h5>
-            <p class="mb-1"><strong>Địa chỉ:</strong> 123 Nguyễn Trãi, Quận 1, TP.HCM</p>
-            <p class="mb-1"><strong>Hotline:</strong> 0901 234 567</p>
-            <p class="mb-0"><strong>Email:</strong> support@petcare.vn</p>
+@section Styles {
+    <link rel="stylesheet" href="~/css/contact.css" asp-append-version="true" />
+}
+
+<div class="contact-page">
+    <section class="contact-hero">
+        <div class="contact-hero-content">
+            <div class="contact-eyebrow"><i class="bi bi-chat-heart-fill me-2"></i>PetCare luôn ở đây để hỗ trợ bạn</div>
+            <h1>Hãy cùng chăm sóc thú cưng tốt hơn</h1>
+            <p>
+                Liên hệ với chúng tôi để được tư vấn dịch vụ, lịch khám và những hỗ trợ cần thiết cho người bạn nhỏ của bạn.
+            </p>
+            <div class="d-flex flex-wrap gap-3">
+                <a class="btn contact-primary-button" href="tel:0901234567">
+                    <i class="bi bi-telephone-fill me-2"></i>Gọi hotline
+                </a>
+                <a class="btn contact-outline-button" href="mailto:support@petcare.vn">
+                    <i class="bi bi-envelope me-2"></i>Gửi email
+                </a>
+            </div>
+        </div>
+        <div class="contact-hero-art" aria-hidden="true">
+            <div class="contact-art-circle">
+                <i class="bi bi-heart-pulse-fill"></i>
+            </div>
+            <span class="contact-art-paw contact-art-paw-one"><i class="bi bi-paw-fill"></i></span>
+            <span class="contact-art-paw contact-art-paw-two"><i class="bi bi-paw-fill"></i></span>
+            <span class="contact-art-note"><i class="bi bi-stars me-2"></i>Chăm sóc bằng cả trái tim</span>
+        </div>
+    </section>
+
+    <div class="row g-4 align-items-stretch">
+        <div class="col-12 col-lg-7">
+            <section class="contact-panel h-100" aria-labelledby="contact-info-title">
+                <div class="contact-panel-heading">
+                    <span class="contact-section-icon"><i class="bi bi-headset"></i></span>
+                    <div>
+                        <h2 id="contact-info-title">Thông tin liên hệ</h2>
+                        <p class="mb-0">Chọn cách thuận tiện nhất để kết nối với PetCare.</p>
+                    </div>
+                </div>
+
+                <div class="contact-method-list">
+                    <div class="contact-method">
+                        <span class="contact-method-icon"><i class="bi bi-geo-alt-fill"></i></span>
+                        <div class="contact-method-content">
+                            <span class="contact-method-label">Địa chỉ</span>
+                            <p>123 Nguyễn Trãi, Quận 1, TP.HCM</p>
+                            <a href="https://maps.google.com/?q=123+Nguyen+Trai+Quan+1+TP+HCM" target="_blank" rel="noopener noreferrer">
+                                Xem đường đi<i class="bi bi-arrow-up-right ms-1"></i>
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="contact-method">
+                        <span class="contact-method-icon"><i class="bi bi-telephone-fill"></i></span>
+                        <div class="contact-method-content">
+                            <span class="contact-method-label">Hotline</span>
+                            <a class="contact-method-main" href="tel:0901234567">0901 234 567</a>
+                            <span class="contact-method-note">Gọi cho chúng tôi trong giờ làm việc</span>
+                        </div>
+                    </div>
+
+                    <div class="contact-method">
+                        <span class="contact-method-icon"><i class="bi bi-envelope-fill"></i></span>
+                        <div class="contact-method-content">
+                            <span class="contact-method-label">Email</span>
+                            <a class="contact-method-main" href="mailto:support@petcare.vn">support@petcare.vn</a>
+                            <span class="contact-method-note">Gửi câu hỏi hoặc yêu cầu hỗ trợ</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <section class="contact-panel contact-hours-panel h-100" aria-labelledby="contact-hours-title">
+                <div class="contact-panel-heading">
+                    <span class="contact-section-icon"><i class="bi bi-clock-history"></i></span>
+                    <div>
+                        <h2 id="contact-hours-title">Giờ làm việc</h2>
+                        <p class="mb-0">Thời gian tiếp nhận và hỗ trợ khách hàng.</p>
+                    </div>
+                </div>
+
+                <div class="contact-hours-list">
+                    <div class="contact-hours-row">
+                        <span><i class="bi bi-calendar-week me-2"></i>Thứ 2 - Thứ 7</span>
+                        <strong>08:00 - 20:00</strong>
+                    </div>
+                    <div class="contact-hours-row">
+                        <span><i class="bi bi-sun me-2"></i>Chủ nhật</span>
+                        <strong>08:00 - 17:00</strong>
+                    </div>
+                </div>
+
+                <div class="contact-hours-note">
+                    <i class="bi bi-info-circle-fill me-2"></i>
+                    Để được hỗ trợ nhanh hơn, bạn có thể gọi hotline trong khung giờ trên.
+                </div>
+            </section>
         </div>
     </div>
-    <div class="col-md-6">
-        <div class="feature-card h-100">
-            <h5>Giờ làm việc</h5>
-            <p class="mb-1">Thứ 2 - Thứ 7: 08:00 - 20:00</p>
-            <p class="mb-0">Chủ nhật: 08:00 - 17:00</p>
+
+    <section class="contact-cta">
+        <div>
+            <span class="contact-cta-eyebrow">PetCare đồng hành cùng bạn</span>
+            <h2 class="mb-2">Bạn đã sẵn sàng chăm sóc bé yêu?</h2>
+            <p class="mb-0">Khám phá các dịch vụ phù hợp dành cho thú cưng của bạn.</p>
         </div>
-    </div>
+        <a asp-controller="Home" asp-action="Services" class="btn contact-cta-button">
+            Xem dịch vụ<i class="bi bi-arrow-right ms-2"></i>
+        </a>
+    </section>
 </div>

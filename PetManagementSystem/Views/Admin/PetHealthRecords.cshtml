@@ -145,7 +145,12 @@
                             <option value="">-- Chọn thú cưng --</option>
                             @foreach (var p in pets)
                             {
-                                <option value="@p.Id" data-owner="@p.User?.FullName" data-phone="@p.User?.PhoneNumber">@p.Name (@p.Species)</option>
+                                <option value="@p.Id"
+                                        data-owner="@p.User?.FullName"
+                                        data-phone="@p.User?.PhoneNumber"
+                                        data-weight="@(p.WeightKg?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty)">
+                                    @p.Name (@p.Species)
+                                </option>
                             }
                         </select>
                         <span class="text-danger small" data-valmsg-for="PetId" data-valmsg-replace="true"></span>
@@ -213,11 +218,11 @@
             $('#healthRecordModalTitle').text('Tạo hồ sơ sức khỏe');
             $('#btnSubmitHealth').prop('disabled', false);
             $('.text-danger').text('');
-            updateRecognitionPetOwner();
+            updateSelectedPetInfo();
         }
 
         $(document).ready(function() {
-            $('#PetId').on('change', updateRecognitionPetOwner);
+            $('#PetId').on('change', updateSelectedPetInfo);
             $(document).on('click', '.btn-edit-health', function() {
                 var id = $(this).data('id');
                 $.get('/Admin/EditPetHealthRecord/' + id, function(res) {
@@ -294,10 +299,11 @@
             }
         });
 
-        function updateRecognitionPetOwner() {
+        function updateSelectedPetInfo() {
             var selectedPet = $('#PetId').find('option:selected');
             var ownerName = selectedPet.data('owner');
             var ownerPhone = selectedPet.data('phone');
+            $('#WeightKg').val(selectedPet.data('weight') ?? '');
             if ($('#PetId').val() && (ownerName || ownerPhone)) {
                 $('#recognitionPetOwner').removeClass('d-none').text(
                     'Chủ nuôi: ' + (ownerName || 'Chưa cập nhật') +

@@ -49,4 +49,9 @@ public static class AppointmentStatus
     public const byte Confirmed = 1;
     public const byte Completed = 2;
     public const byte Cancelled = 3;
+
+    public static bool IsAppointmentTimeReached(DateTime appointmentDate, TimeSpan appointmentTime, DateTime now)
+    {
+        return appointmentDate.Date.Add(appointmentTime) <= now;
+    }
 }

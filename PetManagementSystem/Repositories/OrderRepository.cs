@@ -95,7 +95,13 @@ public class OrderRepository(AppDbContext dbContext) : IOrderRepository
             .AsNoTracking()
             .Include(x => x.User)
             .Include(x => x.Payments)
-            .Where(x => x.Status != OrderStatuses.Cancelled)
+            .Where(x =>
+                x.Status != OrderStatuses.Cancelled &&
+                !x.Payments.Any(payment => payment.Status == PaymentStatuses.Pending) &&
+                x.TotalAmount >
+                    (x.Payments
+                        .Where(payment => payment.Status == PaymentStatuses.Completed)
+                        .Sum(payment => (decimal?)payment.Amount) ?? 0m))
             .OrderByDescending(x => x.OrderDate)
             .ThenByDescending(x => x.Id)
             .Take(SelectionLimit)

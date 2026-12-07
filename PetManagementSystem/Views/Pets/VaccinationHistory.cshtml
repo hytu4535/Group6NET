@@ -1,52 +1,90 @@
 @model IEnumerable<PetManagementSystem.Models.VaccinationRecord>
 @{
     var pet = ViewBag.Pet as PetManagementSystem.Models.Pet;
+    var records = Model.ToList();
+    var overdueCount = records.Count(record => record.NextDueDate.Date < DateTime.Today);
+    var dueSoonCount = records.Count(record =>
+        record.NextDueDate.Date >= DateTime.Today &&
+        record.NextDueDate.Date <= DateTime.Today.AddDays(30));
     ViewData["Title"] = $"Lịch sử tiêm phòng - {pet?.Name}";
 }
 
-<div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h2 class="fw-bold text-primary mb-1">Lịch sử tiêm phòng</h2>
-            <p class="text-muted mb-0">Thú cưng: <strong>@pet?.Name</strong></p>
+@section Styles {
+    <link rel="stylesheet" href="~/css/pet-records.css" asp-append-version="true" />
+}
+
+<div class="container py-4 pet-records-page">
+    <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 pet-page-hero">
+        <div class="pet-hero-copy">
+            <span class="small text-danger fw-semibold text-uppercase"><i class="bi bi-shield-plus me-1"></i>Sổ sức khỏe · @pet?.Name</span>
+            <h1 class="h2 fw-bold mb-1">Lịch sử tiêm phòng</h1>
+            <p class="text-muted mb-0">Theo dõi các mũi đã tiêm và lịch nhắc tiếp theo.</p>
         </div>
-        <a asp-controller="Pets" asp-action="Details" asp-route-id="@pet?.Id" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left me-1"></i> Hồ sơ sức khỏe
+        <a asp-controller="Pets" asp-action="Details" asp-route-id="@pet?.Id" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> Hồ sơ thú cưng
         </a>
+    </header>
+
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <span class="badge bg-light text-dark border"><i class="bi bi-shield-check text-danger me-1"></i>@records.Count mũi tiêm</span>
+        <span class="badge bg-light text-dark border"><i class="bi bi-bell text-warning me-1"></i>@dueSoonCount mũi đến hạn trong 30 ngày</span>
+        <span class="badge bg-light text-dark border"><i class="bi bi-exclamation-circle text-danger me-1"></i>@overdueCount mũi quá hạn</span>
     </div>
 
-    <div class="card border-0 shadow-sm">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>Vắc-xin</th>
-                        <th>Số lô</th>
-                        <th>Ngày tiêm</th>
-                        <th>Mũi nhắc tiếp theo</th>
-                        <th>Bác sĩ / Người tiêm</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (Model.Any())
-                    {
-                        @foreach (var record in Model)
+    <section class="card border-0 shadow-sm rounded-4 pet-vaccine-card">
+        <div class="card-header bg-light border-0 d-flex justify-content-between align-items-center gap-2">
+            <div>
+                <h2 class="h5 fw-bold mb-1"><i class="bi bi-journal-check text-danger me-2"></i>Sổ tiêm vắc-xin</h2>
+                <span class="small text-muted">Thông tin được cập nhật bởi cơ sở thú y.</span>
+            </div>
+            <span class="badge bg-white text-dark border">@records.Count bản ghi</span>
+        </div>
+        @if (records.Count > 0)
+        {
+            <div class="table-responsive pet-vaccination-scroll">
+                <table class="table align-middle mb-0 pet-vaccination-table">
+                    <thead>
+                        <tr>
+                            <th class="py-3 ps-4">Vắc-xin</th>
+                            <th class="py-3">Số lô</th>
+                            <th class="py-3">Ngày tiêm</th>
+                            <th class="py-3">Mũi nhắc tiếp theo</th>
+                            <th class="py-3">Bác sĩ / Người tiêm</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var record in records)
                         {
+                            var isOverdue = record.NextDueDate.Date < DateTime.Today;
                             <tr>
-                                <td class="fw-semibold">@record.VaccineName</td>
-                                <td>@(record.BatchNumber ?? "—")</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <i class="bi bi-shield-plus text-danger"></i>
+                                        <strong class="text-dark">@record.VaccineName</strong>
+                                    </div>
+                                </td>
+                                <td><span class="font-monospace small">@(record.BatchNumber ?? "—")</span></td>
                                 <td>@record.AdministeredDate.ToString("dd/MM/yyyy")</td>
-                                <td>@record.NextDueDate.ToString("dd/MM/yyyy")</td>
+                                <td>
+                                    <span class="d-block fw-semibold mb-1">@record.NextDueDate.ToString("dd/MM/yyyy")</span>
+                                    <span class="badge @(isOverdue ? "bg-danger" : "bg-success")">
+                                        @(isOverdue ? "Quá hạn" : record.NextDueDate.Date == DateTime.Today ? "Đến hạn hôm nay" : "Theo lịch")
+                                    </span>
+                                </td>
                                 <td>@(record.Veterinarian?.User?.FullName ?? "Chưa cập nhật")</td>
                             </tr>
                         }
-                    }
-                    else
-                    {
-                        <tr><td colspan="5" class="text-center text-muted py-4">Chưa có lịch sử tiêm phòng.</td></tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="text-center py-5 px-4">
+                <i class="bi bi-shield-check text-danger display-5"></i>
+                <h2 class="h5 fw-bold mt-3">Chưa có lịch sử tiêm phòng</h2>
+                <p class="text-muted mb-0">Các mũi tiêm của @pet?.Name sẽ được ghi nhận tại đây.</p>
+            </div>
+        }
+    </section>
 </div>

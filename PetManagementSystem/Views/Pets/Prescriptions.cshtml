@@ -1,56 +1,95 @@
 @model IEnumerable<PetManagementSystem.Models.MedicalPrescription>
 @{
     var pet = ViewBag.Pet as PetManagementSystem.Models.Pet;
+    var prescriptions = Model.ToList();
     ViewData["Title"] = $"Đơn thuốc - {pet?.Name}";
 }
 
-<div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h2 class="fw-bold text-primary mb-1">Đơn thuốc</h2>
-            <p class="text-muted mb-0">Thú cưng: <strong>@pet?.Name</strong></p>
-        </div>
-        <a asp-controller="Pets" asp-action="Details" asp-route-id="@pet?.Id" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left me-1"></i> Hồ sơ sức khỏe
-        </a>
-    </div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/pet-records.css" asp-append-version="true" />
+}
 
-    @if (Model.Any())
+<div class="container py-4 pet-records-page">
+    <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 pet-page-hero">
+        <div class="pet-hero-copy">
+            <span class="small text-danger fw-semibold text-uppercase"><i class="bi bi-heart-pulse me-1"></i>Sổ sức khỏe · @pet?.Name</span>
+            <h1 class="h2 fw-bold mb-1">Đơn thuốc</h1>
+            <p class="text-muted mb-0">Thông tin thuốc và hướng dẫn sử dụng theo từng lần khám.</p>
+        </div>
+        <a asp-controller="Pets" asp-action="Details" asp-route-id="@pet?.Id" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> Hồ sơ thú cưng
+        </a>
+    </header>
+
+    <p class="text-muted mb-3"><span class="badge bg-light text-dark border">@prescriptions.Count đơn thuốc</span></p>
+
+    @if (prescriptions.Count > 0)
     {
         <div class="row g-3">
-            @foreach (var prescription in Model)
+            @foreach (var prescription in prescriptions)
             {
                 var record = prescription.PetHealthRecord;
-                <div class="col-12">
-                    <div class="card border-0 shadow-sm">
+                <div class="col-12 col-lg-6">
+                    <article class="card border-0 shadow-sm rounded-4 h-100 pet-medication-card">
                         <div class="card-body">
-                            <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
-                                <div>
-                                    <h5 class="fw-bold text-primary mb-1">@prescription.MedicationName</h5>
-                                    <span class="text-muted">
-                                        Lần khám @record?.VisitDate.ToString("dd/MM/yyyy") · Chẩn đoán: @(record?.Diagnosis ?? "Chưa cập nhật")
-                                    </span>
+                            <div class="pet-medication-heading">
+                                <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-light text-danger p-2"><i class="bi bi-capsule"></i></span>
+                                <div class="flex-grow-1">
+                                    <span class="small text-muted text-uppercase fw-semibold">Đơn thuốc</span>
+                                    <h2 class="h5 fw-bold mb-0">@prescription.MedicationName</h2>
                                 </div>
                                 @if (record != null)
                                 {
-                                    <a asp-controller="Pets" asp-action="Details" asp-route-id="@pet?.Id" asp-fragment="health-record-@record.Id" class="btn btn-sm btn-outline-primary align-self-start">
-                                        <i class="bi bi-heart-pulse me-1"></i> Xem hồ sơ sức khỏe
+                                    <a asp-controller="Pets" asp-action="Details" asp-route-id="@pet?.Id" asp-fragment="health-record-@record.Id"
+                                       class="btn btn-sm btn-outline-primary" aria-label="Xem hồ sơ khám ngày @record.VisitDate.ToString("dd/MM/yyyy")">
+                                        <i class="bi bi-box-arrow-up-right"></i>
                                     </a>
                                 }
                             </div>
-                            <div class="row g-2">
-                                <div class="col-md-4"><strong>Liều dùng:</strong> @prescription.Dosage</div>
-                                <div class="col-md-4"><strong>Tần suất:</strong> @prescription.Frequency</div>
-                                <div class="col-md-4"><strong>Thời gian:</strong> @prescription.DurationDays ngày</div>
+
+                            <div class="d-flex gap-2 bg-light rounded-3 p-3 mb-3 pet-diagnosis-note">
+                                <i class="bi bi-clipboard2-pulse text-danger"></i>
+                                <div>
+                                    <span class="small text-muted">Lần khám @(record?.VisitDate.ToString("dd/MM/yyyy") ?? "chưa cập nhật")</span>
+                                    <strong class="d-block text-dark">@(record?.Diagnosis ?? "Chưa cập nhật chẩn đoán")</strong>
+                                </div>
+                            </div>
+
+                            <div class="row g-2 pet-dosage-grid">
+                                <div class="col-12 col-sm-4">
+                                    <div class="bg-light rounded-3 p-2 h-100 pet-dosage-item">
+                                        <span class="small text-muted"><i class="bi bi-droplet me-1"></i>Liều dùng</span>
+                                        <strong class="d-block">@(string.IsNullOrWhiteSpace(prescription.Dosage) ? "Chưa cập nhật" : prescription.Dosage)</strong>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-sm-4">
+                                    <div class="bg-light rounded-3 p-2 h-100 pet-dosage-item">
+                                        <span class="small text-muted"><i class="bi bi-clock me-1"></i>Tần suất</span>
+                                        <strong class="d-block">@(string.IsNullOrWhiteSpace(prescription.Frequency) ? "Chưa cập nhật" : prescription.Frequency)</strong>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-sm-4">
+                                    <div class="bg-light rounded-3 p-2 h-100 pet-dosage-item">
+                                        <span class="small text-muted"><i class="bi bi-calendar3 me-1"></i>Thời gian</span>
+                                        <strong class="d-block">@prescription.DurationDays ngày</strong>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    </article>
                 </div>
             }
         </div>
     }
     else
     {
-        <div class="alert alert-info">Thú cưng chưa có đơn thuốc nào.</div>
+        <div class="card border-0 shadow-sm rounded-4 text-center py-5 px-4">
+            <div class="card-body">
+                <i class="bi bi-capsule text-danger display-5"></i>
+                <h2 class="h5 fw-bold mt-3">Chưa có đơn thuốc</h2>
+                <p class="text-muted">Đơn thuốc sẽ xuất hiện tại đây sau khi thú cưng được khám.</p>
+                <a asp-controller="Pets" asp-action="Details" asp-route-id="@pet?.Id" class="btn btn-outline-secondary btn-sm">Quay lại hồ sơ</a>
+            </div>
+        </div>
     }
 </div>

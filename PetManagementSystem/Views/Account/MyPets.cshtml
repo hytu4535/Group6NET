@@ -1,41 +1,53 @@
 @model PetManagementSystem.ViewModels.Pets.MyPetsPageViewModel
 
-<link rel="stylesheet" href="~/css/pet-validation.css" asp-append-version="true" />
-
 @{
     ViewData["Title"] = "Thú cưng của tôi";
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <div>
-        <h2 class="mb-1">Thú cưng của tôi</h2>
-        <p class="text-muted mb-0">Quản lý thông tin và ảnh đại diện thú cưng của bạn.</p>
+@section Styles {
+    <link rel="stylesheet" href="~/css/account-pages.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pet-validation.css" asp-append-version="true" />
+}
+
+<div class="account-page pets-page">
+    <header class="account-page-hero">
+        <div class="account-page-hero-copy">
+            <span class="account-page-eyebrow"><i class="bi bi-paw-fill me-2"></i>Gia đình thú cưng</span>
+            <h1 class="account-page-title">Thú cưng của tôi</h1>
+            <p class="account-page-lead">Quản lý thông tin và ảnh đại diện của những người bạn nhỏ.</p>
+        </div>
+        <div class="account-page-hero-side">
+            <span class="account-page-hero-art" aria-hidden="true"><i class="bi bi-hearts"></i></span>
+            <button id="addPetButton" type="button" class="btn btn-custom-primary pets-add-button">
+                <i class="bi bi-plus-lg me-1"></i>Thêm thú cưng
+            </button>
+        </div>
+    </header>
+
+    <div id="petsAlert" class="alert d-none" role="alert" aria-live="polite"></div>
+    <div id="petsLoading" class="account-loading-state text-center py-5" role="status">
+        <div class="spinner-border text-primary" aria-hidden="true"></div>
+        <span class="visually-hidden">Đang tải danh sách thú cưng...</span>
     </div>
-    <button id="addPetButton" type="button" class="btn btn-custom-primary">
-        <i class="bi bi-plus-lg me-1"></i>Thêm thú cưng
-    </button>
-</div>
+    <div id="petsEmpty" class="account-empty-state pets-empty-state d-none">
+        <span class="account-empty-icon"><i class="bi bi-heart"></i></span>
+        <span class="account-empty-eyebrow">Chưa có hồ sơ</span>
+        <h2>Bắt đầu tạo hồ sơ cho bé</h2>
+        <p>Thêm thông tin thú cưng để tiện theo dõi sức khỏe và các hoạt động chăm sóc.</p>
+    </div>
+    <div id="petsList" class="row row-cols-1 row-cols-md-2 g-4 account-pets-grid" aria-live="polite"></div>
 
-<div id="petsAlert" class="alert d-none" role="alert" aria-live="polite"></div>
-<div id="petsLoading" class="text-center py-5" role="status">
-    <div class="spinner-border text-primary" aria-hidden="true"></div>
-    <span class="visually-hidden">Đang tải danh sách thú cưng...</span>
-</div>
-<div id="petsEmpty" class="alert alert-info d-none">
-    Bạn chưa có thú cưng nào. Hãy thêm hồ sơ thú cưng đầu tiên.
-</div>
-<div id="petsList" class="row row-cols-1 row-cols-md-2 g-4" aria-live="polite"></div>
-
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4">
-    <span id="petsPaginationInfo" class="small text-muted"></span>
-    <nav id="petsPaginationNav" class="d-none" aria-label="Phân trang thú cưng">
-        <ul id="petsPagination" class="pagination justify-content-center mb-0"></ul>
-    </nav>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4">
+        <span id="petsPaginationInfo" class="small text-muted"></span>
+        <nav id="petsPaginationNav" class="d-none" aria-label="Phân trang thú cưng">
+            <ul id="petsPagination" class="pagination justify-content-center mb-0 account-pagination"></ul>
+        </nav>
+    </div>
 </div>
 
 <div class="modal fade" id="petModal" tabindex="-1" aria-labelledby="petModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content pet-form-modal">
             <form id="petForm" enctype="multipart/form-data" novalidate>
                 <div class="modal-header">
                     <h2 class="modal-title fs-5" id="petModalTitle">Thêm thú cưng</h2>
@@ -79,9 +91,10 @@
                     </div>
                     <div>
                         <label for="petImage" class="form-label">Ảnh đại diện</label>
-                        <input id="petImage" name="Image" type="file" class="form-control pet-form-field" accept="image/*" data-pet-field>
+                        <input id="petImage" name="Image" type="file" class="form-control pet-form-field"
+                               accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" data-pet-field>
                         <span class="pet-validation-message" data-pet-error-for="petImage"></span>
-                        <div class="form-text">Ảnh tùy chọn, dung lượng tối đa 6 MB.</div>
+                        <div class="form-text">Ảnh tùy chọn, dung lượng tối đa 5 MB.</div>
                     </div>
                     <div id="petFormError" class="alert alert-danger d-none mt-3 mb-0" role="alert"></div>
                 </div>
@@ -168,15 +181,15 @@
                     column.className = 'col';
 
                     const card = document.createElement('article');
-                    card.className = 'card h-100 shadow-sm overflow-hidden';
+                    card.className = 'card h-100 shadow-sm overflow-hidden pet-profile-card';
                     const row = document.createElement('div');
                     row.className = 'row g-0 align-items-center h-100';
                     const imageColumn = document.createElement('div');
-                    imageColumn.className = 'col-4';
+                    imageColumn.className = 'col-4 pet-profile-image-column';
                     const imageRatio = document.createElement('div');
-                    imageRatio.className = 'ratio ratio-1x1';
+                    imageRatio.className = 'ratio ratio-1x1 pet-profile-image-ratio';
                     const image = document.createElement('img');
-                    image.className = 'w-100 h-100 object-fit-cover';
+                    image.className = 'w-100 h-100 object-fit-cover pet-profile-image';
                     image.src = pet.avatarUrl || '/images/pet-avatar-default.jpeg';
                     image.alt = pet.name;
                     image.onerror = () => {
@@ -189,33 +202,33 @@
                     const contentColumn = document.createElement('div');
                     contentColumn.className = 'col-8';
                     const body = document.createElement('div');
-                    body.className = 'card-body d-flex flex-column h-100';
+                    body.className = 'card-body d-flex flex-column h-100 pet-profile-body';
                     const name = document.createElement('h3');
-                    name.className = 'h5 card-title';
+                    name.className = 'h5 card-title pet-profile-name';
                     name.textContent = pet.name;
                     const details = document.createElement('p');
-                    details.className = 'card-text small';
+                    details.className = 'card-text small pet-profile-details';
                     const breed = pet.breed || 'Chưa cập nhật';
                     const weight = pet.weightKg == null ? 'Chưa cập nhật' : `${pet.weightKg} kg`;
                     details.textContent = `Loài: ${pet.species} · Giống: ${breed} · Cân nặng: ${weight}`;
                     const actions = document.createElement('div');
-                    actions.className = 'd-flex flex-wrap gap-2 mt-auto';
+                    actions.className = 'd-flex flex-wrap gap-2 mt-auto pet-profile-actions';
 
                     const healthButton = document.createElement('a');
-                    healthButton.className = 'btn btn-outline-success btn-sm';
+                    healthButton.className = 'btn btn-outline-success btn-sm pet-health-button';
                     healthButton.href = `/Pets/Details/${encodeURIComponent(pet.id)}`;
                     healthButton.innerHTML = '<i class="bi bi-heart-pulse me-1"></i>Hồ sơ sức khỏe';
 
                     const editButton = document.createElement('button');
                     editButton.type = 'button';
-                    editButton.className = 'btn btn-outline-primary btn-sm';
+                    editButton.className = 'btn btn-outline-primary btn-sm pet-edit-button';
                     editButton.dataset.action = 'edit';
                     editButton.dataset.petId = pet.id;
                     editButton.textContent = 'Sửa';
 
                     const deleteButton = document.createElement('button');
                     deleteButton.type = 'button';
-                    deleteButton.className = 'btn btn-outline-danger btn-sm';
+                    deleteButton.className = 'btn btn-outline-danger btn-sm pet-delete-button';
                     deleteButton.dataset.action = 'delete';
                     deleteButton.dataset.petId = pet.id;
                     deleteButton.textContent = 'Xóa';

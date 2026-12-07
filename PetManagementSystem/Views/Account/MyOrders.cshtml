@@ -3,45 +3,96 @@
 
 @{
     ViewData["Title"] = "Đơn hàng của tôi";
+    var orders = Model?.ToList() ?? [];
+    var totalSpent = orders.Sum(order => order.TotalAmount);
 }
 
-<h2 class="mb-4">Đơn hàng của tôi</h2>
+@section Styles {
+    <link rel="stylesheet" href="~/css/account-pages.css" asp-append-version="true" />
+}
 
-@if (!Model.Any())
-{
-    <div class="alert alert-info">
-        Bạn chưa có đơn hàng nào. <a asp-controller="Product" asp-action="Index">Mua sắm ngay</a>
-    </div>
-}
-else
-{
-    <div class="table-responsive">
-        <table class="table table-hover align-middle">
-            <thead class="table-light">
-                <tr>
-                    <th>Mã đơn hàng</th>
-                    <th>Ngày đặt</th>
-                    <th>Tổng tiền</th>
-                    <th>Trạng thái</th>
-                    <th>Ghi chú</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var order in Model)
-                {
-                    <tr>
-                        <td class="fw-semibold">#@order.Id</td>
-                        <td>@order.OrderDate.ToString("dd/MM/yyyy HH:mm")</td>
-                        <td>@order.TotalAmount.ToString("#,##0") đ</td>
-                        <td><span class="badge @OrderStatuses.Badge(order.Status)">@OrderStatuses.Label(order.Status)</span></td>
-                        <td>@order.Note</td>
-                        <td>
-                            <a asp-controller="Order" asp-action="Details" asp-route-id="@order.Id" class="btn btn-sm btn-outline-primary">Chi tiết</a>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-}
+<div class="account-page orders-page">
+    <header class="account-page-hero">
+        <div class="account-page-hero-copy">
+            <span class="account-page-eyebrow"><i class="bi bi-bag-heart-fill me-2"></i>Lịch sử mua sắm</span>
+            <h1 class="account-page-title">Đơn hàng của tôi</h1>
+            <p class="account-page-lead">Theo dõi đơn hàng và xem lại các giao dịch mua sắm của bạn.</p>
+        </div>
+        <div class="account-page-hero-side" aria-hidden="true">
+            <span class="account-page-hero-art"><i class="bi bi-box-seam-fill"></i></span>
+        </div>
+    </header>
+
+    @if (orders.Count == 0)
+    {
+        <section class="account-empty-state" aria-labelledby="orders-empty-title">
+            <span class="account-empty-icon"><i class="bi bi-bag-x-fill"></i></span>
+            <span class="account-empty-eyebrow">Chưa có đơn hàng</span>
+            <h2 id="orders-empty-title">Bắt đầu hành trình mua sắm nhé</h2>
+            <p>Đơn hàng của bạn sẽ hiển thị tại đây sau khi đặt mua sản phẩm.</p>
+            <a asp-controller="Product" asp-action="Index" class="btn btn-custom-primary account-empty-action">
+                <i class="bi bi-shop me-2"></i>Mua sắm ngay
+            </a>
+        </section>
+    }
+    else
+    {
+        <div class="account-summary-row">
+            <div class="account-summary-card">
+                <span class="account-summary-icon"><i class="bi bi-receipt"></i></span>
+                <div>
+                    <span class="account-summary-label">Tổng đơn hàng</span>
+                    <strong>@orders.Count</strong>
+                </div>
+            </div>
+            <div class="account-summary-card">
+                <span class="account-summary-icon"><i class="bi bi-wallet2"></i></span>
+                <div>
+                    <span class="account-summary-label">Tổng giá trị đơn</span>
+                    <strong>@CommerceFormat.Money(totalSpent)</strong>
+                </div>
+            </div>
+        </div>
+
+        <section class="account-table-panel" aria-label="Danh sách đơn hàng">
+            <div class="account-table-heading">
+                <div>
+                    <h2>Danh sách đơn hàng</h2>
+                    <p class="mb-0">Thông tin trạng thái được cập nhật theo tiến trình xử lý.</p>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle account-data-table orders-table mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mã đơn hàng</th>
+                            <th scope="col">Ngày đặt</th>
+                            <th scope="col" class="text-end">Tổng tiền</th>
+                            <th scope="col">Trạng thái</th>
+                            <th scope="col">Ghi chú</th>
+                            <th scope="col"><span class="visually-hidden">Thao tác</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var order in orders)
+                        {
+                            <tr>
+                                <td><span class="order-number">#@order.Id</span></td>
+                                <td class="text-nowrap">@order.OrderDate.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="text-end fw-bold order-amount">@CommerceFormat.Money(order.TotalAmount)</td>
+                                <td><span class="badge rounded-pill @OrderStatuses.Badge(order.Status)">@OrderStatuses.Label(order.Status)</span></td>
+                                <td class="order-note">@(string.IsNullOrWhiteSpace(order.Note) ? "—" : order.Note)</td>
+                                <td class="text-end">
+                                    <a asp-controller="Order" asp-action="Details" asp-route-id="@order.Id"
+                                       class="btn btn-sm account-outline-button">
+                                        Chi tiết<i class="bi bi-arrow-up-right ms-1"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</div>

@@ -133,7 +133,9 @@
                                         }
                                         @if (item.Status == AppointmentStatus.Confirmed)
                                         {
-                                            <form asp-action="ChangeAppointmentStatus" method="post" class="d-inline">
+                                            <form asp-action="ChangeAppointmentStatus" method="post"
+                                                  class="d-inline complete-appointment-form"
+                                                  data-appointment-timestamp="@(new DateTimeOffset(item.AppointmentDate.Date.Add(item.AppointmentTime)).ToUnixTimeMilliseconds())">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@item.Id" />
                                                 <input type="hidden" name="status" value="@AppointmentStatus.Completed" />
@@ -280,6 +282,14 @@
         }
 
         $(document).ready(function() {
+            $(document).on('submit', '.complete-appointment-form', function(event) {
+                var appointmentTimestamp = Number($(this).data('appointment-timestamp'));
+                if (appointmentTimestamp > Date.now()) {
+                    event.preventDefault();
+                    alert('Không thể hoàn thành lịch hẹn trước thời gian đã hẹn.');
+                }
+            });
+
             var initialPetIdForPackage = @(ViewBag.SelectedPetId is int initialPetId ? initialPetId : 0);
             var initialPackageId = @(ViewBag.SelectedPackageId is int initialPackageIdValue ? initialPackageIdValue : 0);
 

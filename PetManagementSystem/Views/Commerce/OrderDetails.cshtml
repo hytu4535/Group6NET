@@ -12,9 +12,19 @@
             {
                 <a class="btn btn-sm btn-outline-primary" asp-action="EditOrder" asp-route-id="@Model.Id">Sửa thông tin giao hàng</a>
             }
-            @if (User.HasPermission("payments.create"))
+            @if (User.HasPermission("payments.create") &&
+                 Model.Status != OrderStatuses.Cancelled &&
+                 Model.PaidAmount < Model.TotalAmount &&
+                 !Model.Payments.Any(p => p.Status == PaymentStatuses.Pending))
             {
                 <a class="btn btn-sm btn-outline-success" asp-action="CreatePayment" asp-route-orderId="@Model.Id">Tạo thanh toán</a>
+            }
+            else if (User.HasPermission("payments.create") && Model.Status != OrderStatuses.Cancelled)
+            {
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled
+                        title="@(Model.PaidAmount >= Model.TotalAmount ? "Đơn hàng đã thanh toán đủ" : "Đơn hàng đang có giao dịch chờ xử lý")">
+                    @(Model.PaidAmount >= Model.TotalAmount ? "Đã thanh toán đủ" : "Đang chờ thanh toán")
+                </button>
             }
             @if (Model.InvoiceId is null && User.HasPermission("invoices.create") && Model.Status != "cancelled")
             {

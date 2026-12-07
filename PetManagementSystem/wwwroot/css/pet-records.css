@@ -1,0 +1,99 @@
+.pet-records-page .pet-profile-toolbar {
+    border: 1px solid rgba(74, 44, 42, .08);
+}
+
+.pet-records-page .pet-profile-identity {
+    min-width: 0;
+}
+
+.pet-records-page .pet-profile-avatar {
+    width: 76px;
+    height: 76px;
+    flex: 0 0 auto;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 1px rgba(74, 44, 42, .12);
+    object-fit: cover;
+}
+
+.pet-records-page .pet-profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .5rem;
+}
+
+.pet-records-page .pet-package-history {
+    max-height: 230px;
+    overflow-y: auto;
+}
+
+.pet-records-page .pet-health-scroll {
+    max-height: min(52vh, 350px);
+    overflow-y: auto;
+}
+
+.pet-records-page .pet-vaccine-scroll {
+    max-height: 280px;
+    overflow: auto;
+}
+
+.pet-records-page .pet-vaccination-scroll {
+    max-height: min(62vh, 560px);
+    overflow: auto;
+}
+
+.pet-records-page .pet-vaccination-scroll thead th {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--bs-light);
+}
+
+.pet-records-page .pet-medication-heading {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin-bottom: 1rem;
+}
+
+.pet-records-page .pet-diagnosis-note {
+    align-items: flex-start;
+}
+
+.pet-records-page .pet-dosage-item {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 992px) {
+    .pet-records-page .pet-details-sidebar {
+        max-height: min(78vh, 760px);
+        overflow-y: auto;
+        padding-right: .25rem;
+    }
+
+    @media (max-width: 1199.98px) {
+        .pet-records-page .pet-profile-actions {
+            justify-content: flex-start;
+            padding-top: .75rem;
+            border-top: 1px solid var(--bs-border-color);
+        }
+    }
+
+    .pet-records-page .pet-details-sidebar .pet-package-history,
+    .pet-records-page .pet-record-card .pet-health-scroll,
+    .pet-records-page .pet-record-card .pet-vaccine-scroll {
+        max-height: none;
+        overflow-y: visible;
+    }
+
+    .pet-records-page .pet-record-card {
+        max-height: min(78vh, 760px);
+    }
+
+    .pet-records-page .pet-record-card > .card-body {
+        min-height: 0;
+        overflow-y: auto;
+    }
+}

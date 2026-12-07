@@ -6,6 +6,10 @@
     var qrImageUrl = Url.Action("Qr", "Pets", new { token = Model.QrToken });
 }
 
+@section Styles {
+    <link rel="stylesheet" href="~/css/pet-records.css" asp-append-version="true" />
+}
+
 <style>
     @@media print {
         body.printing-qr * {
@@ -40,39 +44,48 @@
     }
 </style>
 
-<div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2 class="fw-bold text-primary">Hồ sơ thú cưng: @Model.Name</h2>
-        <div class="d-flex gap-2">
-            <a asp-controller="Pets" asp-action="VaccinationHistory" asp-route-id="@Model.Id" class="btn btn-outline-success btn-sm"><i class="bi bi-shield-check"></i> Xem lịch sử tiêm phòng</a>
-            <a asp-controller="Pets" asp-action="Prescriptions" asp-route-id="@Model.Id" class="btn btn-outline-primary btn-sm"><i class="bi bi-capsule"></i> Xem đơn thuốc</a>
-            <a asp-controller="Appointment" asp-action="Book" class="btn btn-warning text-white btn-sm"><i class="bi bi-calendar-plus"></i> Đặt lịch khám</a>
-            @if (User.IsInRole("admin"))
-            {
-                <a asp-action="Index" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Quay lại</a>
-            }
-            else
-            {
-                <a asp-controller="Account" asp-action="MyPets" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Quay lại</a>
-            }
+<div class="container py-4 pet-records-page pet-details-page">
+    <header class="pet-profile-toolbar bg-white rounded-4 shadow-sm p-3 p-md-4 mb-4">
+        <div class="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3">
+            <div class="d-flex align-items-center gap-3 pet-profile-identity">
+                <img src="@(Model.PetImages.FirstOrDefault(pi => pi.IsAvatar == true)?.ImageUrl ?? "/images/default-pet.jpg")"
+                     class="rounded-circle pet-profile-avatar" alt="@Model.Name">
+                <div>
+                    <span class="badge bg-light text-danger border mb-1"><i class="bi bi-paw-fill me-1"></i>Hồ sơ thú cưng</span>
+                    <h1 class="h2 fw-bold mb-1">@Model.Name</h1>
+                    <p class="text-muted small mb-0">@Model.Species <span class="pet-hero-separator">·</span> @(Model.Breed ?? "Chưa rõ giống")</p>
+                </div>
+            </div>
+            <nav class="pet-profile-actions" aria-label="Thao tác hồ sơ thú cưng">
+                <a asp-controller="Pets" asp-action="VaccinationHistory" asp-route-id="@Model.Id" class="btn btn-outline-secondary btn-sm"><i class="bi bi-shield-check me-1"></i>Tiêm phòng</a>
+                <a asp-controller="Pets" asp-action="Prescriptions" asp-route-id="@Model.Id" class="btn btn-outline-secondary btn-sm"><i class="bi bi-capsule me-1"></i>Đơn thuốc</a>
+                <a asp-controller="Appointment" asp-action="Book" class="btn btn-custom-primary btn-sm"><i class="bi bi-calendar-plus me-1"></i>Đặt lịch khám</a>
+                @if (User.IsInRole("admin"))
+                {
+                    <a asp-action="Index" class="btn btn-link btn-sm text-muted text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Quay lại</a>
+                }
+                else
+                {
+                    <a asp-controller="Account" asp-action="MyPets" class="btn btn-link btn-sm text-muted text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Quay lại</a>
+                }
+            </nav>
         </div>
-    </div>
+    </header>
 
     @if (TempData["SuccessMessage"] != null)
     {
-        <div class="alert alert-success">@TempData["SuccessMessage"]</div>
+        <div class="alert alert-success border-0 shadow-sm">@TempData["SuccessMessage"]</div>
     }
 
-    <div class="row g-4">
+    <div class="row g-3 pet-details-grid">
         <!-- Thông tin cơ bản -->
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body text-center">
-                    <img src="@(Model.PetImages.FirstOrDefault(pi => pi.IsAvatar == true)?.ImageUrl ?? "/images/default-pet.jpg")" class="rounded-circle img-fluid mb-3 shadow-sm" style="width: 150px; height: 150px; object-fit: cover;" alt="@Model.Name">
-                    <h4 class="fw-bold">@Model.Name</h4>
-                    <p class="text-muted">@Model.Species - @(Model.Breed ?? "Không rõ giống")</p>
-
-                    <ul class="list-group list-group-flush text-start mt-3">
+        <div class="col-lg-4 pet-details-sidebar">
+            <div class="card border-0 shadow-sm rounded-4 pet-summary-card">
+                <div class="card-header bg-light border-0 fw-semibold">
+                    <i class="bi bi-info-circle text-danger me-2"></i>Thông tin cơ bản
+                </div>
+                <div class="card-body pt-2">
+                    <ul class="list-group list-group-flush text-start pet-profile-meta">
                         <li class="list-group-item d-flex justify-content-between">
                             <span>Giới tính:</span>
                             <span class="fw-semibold">@Model.Gender</span>
@@ -89,9 +102,9 @@
                 </div>
             </div>
 
-            <div id="qr-print" class="card border-0 shadow-sm mt-4 qr-print-section">
+            <div id="qr-print" class="card border-0 shadow-sm rounded-4 mt-3 qr-print-section">
                 <div class="card-body text-center">
-                    <h5 class="fw-bold text-primary mb-3">Mã QR vòng cổ</h5>
+                    <h3 class="h6 fw-bold text-dark mb-3"><i class="bi bi-qr-code me-2 text-danger"></i>Mã QR vòng cổ</h3>
                     <img src="@qrImageUrl" alt="Mã QR của @Model.Name" width="200" height="200"
                          class="img-fluid qr-print-image" />
                     <p class="qr-print-name fw-bold mt-2 mb-0">@Model.Name</p>
@@ -107,10 +120,10 @@
             </div>
 
             <!-- Gói Dịch Vụ Đang Sử Dụng -->
-            <div class="card border-0 shadow-sm mt-4">
-                <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+            <div class="card border-0 shadow-sm rounded-4 mt-3">
+                <div class="card-header bg-light border-0 fw-bold d-flex justify-content-between align-items-center">
                     <span><i class="bi bi-box-seam me-2"></i> Gói Dịch Vụ Đang Sử Dụng</span>
-                    <a asp-controller="Service" asp-action="Index" class="btn btn-light btn-sm text-primary fw-semibold py-0 px-2" style="font-size: 0.8rem;">Mua gói</a>
+                    <a asp-controller="Service" asp-action="Index" class="btn btn-sm btn-outline-primary">Mua gói</a>
                 </div>
                 <div class="card-body">
                     @{
@@ -123,7 +136,7 @@
                             <h5 class="fw-bold text-dark mb-1">@activePp.ServicePackage.Name</h5>
                             <p class="text-muted small mb-2">@activePp.ServicePackage.Description</p>
                         </div>
-                        <div class="p-2 bg-light rounded-3 mb-2 small">
+                        <div class="pet-package-dates mb-2 small">
                             <div class="d-flex justify-content-between mb-1">
                                 <span class="text-muted">Đăng ký:</span>
                                 <strong class="text-dark">@activePp.StartDate.ToString("dd/MM/yyyy")</strong>
@@ -162,14 +175,14 @@
             </div>
 
             <!-- Danh sách gói dịch vụ đã mua -->
-            <div class="card border-0 shadow-sm mt-4">
-                <div class="card-header bg-secondary text-white fw-bold">
+            <div class="card border-0 shadow-sm rounded-4 mt-3">
+                <div class="card-header bg-light border-0 fw-bold">
                     <span><i class="bi bi-collection me-2"></i> Lịch sử gói dịch vụ đã mua</span>
                 </div>
                 <div class="card-body">
                     @if (Model.PetPackages != null && Model.PetPackages.Any())
                     {
-                        <div class="list-group list-group-flush">
+                        <div class="list-group list-group-flush pet-scroll-list pet-package-history">
                             @foreach (var pp in Model.PetPackages.OrderByDescending(x => x.Id))
                             {
                                 <div class="list-group-item px-0 py-3">
@@ -213,15 +226,21 @@
         </div>
 
         <!-- Hồ sơ sức khỏe & Tiêm phòng (Read-Only) -->
-        <div class="col-md-8">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-header bg-success text-white fw-bold">Sổ sức khỏe & Tiêm phòng (Read-Only)</div>
+        <div class="col-lg-8 pet-details-health">
+            <div class="card border-0 shadow-sm rounded-4 pet-record-card">
+                <div class="card-header bg-light border-0 fw-bold d-flex justify-content-between align-items-center gap-2">
+                    <span><i class="bi bi-journal-medical me-2"></i>Sổ sức khỏe</span>
+                    <span class="badge rounded-pill text-bg-light">Chỉ xem</span>
+                </div>
                 <div class="card-body">
                     <!-- Hồ sơ sức khỏe -->
-                    <h5 class="fw-bold text-success mb-3"><i class="bi bi-heart-pulse"></i> Lịch sử khám bệnh</h5>
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-3 pet-section-heading">
+                        <h3 class="h5 fw-bold mb-0"><i class="bi bi-heart-pulse me-2 text-danger"></i>Lịch sử khám bệnh</h3>
+                        <span class="badge bg-light text-dark">@healthRecords.Count() hồ sơ</span>
+                    </div>
                     @if (healthRecords.Any())
                     {
-                        <div class="accordion mb-4" id="healthAccordion">
+                        <div class="accordion pet-scroll-panel pet-health-scroll mb-4" id="healthAccordion">
                             @foreach (var hr in healthRecords)
                             {
                                 <div class="accordion-item">
@@ -230,7 +249,7 @@
                                             Ngày khám: @hr.VisitDate.ToString("dd/MM/yyyy") - Chẩn đoán: @hr.Diagnosis
                                         </button>
                                     </h2>
-                                    <div id="collapse_@hr.Id" class="accordion-collapse collapse" aria-labelledby="heading_@hr.Id" data-bs-parent="#healthAccordion">
+                                    <div id="collapse_@hr.Id" class="accordion-collapse collapse" aria-labelledby="health-record-@hr.Id" data-bs-parent="#healthAccordion">
                                         <div class="accordion-body">
                                             <p><strong>Cân nặng:</strong> @(hr.WeightKg.HasValue ? $"{hr.WeightKg} kg" : "N/A") | <strong>Nhiệt độ:</strong> @(hr.Temperature.HasValue ? $"{hr.Temperature} °C" : "N/A")</p>
                                             <p><strong>Phương pháp điều trị:</strong> @hr.Treatment</p>
@@ -253,14 +272,17 @@
                     }
                     else
                     {
-                        <p class="text-muted fst-italic mb-4">Thú cưng chưa có lịch sử khám bệnh nào.</p>
+                        <div class="alert alert-light border mb-4"><i class="bi bi-heart-pulse me-2 text-danger"></i>Chưa có lịch sử khám bệnh.</div>
                     }
 
                     <!-- Lịch sử tiêm phòng -->
-                    <h5 class="fw-bold text-success mb-3"><i class="bi bi-shield-check"></i> Sổ tiêm vắc-xin</h5>
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-3 pet-section-heading">
+                        <h3 class="h5 fw-bold mb-0"><i class="bi bi-shield-check me-2 text-danger"></i>Sổ tiêm vắc-xin</h3>
+                        <a asp-controller="Pets" asp-action="VaccinationHistory" asp-route-id="@Model.Id" class="link-primary fw-semibold small text-decoration-none">Xem tất cả <i class="bi bi-arrow-up-right"></i></a>
+                    </div>
                     @if (vaccinationRecords.Any())
                     {
-                        <div class="table-responsive">
+                        <div class="table-responsive pet-scroll-panel pet-vaccine-scroll">
                             <table class="table table-hover align-middle small">
                                 <thead class="table-light">
                                     <tr>
@@ -288,7 +310,7 @@
                     }
                     else
                     {
-                        <p class="text-muted fst-italic">Thú cưng chưa có lịch sử tiêm phòng nào.</p>
+                        <div class="alert alert-light border mb-0"><i class="bi bi-shield-check me-2 text-danger"></i>Chưa có lịch sử tiêm phòng.</div>
                     }
                 </div>
             </div>

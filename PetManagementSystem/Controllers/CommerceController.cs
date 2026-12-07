@@ -596,7 +596,14 @@ public class CommerceController(
     public async Task<IActionResult> CreatePayment(int? orderId)
     {
         SetNav("Tạo giao dịch thanh toán", "Payments", "Commerce");
-        return View(await paymentService.BuildCreateModelAsync(orderId));
+        var model = await paymentService.BuildCreateModelAsync(orderId);
+        if (orderId.HasValue && model.OrderId != orderId.Value)
+        {
+            TempData["Error"] = "Đơn hàng đã thanh toán đủ hoặc đang có giao dịch chờ xử lý.";
+            return RedirectToAction(nameof(OrderDetails), new { id = orderId.Value });
+        }
+
+        return View(model);
     }
 
     [Authorize(Policy = "payments.create")]
