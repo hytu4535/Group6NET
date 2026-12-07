@@ -629,27 +629,27 @@ public class PetService(
 
         try
         {
-            await petGalleryAiClient.DeletePetAsync(petId);
+            await petRepository.DeleteClientPetAsync(pet);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 547 })
+        {
+            return (false, "Không thể xóa thú cưng vì vẫn còn dữ liệu liên quan, chẳng hạn như lịch hẹn.");
         }
         catch
         {
-            await TryRestoreGalleryPetAsync(pet);
             throw;
         }
 
         try
         {
-            await petRepository.DeleteClientPetAsync(pet);
+            await petGalleryAiClient.DeletePetAsync(petId);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 547 })
+        catch (PetGallerySyncException cleanupException)
         {
-            await TryRestoreGalleryPetAsync(pet);
-            return (false, "Không thể xóa thú cưng vì vẫn còn dữ liệu liên quan, chẳng hạn như lịch hẹn.");
-        }
-        catch
-        {
-            await TryRestoreGalleryPetAsync(pet);
-            throw;
+            logger.LogWarning(
+                cleanupException,
+                "Không thể dọn gallery AI cho thú cưng {PetId} sau khi đã xóa dữ liệu chính.",
+                petId);
         }
 
         foreach (var image in pet.PetImages)

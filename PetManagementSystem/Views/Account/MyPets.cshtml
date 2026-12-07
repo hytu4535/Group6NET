@@ -128,6 +128,8 @@
             let currentPage = @Model.Page;
             let totalItems = 0;
             let petsOnPage = [];
+            let isSavingPet = false;
+            let saveRequestKey = null;
 
             function showAlert(message, isError = false) {
                 alertBox.textContent = message;
@@ -367,16 +369,22 @@
 
             form.addEventListener('submit', async event => {
                 event.preventDefault();
+                if (isSavingPet) return;
                 if (!PetFormValidation.validateForm(form)) return;
 
                 formError.classList.add('d-none');
+                isSavingPet = true;
+                saveRequestKey = crypto.randomUUID();
                 saveButton.disabled = true;
+                saveButton.dataset.originalText = saveButton.textContent;
+                saveButton.textContent = 'Đang lưu...';
                 try {
                     const petId = document.getElementById('petId').value;
                     const result = await request(
                         petId ? `${apiUrl}/${petId}` : apiUrl,
                         {
                             method: petId ? 'PUT' : 'POST',
+                            headers: petId ? {} : { 'X-Idempotency-Key': saveRequestKey },
                             body: new FormData(form)
                         });
 
@@ -386,13 +394,16 @@
                     window.location.assign(redirectUrl.toString());
                     return;
                 } catch (error) {
+                    saveRequestKey = null;
                     PetFormValidation.showServerErrors(form, error.errors);
                     if (!error.errors?.length) {
                         formError.textContent = error.message;
                         formError.classList.remove('d-none');
                     }
                 } finally {
+                    isSavingPet = false;
                     saveButton.disabled = false;
+                    saveButton.textContent = saveButton.dataset.originalText || 'Lưu thú cưng';
                 }
             });
 

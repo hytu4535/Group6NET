@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PetManagementSystem.Models;
@@ -11,6 +14,8 @@ namespace PetManagementSystem.Controllers.Api;
 [Route("api/client/pets")]
 public class ClientPetsApiController(IPetService petService) : ControllerBase
 {
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> ProcessedCreateRequests = new();
+
     [HttpGet]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<PetListItemViewModel>>>> GetPets(
         [FromQuery] int page = 1,
@@ -61,6 +66,30 @@ public class ClientPetsApiController(IPetService petService) : ControllerBase
         {
             return BadRequest(ApiResponse<PetDetailsViewModel>.Fail(
                 "Dữ liệu thú cưng không hợp lệ.", [.. GetValidationErrors()]));
+        }
+
+        var clientRequestKey = Request.Headers["X-Idempotency-Key"].ToString();
+        var requestFingerprint = string.IsNullOrWhiteSpace(clientRequestKey)
+            ? $"{userId}|{model.Name.Trim()}|{model.Species.Trim()}|{model.Breed?.Trim()}|{model.Gender}|{model.WeightKg}"
+            : $"{userId}|{clientRequestKey}";
+        var fingerprintHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(requestFingerprint)));
+        if (ProcessedCreateRequests.TryGetValue(fingerprintHash, out var existingRequest) &&
+            DateTimeOffset.UtcNow - existingRequest <= TimeSpan.FromMinutes(10))
+        {
+            return Conflict(ApiResponse<PetDetailsViewModel>.Fail(
+                "Thông tin thú cưng giống hệt vừa được gửi. Vui lòng chờ kết quả."));
+        }
+        foreach (var request in ProcessedCreateRequests)
+        {
+            if (DateTimeOffset.UtcNow - request.Value > TimeSpan.FromMinutes(10))
+            {
+                ProcessedCreateRequests.TryRemove(request.Key, out _);
+            }
+        }
+        if (!ProcessedCreateRequests.TryAdd(fingerprintHash, DateTimeOffset.UtcNow))
+        {
+            return Conflict(ApiResponse<PetDetailsViewModel>.Fail(
+                "Yêu cầu thêm thú cưng này đã được gửi. Vui lòng chờ kết quả."));
         }
         if (model.Image is { Length: > 0 })
         {

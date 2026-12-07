@@ -30,6 +30,9 @@ public class PersonalAiContextService(AppDbContext dbContext) : IPersonalAiConte
             "san pham", "shop co", "thuc an", "do choi", "ton kho", "con hang");
         var wantsServices = ContainsAny(normalized,
             "dich vu", "gia dich vu", "goi dich vu", "spa", "tam", "cat tia", "kham");
+        var wantsVeterinarians = ContainsAny(normalized,
+            "bac si", "thu y", "chuyen mon", "chuyen khoa", "sieu am", "ngoai khoa",
+            "noi khoa", "da lieu", "tim mach", "tiem phong", "kham tong quat", "chan doan hinh anh");
 
         var wantsPersonalData = wantsPets || wantsAppointments || wantsVaccinations ||
                                 wantsHealth || wantsOrders;
@@ -71,6 +74,11 @@ public class PersonalAiContextService(AppDbContext dbContext) : IPersonalAiConte
                 var asksAboutAllPets = ContainsAny(
                     normalized,
                     "thu cung cua toi",
+                     "toi dang co nhung thu cung",
+                     "toi co nhung thu cung",
+                     "co nhung thu cung nao",
+                     "bao nhieu thu cung",
+                     "co bao nhieu thu cung",
                     "cac thu cung",
                     "tat ca thu cung",
                     "lich hen cua toi",
@@ -295,6 +303,28 @@ public class PersonalAiContextService(AppDbContext dbContext) : IPersonalAiConte
                 .ToListAsync(cancellationToken);
 
             context["Services"] = services;
+        }
+
+        if (wantsVeterinarians || wantsPets || wantsAppointments)
+        {
+            var veterinarians = await dbContext.Veterinarians
+                .AsNoTracking()
+                .Where(veterinarian => veterinarian.Status == "active"
+                    && veterinarian.User != null
+                    && veterinarian.User.Status == "active")
+                .OrderByDescending(veterinarian => veterinarian.YearsOfExperience)
+                .ThenBy(veterinarian => veterinarian.User!.FullName)
+                .Take(50)
+                .Select(veterinarian => new
+                {
+                    Name = veterinarian.User!.FullName ?? veterinarian.User.Username,
+                    veterinarian.Specialty,
+                    veterinarian.YearsOfExperience,
+                    veterinarian.LicenseNo
+                })
+                .ToListAsync(cancellationToken);
+
+            context["Veterinarians"] = veterinarians;
         }
 
         return JsonSerializer.Serialize(context, new JsonSerializerOptions
