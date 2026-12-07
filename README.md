@@ -114,15 +114,20 @@ Health response cần có `"status":"ok"` và `"ready":true`. Nếu container kh
 
 ## Bước 2: Cấu hình SQL Server và cập nhật database
 
-Sửa `ConnectionStrings:DefaultConnection` trong `PetManagementSystem/appsettings.json` để trỏ tới SQL Server đang chạy trên máy host. Ví dụ với SQL Server Express:
+Tên SQL Server khác nhau trên từng máy, vì vậy `appsettings.json` và `appsettings.Development.json` là cấu hình local và không được commit. Nếu chưa có `PetManagementSystem/appsettings.json`, hãy tạo file này trên máy của bạn với nội dung tối thiểu:
 
 ```json
-"ConnectionStrings": {
-  "DefaultConnection": "Server=localhost\\SQLEXPRESS;Database=PetsManager;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=30;"
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=YOUR_SQL_SERVER_NAME;Database=PetsManager;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True;Connect Timeout=30;"
+  },
+  "AIService": {
+    "BaseUrl": "http://127.0.0.1:8000"
+  }
 }
 ```
 
-Với LocalDB, có thể dùng `Server=(localdb)\\MSSQLLocalDB;Database=PetsManager;Trusted_Connection=True;TrustServerCertificate=True;`.
+Thay `YOUR_SQL_SERVER_NAME` bằng đúng tên instance trên máy bạn. Với LocalDB, có thể dùng `Server=(localdb)\\MSSQLLocalDB;Database=PetsManager;Trusted_Connection=True;TrustServerCertificate=True;`. Các file `appsettings.json` và `appsettings.Development.json` đã được `.gitignore` bỏ qua; không commit tên server hoặc thông tin kết nối local lên Git.
 
 Từ thư mục gốc solution, cập nhật database theo EF Core migrations:
 
@@ -154,7 +159,7 @@ Nếu trình duyệt cảnh báo chứng chỉ HTTPS khi chạy lần đầu, ti
 dotnet dev-certs https --trust
 ```
 
-Địa chỉ AI mặc định trong `appsettings.json` là `http://127.0.0.1:8000`, phù hợp khi ASP.NET chạy trực tiếp trên host và Docker publish cổng `8000`.
+Đặt `AIService:BaseUrl` trong file cấu hình local thành `http://127.0.0.1:8000` khi ASP.NET chạy trực tiếp trên host và Docker publish cổng `8000`.
 
 ## Lệnh Docker hữu ích
 

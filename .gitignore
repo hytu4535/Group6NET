@@ -482,6 +482,7 @@ $RECYCLE.BIN/
 *.swp
 
 # Local config
+/PetManagementSystem/appsettings.json
 **/appsettings.Development.json
 **/appsettings.*.local.json
 /Storage/recognition/*
