@@ -65,6 +65,7 @@ builder.Services.AddScoped<IAppointmentManagerService, AppointmentManagerService
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IChatConversationService, ChatConversationService>();
+builder.Services.AddScoped<IPersonalAiContextService, PersonalAiContextService>();
 builder.Services.AddScoped<IClientCartService, ClientCartService>();
 builder.Services.AddScoped<IClientOrderService, ClientOrderService>();
 builder.Services.AddScoped<IStorefrontService, StorefrontService>();
@@ -188,6 +189,14 @@ builder.Services.AddHttpClient<IPetGalleryAiClient, PetGalleryAiClient>(
         {
             client.DefaultRequestHeaders.Add("X-Pet-AI-Key", apiKey);
         }
+    });
+
+builder.Services.AddHttpClient<IChatCompletionService, HttpChatCompletionService>(
+    (serviceProvider, client) =>
+    {
+        var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+        var timeoutSeconds = configuration.GetValue<int?>("AIChat:TimeoutSeconds") ?? 30;
+        client.Timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 5, 120));
     });
 
 var app = builder.Build();

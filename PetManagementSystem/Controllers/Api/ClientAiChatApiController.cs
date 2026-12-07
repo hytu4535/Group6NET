@@ -67,16 +67,19 @@ public class ClientAiChatApiController(IClientAiChatService aiChatService) : Con
             return BadRequest(ApiResponse<object>.Fail("Tin nhắn không hợp lệ.", errors));
         }
 
-        var result = await aiChatService.SendMessageAsync(userId, model.Message);
+        var result = await aiChatService.SendMessageAsync(
+            userId,
+            model.Message,
+            HttpContext.RequestAborted);
         if (!result.Success)
         {
             return result.Field is not null
                 ? BadRequest(ApiResponse<object>.Fail(result.Error ?? "Tin nhắn không hợp lệ."))
                 : StatusCode(StatusCodes.Status503ServiceUnavailable,
-                    ApiResponse<object>.Fail(result.Error ?? "Trợ lý FAQ hiện không thể xử lý yêu cầu."));
+                    ApiResponse<object>.Fail(result.Error ?? "Trợ lý AI hiện không thể xử lý yêu cầu."));
         }
 
-        return Ok(ApiResponse<object>.Ok(new { reply = result.Data }, "Trợ lý FAQ đã trả lời."));
+        return Ok(ApiResponse<object>.Ok(new { reply = result.Data }, "Trợ lý AI đã trả lời."));
     }
 
     private bool TryGetUserId(out int userId)
