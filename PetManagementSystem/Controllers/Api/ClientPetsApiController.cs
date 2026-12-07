@@ -12,7 +12,9 @@ namespace PetManagementSystem.Controllers.Api;
 
 [Authorize(Roles = "member")]
 [Route("api/client/pets")]
-public class ClientPetsApiController(IPetService petService) : ControllerBase
+public class ClientPetsApiController(
+    IPetService petService,
+    PetGalleryImageStorage petGalleryImageStorage) : ControllerBase
 {
     private static readonly ConcurrentDictionary<string, DateTimeOffset> ProcessedCreateRequests = new();
 
@@ -226,7 +228,7 @@ public class ClientPetsApiController(IPetService petService) : ControllerBase
         return images is null
             ? NotFound(ApiResponse<IReadOnlyList<PetImageViewModel>>.Fail("Không tìm thấy thú cưng."))
             : Ok(ApiResponse<IReadOnlyList<PetImageViewModel>>.Ok(
-                images.Select(ToImage).ToList(), "Lấy ảnh thú cưng thành công."));
+                images.Select(image => ToImage(image)).ToList(), "Lấy ảnh thú cưng thành công."));
     }
 
     [HttpPost("{id:int}/images")]
@@ -348,7 +350,7 @@ public class ClientPetsApiController(IPetService petService) : ControllerBase
         };
     }
 
-    private static PetDetailsViewModel ToDetails(Pet pet)
+    private PetDetailsViewModel ToDetails(Pet pet)
     {
         return new PetDetailsViewModel
         {
@@ -362,17 +364,24 @@ public class ClientPetsApiController(IPetService petService) : ControllerBase
             UpdatedAt = pet.UpdatedAt,
             Images = pet.PetImages
                 .OrderByDescending(image => image.UploadedAt)
-                .Select(ToImage)
+                .Select(image => ToImage(image))
                 .ToList()
         };
     }
 
-    private static PetImageViewModel ToImage(PetImage image)
+    private PetImageViewModel ToImage(PetImage image)
     {
+        var imageUrl = petGalleryImageStorage.TryGetGalleryUrlForLegacyImage(
+            image.PetId,
+            image.ImageUrl,
+            out var galleryUrl)
+            ? galleryUrl
+            : image.ImageUrl;
+
         return new PetImageViewModel
         {
             Id = image.Id,
-            ImageUrl = image.ImageUrl,
+            ImageUrl = imageUrl,
             IsAvatar = image.IsAvatar,
             CreatedAt = image.UploadedAt
         };

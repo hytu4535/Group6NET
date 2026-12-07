@@ -233,11 +233,11 @@ public class PetService(
         }
     }
 
-    public async Task<PagedResult<Pet>> GetPagedPetsAsync(string? searchKeyword, int page, int pageSize)
+    public async Task<PagedResult<Pet>> GetPagedPetsAsync(string? searchKeyword, string? species, string? gender, int? ownerId, bool? hasImages, int page, int pageSize)
     {
         try
         {
-            return await petRepository.GetPagedAsync(searchKeyword, page, pageSize);
+            return await petRepository.GetPagedAsync(searchKeyword, species, gender, ownerId, hasImages, page, pageSize);
         }
         catch (Exception ex)
         {

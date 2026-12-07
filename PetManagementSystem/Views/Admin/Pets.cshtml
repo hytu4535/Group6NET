@@ -6,6 +6,10 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = "Quản lý thú cưng";
     var searchKeyword = ViewData["SearchKeyword"] as string;
+    var selectedSpecies = ViewData["Species"] as string;
+    var selectedGender = ViewData["Gender"] as string;
+    var selectedOwnerId = ViewData["OwnerId"] is int ownerValue ? ownerValue : (int?)null;
+    var selectedHasImages = ViewData["HasImages"] is bool hasImagesValue ? hasImagesValue : (bool?)null;
     var petOwners = ViewData["PetOwners"] as IEnumerable<User> ?? [];
     var currentPage = ViewData["Page"] is int pageValue ? pageValue : 1;
     var pageSize = ViewData["PageSize"] is int currentPageSize ? currentPageSize : 10;
@@ -94,6 +98,43 @@
                 <label for="searchKeyword" class="visually-hidden">Tìm thú cưng</label>
                 <input id="searchKeyword" type="text" name="searchKeyword" value="@searchKeyword" class="form-control"
                        placeholder="Tìm tên, loài, giống..." />
+            </div>
+            <input type="hidden" name="page" value="1" />
+            <div class="col-md-3 col-lg-2">
+                <label for="species" class="visually-hidden">Loài</label>
+                <select id="species" name="species" class="form-select">
+                    <option value="">Tất cả loài</option>
+                    @foreach (var value in Model.Select(pet => pet.Species).Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().OrderBy(value => value))
+                    {
+                        <option value="@value" selected="@(selectedSpecies == value)">@value</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="gender" class="visually-hidden">Giới tính</label>
+                <select id="gender" name="gender" class="form-select">
+                    <option value="">Tất cả giới tính</option>
+                    <option value="Male" selected="@(selectedGender == "Male")">Đực</option>
+                    <option value="Female" selected="@(selectedGender == "Female")">Cái</option>
+                </select>
+            </div>
+            <div class="col-md-3 col-lg-2">
+                <label for="ownerId" class="visually-hidden">Chủ nuôi</label>
+                <select id="ownerId" name="ownerId" class="form-select">
+                    <option value="">Tất cả chủ nuôi</option>
+                    @foreach (var owner in petOwners.OrderBy(owner => owner.FullName ?? owner.Username))
+                    {
+                        <option value="@owner.Id" selected="@(selectedOwnerId == owner.Id)">#@owner.Id - @(owner.FullName ?? owner.Username)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="hasImages" class="visually-hidden">Ảnh</label>
+                <select id="hasImages" name="hasImages" class="form-select">
+                    <option value="">Tất cả ảnh</option>
+                    <option value="true" selected="@(selectedHasImages == true)">Có ảnh</option>
+                    <option value="false" selected="@(selectedHasImages == false)">Chưa có ảnh</option>
+                </select>
             </div>
             <input type="hidden" name="page" value="1" />
             <input type="hidden" name="pageSize" value="10" />
@@ -185,6 +226,9 @@
                                         <input type="hidden" name="searchKeyword" value="@searchKeyword" />
                                         <input type="hidden" name="page" value="@currentPage" />
                                         <input type="hidden" name="pageSize" value="@pageSize" />
+                                        <button type="button" class="btn btn-sm btn-outline-info me-1" data-bs-toggle="modal" data-bs-target="#petDetailModal-@pet.Id">
+                                            <i class="bi bi-eye me-1"></i>Chi tiết
+                                        </button>
                                         <button type="submit" class="btn btn-sm btn-outline-danger"><i
                                             class="bi bi-trash me-1"></i>Xóa</button>
                                         </form>
@@ -213,7 +257,9 @@
                                     else
                                     {
                                         <a class="page-link" asp-action="Pets" asp-route-page="@pageNumber" asp-route-pageSize="@pageSize"
-                                           asp-route-searchKeyword="@searchKeyword">@pageNumber</a>
+                                           asp-route-searchKeyword="@searchKeyword"
+                                           asp-route-species="@selectedSpecies" asp-route-gender="@selectedGender"
+                                           asp-route-ownerId="@selectedOwnerId" asp-route-hasImages="@selectedHasImages">@pageNumber</a>
                                     }
                                 </li>
                             }
@@ -235,6 +281,45 @@
                 .OrderByDescending(image => image.Id)
                 .Select(image => image.ImageUrl)
                 .FirstOrDefault();
+        <div class="modal fade" id="petDetailModal-@pet.Id" tabindex="-1" aria-labelledby="petDetailModalLabel-@pet.Id" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="petDetailModalLabel-@pet.Id">@pet.Name (#@pet.Id)</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body">
+                        <dl class="row mb-4">
+                            <dt class="col-sm-4">Chủ nuôi</dt>
+                            <dd class="col-sm-8">@(pet.User?.FullName ?? "Chưa có họ tên") (@(pet.User?.Username ?? $"User #{pet.UserId}"))</dd>
+                            <dt class="col-sm-4">Loài / giống</dt>
+                            <dd class="col-sm-8">@pet.Species / @(pet.Breed ?? "Chưa cập nhật")</dd>
+                            <dt class="col-sm-4">Giới tính / cân nặng</dt>
+                            <dd class="col-sm-8">@pet.Gender / @(pet.WeightKg.HasValue ? $"{pet.WeightKg} kg" : "Chưa cập nhật")</dd>
+                            <dt class="col-sm-4">Ngày tạo</dt>
+                            <dd class="col-sm-8">@pet.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</dd>
+                        </dl>
+                        <h6>Thư viện ảnh (@pet.PetImages.Count)</h6>
+                        @if (pet.PetImages.Count == 0)
+                        {
+                            <p class="text-muted">Chưa có ảnh.</p>
+                        }
+                        else
+                        {
+                            <div class="row row-cols-2 row-cols-md-4 g-3">
+                                @foreach (var image in pet.PetImages.OrderByDescending(image => image.IsAvatar).ThenByDescending(image => image.Id))
+                                {
+                                    <div class="col">
+                                        <img src="@image.ImageUrl" alt="Ảnh @pet.Name" class="img-fluid rounded object-fit-cover" style="height:130px;width:100%" />
+                                        @if (image.IsAvatar) { <span class="badge text-bg-success mt-1">Ảnh đại diện</span> }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
         <div class="modal fade" id="editPetModal-@pet.Id" tabindex="-1" aria-labelledby="editPetModalLabel-@pet.Id"
              aria-hidden="true">
             <div class="modal-dialog">

@@ -37,21 +37,25 @@ namespace PetManagementSystem.Controllers
 
         }
 
-        public async Task<IActionResult> Pets(string? searchKeyword, int page = 1)
+        public async Task<IActionResult> Pets(string? searchKeyword, string? species, string? gender, int? ownerId, bool? hasImages, int page = 1)
         {
             SetNav("Quản lý Thú cưng", "Pets", "PetCare");
             page = Math.Max(page, 1);
             const int pageSize = 10;
-            var pagedPets = await _petService.GetPagedPetsAsync(searchKeyword, page, pageSize);
+            var pagedPets = await _petService.GetPagedPetsAsync(searchKeyword, species, gender, ownerId, hasImages, page, pageSize);
             var lastPage = Math.Max(1, (int)Math.Ceiling(pagedPets.TotalItems / (double)pagedPets.PageSize));
             if (page > lastPage)
             {
                 page = lastPage;
-                pagedPets = await _petService.GetPagedPetsAsync(searchKeyword, page, pageSize);
+                pagedPets = await _petService.GetPagedPetsAsync(searchKeyword, species, gender, ownerId, hasImages, page, pageSize);
             }
 
             var users = await _userRepository.GetAllWithRoleAsync();
             ViewData["SearchKeyword"] = searchKeyword;
+            ViewData["Species"] = species;
+            ViewData["Gender"] = gender;
+            ViewData["OwnerId"] = ownerId;
+            ViewData["HasImages"] = hasImages;
             ViewData["PetOwners"] = users;
             ViewData["Page"] = pagedPets.Page;
             ViewData["PageSize"] = pagedPets.PageSize;

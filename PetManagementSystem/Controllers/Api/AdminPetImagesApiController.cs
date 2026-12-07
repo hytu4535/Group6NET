@@ -53,7 +53,8 @@ public class AdminPetImagesApiController(
         {
             Id = pet.Id,
             Name = pet.Name,
-            OwnerName = pet.User?.FullName ?? pet.User?.Username ?? $"User #{pet.UserId}"
+                OwnerName = pet.User?.FullName ?? $"User #{pet.UserId}",
+                OwnerUsername = pet.User?.Username
         }).ToList();
 
         return Ok(ApiResponse<IReadOnlyList<AdminPetImagePetOptionViewModel>>.Ok(
@@ -176,6 +177,7 @@ public class AdminPetImagesApiController(
             PetId = image.PetId,
             PetName = petName ?? string.Empty,
             OwnerName = ownerName,
+            OwnerUsername = image.Pet?.User?.Username,
             ImageUrl = imageUrl,
             IsAvatar = image.IsAvatar,
             UploadedAt = image.UploadedAt

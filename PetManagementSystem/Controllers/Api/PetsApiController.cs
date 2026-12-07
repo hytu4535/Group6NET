@@ -21,7 +21,7 @@ public class PetsApiController(IPetService petService) : ControllerBase
             return BadRequest(ApiResponse<IReadOnlyList<Pet>>.Fail(error));
         }
 
-        var result = await petService.GetPagedPetsAsync(search, page, pageSize);
+        var result = await petService.GetPagedPetsAsync(search, null, null, null, null, page, pageSize);
         return Ok(ApiResponse<IReadOnlyList<Pet>>.Ok(
             result.Items, "Lấy danh sách thú cưng thành công.", result.Page, result.PageSize, result.TotalItems));
     }

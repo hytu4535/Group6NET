@@ -60,7 +60,9 @@ document.addEventListener('DOMContentLoaded', function () {
         var filter = document.getElementById('petFilter');
         var uploadSelect = document.getElementById('uploadPetId');
         pets.forEach(function (pet) {
-            var label = pet.name + ' - ' + (pet.ownerName || 'Chưa có chủ nuôi');
+            var label = '#' + pet.id + ' - ' + pet.name + ' - ' +
+                (pet.ownerName || 'Chưa có họ tên') +
+                (pet.ownerUsername ? ' (' + pet.ownerUsername + ')' : '');
             [filter, uploadSelect].forEach(function (select) {
                 var option = document.createElement('option');
                 option.value = String(pet.id);
@@ -103,12 +105,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
         var title = document.createElement('h2');
         title.className = 'h6 card-title mb-1';
-        title.textContent = image.petName || 'Thú cưng #' + image.petId;
+        title.textContent = '#' + image.petId + ' - ' + (image.petName || 'Thú cưng');
         body.appendChild(title);
 
         var owner = document.createElement('p');
         owner.className = 'small text-muted mb-2';
-        owner.textContent = image.ownerName || 'Chưa có chủ nuôi';
+        owner.textContent = (image.ownerName || 'Chưa có chủ nuôi') +
+            (image.ownerUsername ? ' (' + image.ownerUsername + ')' : '');
         body.appendChild(owner);
 
         var date = document.createElement('p');

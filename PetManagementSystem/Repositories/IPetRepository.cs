@@ -5,7 +5,7 @@ namespace PetManagementSystem.Repositories;
 public interface IPetRepository
 {
     Task<List<Pet>> GetAllAsync(string? searchKeyword = null);
-    Task<PagedResult<Pet>> GetPagedAsync(string? searchKeyword, int page, int pageSize);
+    Task<PagedResult<Pet>> GetPagedAsync(string? searchKeyword, string? species, string? gender, int? ownerId, bool? hasImages, int page, int pageSize);
     Task<Pet?> GetByIdAsync(int id);
     Task<Pet?> GetPetForImageUploadAsync(int id);
     Task<Pet?> GetByTokenAsync(string token);

@@ -16,6 +16,7 @@
             <h1 class="account-page-title">Thú cưng của tôi</h1>
             <p class="account-page-lead">Quản lý thông tin và ảnh đại diện của những người bạn nhỏ.</p>
         </div>
+
         <div class="account-page-hero-side">
             <span class="account-page-hero-art" aria-hidden="true"><i class="bi bi-hearts"></i></span>
             <button id="addPetButton" type="button" class="btn btn-custom-primary pets-add-button">
@@ -23,6 +24,49 @@
             </button>
         </div>
     </header>
+
+<div class="modal fade" id="petImagesModal" tabindex="-1" aria-labelledby="petImagesModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form id="petImagesForm" class="modal-content" enctype="multipart/form-data">
+            @Html.AntiForgeryToken()
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="petImagesModalTitle">Thêm ảnh thú cưng</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <p id="petImagesPetLabel" class="text-muted mb-3"></p>
+                <label for="petImagesInput" class="form-label">Chọn ảnh</label>
+                <input id="petImagesInput" type="file" class="form-control" multiple
+                       accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required />
+                <div class="form-text">Có thể chọn nhiều ảnh, mỗi ảnh tối đa 5 MB.</div>
+                <div id="petImagesError" class="alert alert-danger d-none mt-3 mb-0" role="alert"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                <button id="uploadPetImagesButton" type="submit" class="btn btn-custom-primary">Tải ảnh lên</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="petGalleryModal" tabindex="-1" aria-labelledby="petGalleryModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="petGalleryModalTitle">Ảnh thú cưng</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <div id="petGalleryLoading" class="text-center d-none">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
+                <div id="petGalleryItems" class="row row-cols-2 row-cols-md-3 g-3"></div>
+                <p id="petGalleryEmpty" class="text-muted text-center d-none">Thú cưng chưa có ảnh.</p>
+                <div id="petGalleryError" class="alert alert-danger d-none mt-3 mb-0" role="alert"></div>
+            </div>
+        </div>
+    </div>
+</div>
 
     <div id="petsAlert" class="alert d-none" role="alert" aria-live="polite"></div>
     <div id="petsLoading" class="account-loading-state text-center py-5" role="status">
@@ -124,11 +168,24 @@
             const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
             const formError = document.getElementById('petFormError');
             const saveButton = document.getElementById('savePetButton');
+            const petImagesModalElement = document.getElementById('petImagesModal');
+            const petImagesModal = bootstrap.Modal.getOrCreateInstance(petImagesModalElement);
+            const petImagesForm = document.getElementById('petImagesForm');
+            const petImagesInput = document.getElementById('petImagesInput');
+            const petImagesError = document.getElementById('petImagesError');
+            const uploadPetImagesButton = document.getElementById('uploadPetImagesButton');
+            const petGalleryModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('petGalleryModal'));
+            const petGalleryItems = document.getElementById('petGalleryItems');
+            const petGalleryLoading = document.getElementById('petGalleryLoading');
+            const petGalleryEmpty = document.getElementById('petGalleryEmpty');
+            const petGalleryError = document.getElementById('petGalleryError');
             PetFormValidation.setup(form);
             let currentPage = @Model.Page;
             let totalItems = 0;
             let petsOnPage = [];
             let isSavingPet = false;
+            let isUploadingPetImages = false;
+            let selectedPetImageId = null;
             let saveRequestKey = null;
 
             function showAlert(message, isError = false) {
@@ -212,7 +269,7 @@
                     body.className = 'card-body d-flex flex-column h-100 pet-profile-body';
                     const name = document.createElement('h3');
                     name.className = 'h5 card-title pet-profile-name';
-                    name.textContent = pet.name;
+                    name.textContent = `${pet.name} (#${pet.id})`;
                     const details = document.createElement('p');
                     details.className = 'card-text small pet-profile-details';
                     const breed = pet.breed || 'Chưa cập nhật';
@@ -240,7 +297,23 @@
                     deleteButton.dataset.petId = pet.id;
                     deleteButton.textContent = 'Xóa';
 
-                    actions.append(healthButton, editButton, deleteButton);
+                    const addImageButton = document.createElement('button');
+                    addImageButton.type = 'button';
+                    addImageButton.className = 'btn btn-outline-secondary btn-sm pet-image-button';
+                    addImageButton.dataset.action = 'add-images';
+                    addImageButton.dataset.petId = pet.id;
+                    addImageButton.dataset.petName = pet.name;
+                    addImageButton.innerHTML = '<i class="bi bi-images me-1"></i>Thêm ảnh thú cưng';
+
+                    const viewImagesButton = document.createElement('button');
+                    viewImagesButton.type = 'button';
+                    viewImagesButton.className = 'btn btn-outline-info btn-sm pet-view-images-button';
+                    viewImagesButton.dataset.action = 'view-images';
+                    viewImagesButton.dataset.petId = pet.id;
+                    viewImagesButton.dataset.petName = pet.name;
+                    viewImagesButton.innerHTML = '<i class="bi bi-eye me-1"></i>Xem ảnh';
+
+                    actions.append(healthButton, editButton, deleteButton, addImageButton, viewImagesButton);
                     body.append(name, details, actions);
                     contentColumn.append(body);
                     row.append(imageColumn, contentColumn);
@@ -342,11 +415,87 @@
 
             document.getElementById('addPetButton').addEventListener('click', openCreateForm);
 
+            function openPetImagesForm(id, name) {
+                selectedPetImageId = id;
+                petImagesForm.reset();
+                petImagesError.classList.add('d-none');
+                document.getElementById('petImagesPetLabel').textContent = `${name} (#${id})`;
+                petImagesModal.show();
+            }
+
+            async function openPetGallery(id, name) {
+                selectedPetImageId = id;
+                document.getElementById('petGalleryModalTitle').textContent = `${name} (#${id}) - Ảnh thú cưng`;
+                petGalleryItems.replaceChildren();
+                petGalleryError.classList.add('d-none');
+                petGalleryEmpty.classList.add('d-none');
+                petGalleryLoading.classList.remove('d-none');
+                petGalleryModal.show();
+                try {
+                    const result = await request(`${apiUrl}/${id}/images`);
+                    const images = result.data || [];
+                    petGalleryEmpty.classList.toggle('d-none', images.length !== 0);
+                    images.forEach(image => {
+                        const column = document.createElement('div');
+                        column.className = 'col';
+                        const card = document.createElement('div');
+                        card.className = `card h-100 ${image.isAvatar ? 'border-success border-2' : ''}`;
+                        const preview = document.createElement('img');
+                        preview.src = image.imageUrl;
+                        preview.alt = `Ảnh ${name}`;
+                        preview.className = 'card-img-top object-fit-cover';
+                        preview.style.height = '180px';
+                        const body = document.createElement('div');
+                        body.className = 'card-body p-2';
+                        if (image.isAvatar) {
+                            const badge = document.createElement('span');
+                            badge.className = 'badge text-bg-success mb-2';
+                            badge.textContent = 'Ảnh đại diện';
+                            body.append(badge);
+                        } else {
+                            const avatarButton = document.createElement('button');
+                            avatarButton.type = 'button';
+                            avatarButton.className = 'btn btn-sm btn-outline-success w-100';
+                            avatarButton.textContent = 'Chọn làm ảnh đại diện';
+                            avatarButton.addEventListener('click', async () => {
+                                avatarButton.disabled = true;
+                                try {
+                                    await request(`${apiUrl}/${id}/images/${image.id}/avatar`, { method: 'PUT' });
+                                    await openPetGallery(id, name);
+                                    await loadPets(currentPage);
+                                } catch (error) {
+                                    petGalleryError.textContent = error.message;
+                                    petGalleryError.classList.remove('d-none');
+                                    avatarButton.disabled = false;
+                                }
+                            });
+                            body.append(avatarButton);
+                        }
+                        card.append(preview, body);
+                        column.append(card);
+                        petGalleryItems.append(column);
+                    });
+                } catch (error) {
+                    petGalleryError.textContent = error.message;
+                    petGalleryError.classList.remove('d-none');
+                } finally {
+                    petGalleryLoading.classList.add('d-none');
+                }
+            }
+
             list.addEventListener('click', async event => {
                 const button = event.target.closest('button[data-action]');
                 if (!button) return;
 
                 const id = Number(button.dataset.petId);
+                if (button.dataset.action === 'add-images') {
+                    openPetImagesForm(id, button.dataset.petName);
+                    return;
+                }
+                if (button.dataset.action === 'view-images') {
+                    await openPetGallery(id, button.dataset.petName);
+                    return;
+                }
                 if (button.dataset.action === 'edit') {
                     await openEditForm(id);
                     return;
@@ -364,6 +513,41 @@
                 } catch (error) {
                     showAlert(error.message, true);
                     button.disabled = false;
+                }
+            });
+
+            petImagesForm.addEventListener('submit', async event => {
+                event.preventDefault();
+                if (isUploadingPetImages) return;
+
+                const files = [...petImagesInput.files];
+                if (!selectedPetImageId || files.length === 0) {
+                    petImagesError.textContent = 'Vui lòng chọn ít nhất một ảnh.';
+                    petImagesError.classList.remove('d-none');
+                    return;
+                }
+
+                isUploadingPetImages = true;
+                uploadPetImagesButton.disabled = true;
+                uploadPetImagesButton.textContent = 'Đang tải...';
+                petImagesError.classList.add('d-none');
+                try {
+                    for (let index = 0; index < files.length; index++) {
+                        const body = new FormData();
+                        body.append('Image', files[index]);
+                        body.append('SetAsAvatar', 'false');
+                        await request(`${apiUrl}/${selectedPetImageId}/images`, { method: 'POST', body });
+                    }
+                    petImagesModal.hide();
+                    showAlert(`Đã tải lên ${files.length} ảnh thú cưng.`);
+                    await loadPets(currentPage);
+                } catch (error) {
+                    petImagesError.textContent = error.message;
+                    petImagesError.classList.remove('d-none');
+                } finally {
+                    isUploadingPetImages = false;
+                    uploadPetImagesButton.disabled = false;
+                    uploadPetImagesButton.textContent = 'Tải ảnh lên';
                 }
             });
 

@@ -6,7 +6,7 @@ namespace PetManagementSystem.Services;
 public interface IPetService
 {
     Task<List<Pet>> GetAllPetsAsync(string? searchKeyword = null);
-    Task<PagedResult<Pet>> GetPagedPetsAsync(string? searchKeyword, int page, int pageSize);
+    Task<PagedResult<Pet>> GetPagedPetsAsync(string? searchKeyword, string? species, string? gender, int? ownerId, bool? hasImages, int page, int pageSize);
     Task<Pet?> GetPetByIdAsync(int id);
     Task<Pet?> GetPetByTokenAsync(string token);
     Task<List<Pet>> GetPetsByUserIdAsync(int userId);

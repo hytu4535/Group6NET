@@ -25,7 +25,7 @@ public class PetRepository(AppDbContext dbContext) : IPetRepository
         return await query.OrderBy(x => x.Id).ToListAsync();
     }
 
-    public async Task<PagedResult<Pet>> GetPagedAsync(string? searchKeyword, int page, int pageSize)
+    public async Task<PagedResult<Pet>> GetPagedAsync(string? searchKeyword, string? species, string? gender, int? ownerId, bool? hasImages, int page, int pageSize)
     {
         var query = dbContext.Pets
             .Include(x => x.User)
@@ -40,6 +40,12 @@ public class PetRepository(AppDbContext dbContext) : IPetRepository
                 x.Species.ToLower().Contains(keyword) ||
                 (x.Breed != null && x.Breed.ToLower().Contains(keyword)));
         }
+
+        if (!string.IsNullOrWhiteSpace(species)) query = query.Where(x => x.Species == species);
+        if (!string.IsNullOrWhiteSpace(gender)) query = query.Where(x => x.Gender == gender);
+        if (ownerId.HasValue) query = query.Where(x => x.UserId == ownerId.Value);
+        if (hasImages == true) query = query.Where(x => x.PetImages.Any());
+        if (hasImages == false) query = query.Where(x => !x.PetImages.Any());
 
         var totalItems = await query.CountAsync();
         var items = await query
