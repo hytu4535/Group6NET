@@ -151,7 +151,7 @@ public class PetsController(IPetService petService, AppDbContext dbContext) : Co
         }
 
         TempData["SuccessMessage"] = "Thêm thú cưng thành công!";
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction("MyPets", "Account");
     }
 
     // GET: /Pets/Edit/5
