@@ -73,11 +73,21 @@ public class PersonalAiContextService(AppDbContext dbContext) : IPersonalAiConte
                     "thu cung cua toi",
                     "cac thu cung",
                     "tat ca thu cung",
+                    "lich hen cua toi",
                     "lan kham gan day",
                     "lich su kham",
                     "lich hen sap toi",
+                    "tat ca lich hen",
+                    "cac lich hen",
                     "lich tiep theo",
                     "tiem vaccine tiep theo",
+                    "vaccine cua toi",
+                    "vaccin cua toi",
+                    "lich tiem cua toi",
+                    "tat ca vaccine",
+                    "tat ca vaccin",
+                    "cac lich tiem",
+                    "ho so suc khe cua toi",
                     "don hang");
 
                 if (!asksAboutAllPets)

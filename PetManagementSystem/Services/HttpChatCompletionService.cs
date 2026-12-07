@@ -38,21 +38,25 @@ public class HttpChatCompletionService(
 
         messages.Add(new ChatMessage("user", question));
 
-        if (!string.IsNullOrWhiteSpace(apiKey))
-        {
-            httpClient.DefaultRequestHeaders.Authorization =
-                new AuthenticationHeaderValue("Bearer", apiKey);
-        }
-
         var endpoint = new Uri(new Uri(EnsureTrailingSlash(baseUrl)), "chat/completions");
-        using var response = await httpClient.PostAsJsonAsync(
-            endpoint,
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        request.Content = JsonContent.Create(
             new ChatCompletionRequest
             {
                 Model = string.IsNullOrWhiteSpace(model) ? "gpt-4o-mini" : model,
                 Messages = messages,
                 Temperature = 0.2
-            },
+            });
+
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            request.Headers.Authorization =
+                new AuthenticationHeaderValue("Bearer", apiKey);
+        }
+
+        using var response = await httpClient.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
             cancellationToken);
 
         if (!response.IsSuccessStatusCode)
