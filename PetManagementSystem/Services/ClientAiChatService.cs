@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using PetManagementSystem.Models;
 using PetManagementSystem.Repositories;
@@ -84,6 +85,12 @@ public class ClientAiChatService(
         {
             throw;
         }
+        catch (OperationCanceledException ex)
+        {
+            logger.LogWarning(ex, "AI chat API request timed out");
+            reply = navigationFaqReply ??
+                     "Xin lỗi, dịch vụ AI phản hồi quá chậm. Vui lòng thử lại sau.";
+        }
         catch (HttpRequestException ex)
         {
             logger.LogWarning(ex, "AI chat API request failed");
@@ -95,6 +102,12 @@ public class ClientAiChatService(
             logger.LogWarning(ex, "AI chat API configuration or response is invalid");
             reply = navigationFaqReply ??
                      "Xin lỗi, trợ lý AI chưa sẵn sàng. Vui lòng thử lại sau.";
+        }
+        catch (JsonException ex)
+        {
+            logger.LogWarning(ex, "AI chat API returned malformed JSON");
+            reply = navigationFaqReply ??
+                     "Xin lỗi, dịch vụ AI trả về phản hồi không hợp lệ. Vui lòng thử lại sau.";
         }
 
         await chatConversationRepository.AddAsync(new ChatConversation
