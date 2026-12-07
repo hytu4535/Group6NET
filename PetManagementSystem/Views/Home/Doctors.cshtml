@@ -3,6 +3,14 @@
 @{
     ViewData["Title"] = "Đội ngũ bác sĩ thú y";
     var doctors = Model ?? [];
+    var search = ViewData["Search"] as string;
+    var selectedSpecialty = ViewData["Specialty"] as string;
+    var minExperience = ViewData["MinExperience"] as int?;
+    var maxExperience = ViewData["MaxExperience"] as int?;
+    var selectedSort = ViewData["Sort"] as string ?? "experience_desc";
+    var specialtyOptions = ViewData["SpecialtyOptions"] as IReadOnlyList<string> ?? [];
+    var hasFilters = !string.IsNullOrWhiteSpace(search) || !string.IsNullOrWhiteSpace(selectedSpecialty)
+        || minExperience.HasValue || maxExperience.HasValue;
     var experiencedDoctors = doctors.Count(doctor => doctor.YearsOfExperience >= 5);
     var specialties = doctors
         .Where(doctor => !string.IsNullOrWhiteSpace(doctor.Specialty))
@@ -180,6 +188,33 @@
         text-align: center;
     }
 
+    .doctor-filters {
+        border: 1px solid #f3d9d5;
+        border-radius: 22px;
+        background: #fff;
+        box-shadow: 0 8px 24px rgba(100, 54, 45, .06);
+        padding: 1.25rem;
+    }
+
+    .doctor-filters .form-label {
+        color: #694742;
+        font-size: .82rem;
+        font-weight: 700;
+    }
+
+    .doctor-filters .form-control,
+    .doctor-filters .form-select {
+        border-color: #efd4d0;
+        border-radius: 12px;
+        min-height: 44px;
+    }
+
+    .doctor-filters .form-control:focus,
+    .doctor-filters .form-select:focus {
+        border-color: #e85d57;
+        box-shadow: 0 0 0 .2rem rgba(232, 93, 87, .12);
+    }
+
     @@media (max-width: 575.98px) {
         .doctors-page {
             padding-top: 1rem;
@@ -223,12 +258,61 @@
         </div>
     </section>
 
+    <section class="doctor-filters mb-4" aria-labelledby="doctor-filter-title">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h2 id="doctor-filter-title" class="h5 mb-1"><i class="bi bi-funnel me-2 text-danger"></i>Tìm bác sĩ phù hợp</h2>
+                <p class="small text-muted mb-0">Lọc theo chuyên môn và kinh nghiệm để chọn đúng người cho thú cưng.</p>
+            </div>
+            <span class="small text-muted">Hiển thị <strong>@doctors.Count</strong> bác sĩ</span>
+        </div>
+        <form method="get" asp-action="Doctors" class="row g-3 align-items-end">
+            <div class="col-12 col-lg-4">
+                <label class="form-label" for="search">Tên, tài khoản hoặc chuyên môn</label>
+                <input class="form-control" id="search" name="search" value="@search" placeholder="Ví dụ: Nguyễn Minh hoặc da liễu" />
+            </div>
+            <div class="col-12 col-md-6 col-lg-3">
+                <label class="form-label" for="specialty">Chuyên môn</label>
+                <select class="form-select" id="specialty" name="specialty">
+                    <option value="">Tất cả chuyên môn</option>
+                    @foreach (var option in specialtyOptions)
+                    {
+                        <option value="@option" selected="@(string.Equals(option, selectedSpecialty, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@option</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-lg-1">
+                <label class="form-label" for="minExperience">Từ năm</label>
+                <input class="form-control" id="minExperience" name="minExperience" type="number" min="0" max="60" value="@minExperience" />
+            </div>
+            <div class="col-6 col-md-3 col-lg-1">
+                <label class="form-label" for="maxExperience">Đến năm</label>
+                <input class="form-control" id="maxExperience" name="maxExperience" type="number" min="0" max="60" value="@maxExperience" />
+            </div>
+            <div class="col-12 col-md-6 col-lg-2">
+                <label class="form-label" for="sort">Sắp xếp</label>
+                <select class="form-select" id="sort" name="sort">
+                    <option value="experience_desc" selected="@(selectedSort == "experience_desc" ? "selected" : null)">Kinh nghiệm cao nhất</option>
+                    <option value="experience_asc" selected="@(selectedSort == "experience_asc" ? "selected" : null)">Kinh nghiệm thấp nhất</option>
+                    <option value="name_asc" selected="@(selectedSort == "name_asc" ? "selected" : null)">Tên A - Z</option>
+                </select>
+            </div>
+            <div class="col-12 col-lg-1 d-flex gap-2">
+                <button class="btn btn-danger flex-grow-1" type="submit" title="Áp dụng bộ lọc"><i class="bi bi-search"></i><span class="d-lg-none ms-2">Lọc</span></button>
+                @if (hasFilters)
+                {
+                    <a class="btn btn-outline-secondary" asp-action="Doctors" title="Xóa bộ lọc"><i class="bi bi-arrow-counterclockwise"></i></a>
+                }
+            </div>
+        </form>
+    </section>
+
     @if (doctors.Count == 0)
     {
         <section class="empty-doctors">
             <i class="bi bi-person-hearts display-5 text-danger"></i>
-            <h2 class="h4 mt-3">Chưa có bác sĩ đang hoạt động</h2>
-            <p class="text-muted mb-0">Thông tin đội ngũ sẽ được cập nhật sớm.</p>
+            <h2 class="h4 mt-3">@(hasFilters ? "Không tìm thấy bác sĩ phù hợp" : "Chưa có bác sĩ đang hoạt động")</h2>
+            <p class="text-muted mb-0">@(hasFilters ? "Thử nới rộng điều kiện lọc hoặc xóa bộ lọc để xem thêm bác sĩ." : "Thông tin đội ngũ sẽ được cập nhật sớm.")</p>
         </section>
     }
     else
@@ -246,7 +330,7 @@
                             <div class="doctor-avatar" aria-hidden="true">@initials</div>
                             <div class="min-w-0">
                                 <h2 class="h4 mb-1 text-truncate">@name</h2>
-                                <div class="text-muted small"><i class="bi bi-person-badge me-1"></i>@(user?.Role?.Name ?? "Bác sĩ thú y")</div>
+                                <div class="text-muted small"><i class="bi bi-person-badge me-1"></i>Bác sĩ thú y</div>
                             </div>
                             <span class="badge rounded-pill bg-success-subtle text-success ms-auto">Đang hoạt động</span>
                         </div>

@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
 using PetManagementSystem.Data;
 using PetManagementSystem.Filters;
 using PetManagementSystem.Helpers;
@@ -16,6 +17,17 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews()
     .AddJsonOptions(options => options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
+
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Pet Management System API",
+        Version = "v1",
+        Description = "API documentation for the Pet Management System."
+    });
+});
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found.");
@@ -166,6 +178,15 @@ builder.Services.AddHttpClient<IChatCompletionService, HttpChatCompletionService
 
 var app = builder.Build();
 
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "Pet Management System API v1");
+    });
+}
+
 using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -215,6 +236,11 @@ using (var scope = app.Services.CreateScope())
             Console.WriteLine($"[SETUP] Granted admin role {missingRolePermissions.Count} additional permissions.");
         }
     }
+
+    await DevelopmentDataSeeder.SeedVeterinariansAsync(
+        dbContext,
+        passwordHasher,
+        app.Environment);
 }
 
 if (!app.Environment.IsDevelopment())

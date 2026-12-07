@@ -66,18 +66,82 @@ public class HomeController : Controller
         return View();
     }
 
-    public async Task<IActionResult> Doctors()
+    public async Task<IActionResult> Doctors(
+        string? search,
+        string? specialty,
+        int? minExperience,
+        int? maxExperience,
+        string sort = "experience_desc")
     {
-        var veterinarians = await _dbContext.Veterinarians
+        search = search?.Trim();
+        specialty = specialty?.Trim();
+        minExperience = minExperience < 0 ? null : minExperience;
+        maxExperience = maxExperience < 0 ? null : maxExperience;
+
+        if (minExperience.HasValue && maxExperience.HasValue && minExperience > maxExperience)
+        {
+            (minExperience, maxExperience) = (maxExperience, minExperience);
+        }
+
+        var query = _dbContext.Veterinarians
             .Include(veterinarian => veterinarian.User)
                 .ThenInclude(user => user!.Role)
             .Where(veterinarian => veterinarian.Status == "active"
                 && veterinarian.User != null
-                && veterinarian.User.Status == "active")
-            .OrderByDescending(veterinarian => veterinarian.YearsOfExperience)
-            .ThenBy(veterinarian => veterinarian.User!.FullName)
+                && veterinarian.User.Status == "active");
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query = query.Where(veterinarian =>
+                (veterinarian.User!.FullName != null && veterinarian.User.FullName.Contains(search))
+                || veterinarian.User.Username.Contains(search)
+                || (veterinarian.Specialty != null && veterinarian.Specialty.Contains(search)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(specialty))
+        {
+            query = query.Where(veterinarian => veterinarian.Specialty == specialty);
+        }
+
+        if (minExperience.HasValue)
+        {
+            query = query.Where(veterinarian => veterinarian.YearsOfExperience >= minExperience);
+        }
+
+        if (maxExperience.HasValue)
+        {
+            query = query.Where(veterinarian => veterinarian.YearsOfExperience <= maxExperience);
+        }
+
+        query = sort switch
+        {
+            "experience_asc" => query.OrderBy(veterinarian => veterinarian.YearsOfExperience ?? int.MaxValue)
+                .ThenBy(veterinarian => veterinarian.User!.FullName),
+            "name_asc" => query.OrderBy(veterinarian => veterinarian.User!.FullName)
+                .ThenByDescending(veterinarian => veterinarian.YearsOfExperience),
+            _ => query.OrderByDescending(veterinarian => veterinarian.YearsOfExperience)
+                .ThenBy(veterinarian => veterinarian.User!.FullName)
+        };
+
+        var veterinarians = await query.AsNoTracking().ToListAsync();
+        var specialtyOptions = await _dbContext.Veterinarians
+            .Where(veterinarian => veterinarian.Status == "active"
+                && veterinarian.User != null
+                && veterinarian.User.Status == "active"
+                && veterinarian.Specialty != null
+                && veterinarian.Specialty != "")
+            .Select(veterinarian => veterinarian.Specialty!)
+            .Distinct()
+            .OrderBy(value => value)
             .AsNoTracking()
             .ToListAsync();
+
+        ViewData["Search"] = search;
+        ViewData["Specialty"] = specialty;
+        ViewData["MinExperience"] = minExperience;
+        ViewData["MaxExperience"] = maxExperience;
+        ViewData["Sort"] = sort;
+        ViewData["SpecialtyOptions"] = specialtyOptions;
 
         return View(veterinarians);
     }
