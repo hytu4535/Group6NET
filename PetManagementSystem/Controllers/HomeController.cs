@@ -73,6 +73,16 @@ public class HomeController : Controller
         int? maxExperience,
         string? sort)
     {
+        search = search?.Trim();
+        specialty = specialty?.Trim();
+        minExperience = minExperience.HasValue && minExperience.Value < 0 ? null : minExperience;
+        maxExperience = maxExperience.HasValue && maxExperience.Value < 0 ? null : maxExperience;
+
+        if (minExperience.HasValue && maxExperience.HasValue && minExperience > maxExperience)
+        {
+            (minExperience, maxExperience) = (maxExperience, minExperience);
+        }
+
         var activeVeterinarians = _dbContext.Veterinarians
             .Where(veterinarian => veterinarian.Status == "active"
                 && veterinarian.User != null
@@ -94,7 +104,6 @@ public class HomeController : Controller
                 .ThenInclude(user => user!.Role)
             .AsNoTracking();
 
-        search = search?.Trim();
         if (!string.IsNullOrWhiteSpace(search))
         {
             query = query.Where(veterinarian =>
@@ -133,7 +142,7 @@ public class HomeController : Controller
         query = sort switch
         {
             DoctorDirectorySorts.ExperienceAsc => query
-                .OrderBy(veterinarian => veterinarian.YearsOfExperience)
+                .OrderBy(veterinarian => veterinarian.YearsOfExperience ?? int.MaxValue)
                 .ThenBy(veterinarian => veterinarian.User!.FullName),
             DoctorDirectorySorts.NameAsc => query
                 .OrderBy(veterinarian => veterinarian.User!.FullName)

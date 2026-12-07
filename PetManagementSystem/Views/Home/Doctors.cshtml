@@ -176,9 +176,29 @@
     }
 
     .doctor-filters {
-        border: 0;
-        border-radius: 20px;
-        box-shadow: 0 8px 24px rgba(100, 54, 45, .07);
+        border: 1px solid #f3d9d5;
+        border-radius: 22px;
+        background: #fff;
+        box-shadow: 0 8px 24px rgba(100, 54, 45, .06);
+    }
+
+    .doctor-filters .form-label {
+        color: #694742;
+        font-size: .82rem;
+        font-weight: 700;
+    }
+
+    .doctor-filters .form-control,
+    .doctor-filters .form-select {
+        border-color: #efd4d0;
+        border-radius: 12px;
+        min-height: 44px;
+    }
+
+    .doctor-filters .form-control:focus,
+    .doctor-filters .form-select:focus {
+        border-color: #e85d57;
+        box-shadow: 0 0 0 .2rem rgba(232, 93, 87, .12);
     }
 
     .doctor-filters summary {
@@ -305,8 +325,8 @@
     {
         <section class="empty-doctors">
             <i class="bi bi-person-hearts display-5 text-danger"></i>
-            <h2 class="h4 mt-3">@(Model.ActiveDoctorCount == 0 ? "Chưa có bác sĩ đang hoạt động" : "Không tìm thấy bác sĩ phù hợp")</h2>
-            <p class="text-muted mb-0">@(Model.ActiveDoctorCount == 0 ? "Thông tin đội ngũ sẽ được cập nhật sớm." : "Thử thay đổi tiêu chí tìm kiếm hoặc xóa bộ lọc.")</p>
+            <h2 class="h4 mt-3">@(Model.ActiveDoctorCount == 0 && !Model.HasFilters ? "Chưa có bác sĩ đang hoạt động" : "Không tìm thấy bác sĩ phù hợp")</h2>
+            <p class="text-muted mb-0">@(Model.ActiveDoctorCount == 0 && !Model.HasFilters ? "Thông tin đội ngũ sẽ được cập nhật sớm." : "Thử nới rộng điều kiện lọc hoặc xóa bộ lọc để xem thêm bác sĩ.")</p>
         </section>
     }
     else
@@ -324,7 +344,7 @@
                             <div class="doctor-avatar" aria-hidden="true">@initials</div>
                             <div class="min-w-0">
                                 <h2 class="h4 mb-1 text-truncate">@name</h2>
-                                <div class="text-muted small"><i class="bi bi-person-badge me-1"></i>@(user?.Role?.Name ?? "Bác sĩ thú y")</div>
+                                <div class="text-muted small"><i class="bi bi-person-badge me-1"></i>Bác sĩ thú y</div>
                             </div>
                             <span class="badge rounded-pill bg-success-subtle text-success ms-auto">Đang hoạt động</span>
                         </div>

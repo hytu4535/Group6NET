@@ -165,7 +165,7 @@ public class PetsController(
         }
 
         TempData["SuccessMessage"] = "Thêm thú cưng thành công!";
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction("MyPets", "Account");
     }
 
     // GET: /Pets/Edit/5
