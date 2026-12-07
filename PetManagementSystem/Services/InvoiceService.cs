@@ -81,6 +81,7 @@ public class InvoiceService(
             {
                 model.OrderId = selected.Id;
                 model.TotalAmount = selected.TotalAmount;
+                model.TaxAmount = InvoiceDefaults.CalculateIncludedTax(selected.TotalAmount);
             }
         }
 

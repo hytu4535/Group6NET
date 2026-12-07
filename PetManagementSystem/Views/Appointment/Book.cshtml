@@ -7,7 +7,15 @@
 }
 
 <div class="container py-4">
-    <h2 class="mb-4 fw-bold text-primary">Đặt lịch chăm sóc & Khám bệnh cho thú cưng</h2>
+    <header class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4">
+        <h2 class="fw-bold mb-0" style="color: #4a2c2a;">
+            <i class="bi bi-calendar-plus text-danger me-2"></i>Đặt lịch mới
+        </h2>
+        <a asp-controller="Account" asp-action="MyAppointments" class="btn btn-custom-primary">
+            <i class="bi bi-calendar-check me-1"></i>Lịch hẹn của tôi
+        </a>
+    </header>
+    <p class="text-muted mb-4">Đặt lịch chăm sóc hoặc khám bệnh cho thú cưng.</p>
 
     @if (!pets.Any())
     {
@@ -17,7 +25,7 @@
     }
     else
     {
-        <div class="card border-0 shadow-sm p-4">
+        <div class="card border-0 shadow-sm rounded-4 p-3 p-md-4">
             <form asp-action="Book" method="post" novalidate>
                 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
 
@@ -101,8 +109,9 @@
                 </div>
 
                 <div class="mt-4 d-flex justify-content-end gap-2">
-                    <a asp-action="MyAppointments" class="btn btn-secondary px-4">Lịch hẹn của tôi</a>
-                    <button type="submit" class="btn btn-primary px-4">Gửi yêu cầu đặt lịch</button>
+                    <button type="submit" class="btn btn-custom-primary px-4">
+                        <i class="bi bi-send me-1"></i>Gửi yêu cầu đặt lịch
+                    </button>
                 </div>
             </form>
         </div>

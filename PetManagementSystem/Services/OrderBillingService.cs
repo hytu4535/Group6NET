@@ -31,7 +31,7 @@ public class OrderBillingService(
             OrderId = order.Id,
             InvoiceDate = DateTime.Now,
             TotalAmount = order.TotalAmount,
-            TaxAmount = Math.Round(order.TotalAmount * InvoiceDefaults.TaxRate, 2),
+            TaxAmount = InvoiceDefaults.CalculateIncludedTax(order.TotalAmount),
             IssuedBy = null // null = hệ thống tự lập
         });
 
