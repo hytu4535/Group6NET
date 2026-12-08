@@ -125,6 +125,12 @@ builder.Services
             }
             context.Response.Redirect(context.RedirectUri);
         };
+    })
+    .AddGoogle(options =>
+    {
+        options.ClientId = builder.Configuration["Authentication:Google:ClientId"] ?? string.Empty;
+        options.ClientSecret = builder.Configuration["Authentication:Google:ClientSecret"] ?? string.Empty;
+        options.CallbackPath = "/signin-google";
     });
 
 builder.Services.AddAuthorization();

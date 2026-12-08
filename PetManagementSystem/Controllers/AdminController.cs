@@ -822,9 +822,10 @@ namespace PetManagementSystem.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Appointments(int? petId, int? packageId, int? status, string? search)
+        public async Task<IActionResult> Appointments(int? petId, int? packageId, int? status, string? search, string? sortOrder)
         {
             SetNav("Quản lý Lịch hẹn", "Appointments", "ServiceMedical");
+            sortOrder = string.Equals(sortOrder, "oldest", StringComparison.OrdinalIgnoreCase) ? "oldest" : "newest";
             var pets = await context.Pets
                 .Include(p => p.User)
                 .AsNoTracking()
@@ -864,16 +865,17 @@ namespace PetManagementSystem.Controllers
                 );
             }
 
-            var appointments = await query
-                .OrderByDescending(a => a.AppointmentDate)
-                .ThenByDescending(a => a.AppointmentTime)
-                .ToListAsync();
+            var orderedQuery = sortOrder == "oldest"
+                ? query.OrderBy(a => a.AppointmentDate).ThenBy(a => a.AppointmentTime)
+                : query.OrderByDescending(a => a.AppointmentDate).ThenByDescending(a => a.AppointmentTime);
+            var appointments = await orderedQuery.ToListAsync();
 
             ViewBag.Pets = pets;
             ViewBag.SelectedPetId = petId;
             ViewBag.SelectedPackageId = packageId;
             ViewBag.SelectedStatus = status;
             ViewBag.Search = search;
+            ViewBag.SelectedSortOrder = sortOrder;
             ViewBag.Veterinarians = await context.Veterinarians.Include(v => v.User).AsNoTracking().ToListAsync();
             ViewBag.ServicePackages = await context.ServicePackages.AsNoTracking().ToListAsync();
             ViewBag.Services = await context.Services.AsNoTracking().ToListAsync();

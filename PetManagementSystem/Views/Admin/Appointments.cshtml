@@ -17,10 +17,10 @@
 <div class="card shadow-sm border-0 mb-3">
     <div class="card-body">
         <form method="get" class="row g-3 align-items-center">
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <input type="text" name="search" value="@ViewBag.Search" class="form-control" placeholder="Tìm theo tên thú cưng, chủ nuôi, ghi chú..." />
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <select name="status" class="form-select">
                     <option value="">-- Tất cả trạng thái --</option>
                     <option value="0" selected="@(ViewBag.SelectedStatus is int st && st == 0)">Chờ xác nhận</option>
@@ -34,8 +34,14 @@
                     <option value="">-- Tất cả thú cưng --</option>
                     @foreach (var p in pets)
                     {
-                        <option value="@p.Id" selected="@(ViewBag.SelectedPetId is int pId && pId == p.Id)">@p.Name (@p.Species)</option>
+                        <option value="@p.Id" selected="@(ViewBag.SelectedPetId is int pId && pId == p.Id)">@p.Name - @(p.User?.Username ?? "N/A") - @(p.User?.FullName ?? "N/A")</option>
                     }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="sortOrder" class="form-select">
+                    <option value="newest" selected="@(ViewBag.SelectedSortOrder == "newest")">Mới nhất</option>
+                    <option value="oldest" selected="@(ViewBag.SelectedSortOrder == "oldest")">Cũ nhất</option>
                 </select>
             </div>
             <div class="col-md-2 d-flex gap-2">

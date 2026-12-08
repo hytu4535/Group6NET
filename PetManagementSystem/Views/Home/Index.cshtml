@@ -118,6 +118,12 @@
                 <p class="hero-desc mb-4">Đặt lịch khám, spa, tiêm phòng và mua sản phẩm cho thú cưng chỉ trong vài bước.</p>
                 <div class="d-flex flex-wrap gap-3 justify-content-center justify-content-lg-start">
                     <a asp-controller="Home" asp-action="Services" class="btn btn-hero-outline">Xem dịch vụ</a>
+                    @if (User.Identity?.IsAuthenticated != true)
+                    {
+                        <a href="/Account/GoogleLogin" class="btn btn-light rounded-pill px-4">
+                            <strong class="me-2">G</strong> Đăng nhập Google
+                        </a>
+                    }
                 </div>
             </div>
             <div class="col-lg-5 text-center">

@@ -1,5 +1,5 @@
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
@@ -24,8 +24,9 @@ namespace PetManagementSystem.Controllers
         private readonly IPasswordHasher<User> _passwordHasher;
         private readonly ILogger<AccountController> _logger;
         private readonly AppDbContext _dbContext;
+        private readonly IRoleRepository _roleRepository;
 
-        public AccountController(IAuthService authService, IUserRepository userRepository, IDataProtectionProvider dataProtectionProvider, IPasswordHasher<User> passwordHasher, ILogger<AccountController> logger, AppDbContext dbContext)
+        public AccountController(IAuthService authService, IUserRepository userRepository, IDataProtectionProvider dataProtectionProvider, IPasswordHasher<User> passwordHasher, ILogger<AccountController> logger, AppDbContext dbContext, IRoleRepository roleRepository)
         {
             _authService = authService;
             _userRepository = userRepository;
@@ -33,6 +34,7 @@ namespace PetManagementSystem.Controllers
             _passwordHasher = passwordHasher;
             _logger = logger;
             _dbContext = dbContext;
+            _roleRepository = roleRepository;
         }
 
         private JsonResult JsonResponse(bool success, string message = "", object? data = null, IEnumerable<string>? errors = null)
@@ -69,6 +71,83 @@ namespace PetManagementSystem.Controllers
 
             ViewData["ReturnUrl"] = returnUrl;
             return View(new LoginViewModel());
+        }
+
+        [AllowAnonymous]
+        [HttpGet("/Account/GoogleLogin")]
+        public IActionResult GoogleLogin(string? returnUrl = null)
+        {
+            var redirectUrl = Url.Action(nameof(GoogleCallback), "Account", new { returnUrl });
+            return Challenge(new AuthenticationProperties { RedirectUri = redirectUrl }, "Google");
+        }
+
+        [AllowAnonymous]
+        [HttpGet("/Account/GoogleCallback")]
+        public async Task<IActionResult> GoogleCallback(string? returnUrl = null)
+        {
+            var googlePrincipal = HttpContext.User;
+            if (googlePrincipal.Identity?.IsAuthenticated != true)
+            {
+                TempData["InfoMessage"] = "Đăng nhập Google thất bại hoặc đã bị hủy.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            var email = googlePrincipal.FindFirstValue(ClaimTypes.Email)?.Trim();
+            var fullName = googlePrincipal.FindFirstValue(ClaimTypes.Name)?.Trim();
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                TempData["InfoMessage"] = "Google không cung cấp email để tạo tài khoản.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            var user = await _userRepository.GetByEmailAsync(email);
+            if (user is not null)
+            {
+                if (!string.Equals(user.Role?.Name?.Trim(), "member", StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(user.Status, "active", StringComparison.OrdinalIgnoreCase))
+                {
+                    TempData["InfoMessage"] = "Email này không thể đăng nhập bằng tài khoản khách hàng.";
+                    return RedirectToAction(nameof(Login));
+                }
+            }
+            else
+            {
+                var memberRole = await _roleRepository.GetByNameAsync("member")
+                    ?? await _roleRepository.GetByNameAsync("Member");
+                if (memberRole is null)
+                {
+                    TempData["InfoMessage"] = "Không tìm thấy role khách hàng để tạo tài khoản.";
+                    return RedirectToAction(nameof(Login));
+                }
+
+                var usernameBase = email.Split('@')[0];
+                var username = usernameBase;
+                var suffix = 1;
+                while (await _userRepository.ExistsUsernameAsync(username))
+                {
+                    username = $"{usernameBase}{suffix++}";
+                }
+
+                user = new User
+                {
+                    RoleId = memberRole.Id,
+                    Username = username,
+                    FullName = string.IsNullOrWhiteSpace(fullName) ? username : fullName,
+                    Email = email,
+                    Status = "active",
+                    CreatedAt = DateTime.UtcNow,
+                    PasswordHash = Guid.NewGuid().ToString("N")
+                };
+                await _userRepository.AddAsync(user);
+            }
+
+            user = await _userRepository.GetUserWithRoleAndPermissionsAsync(user.Username) ?? user;
+            var principal = await _authService.BuildClaimsPrincipalAsync(user);
+            await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+
+            return !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)
+                ? LocalRedirect(returnUrl)
+                : RedirectToAction("Index", "Home");
         }
 
         [AllowAnonymous]
