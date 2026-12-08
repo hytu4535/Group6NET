@@ -3,8 +3,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
+using PetManagementSystem.Data;
 using PetManagementSystem.Models;
 using PetManagementSystem.Repositories;
+using PetManagementSystem.Services;
 using PetManagementSystem.ViewModels.Identity;
 
 namespace PetManagementSystem.Controllers;
@@ -16,7 +19,8 @@ public class IdentityController(
     IPermissionRepository permissionRepository,
     IStaffRepository staffRepository,
     IVeterinarianRepository veterinarianRepository,
-    IPasswordHasher<User> passwordHasher) : Controller
+    IPasswordHasher<User> passwordHasher,
+    AppDbContext dbContext) : Controller
 {
     [Authorize(Policy = "users.view")]
     public async Task<IActionResult> Users(string? search, int? roleId, string? status = "all", int page = 1, int pageSize = 10)
@@ -891,6 +895,75 @@ public class IdentityController(
         SetPagination(vets.Count, ref page, pageSize);
         ViewData["PageItems"] = vets.Skip((page - 1) * pageSize).Take(pageSize).ToList();
         return View(vets);
+    }
+
+    [Authorize(Policy = "veterinarians.view")]
+    [HttpGet]
+    public async Task<IActionResult> VeterinarianSchedule(int id, DateTime? date, byte? status, string? time)
+    {
+        var veterinarian = await dbContext.Veterinarians
+            .Include(v => v.User)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.Id == id);
+        if (veterinarian is null)
+        {
+            return NotFound(new { success = false, message = "Không tìm thấy bác sĩ." });
+        }
+
+        var selectedDate = (date ?? DateTime.Today).Date;
+        var query = dbContext.Appointments
+            .Where(a => a.VetId == id && a.AppointmentDate.Date == selectedDate)
+            .Include(a => a.Pet).ThenInclude(p => p!.User)
+            .Include(a => a.AppointmentServices).ThenInclude(s => s.Service)
+            .AsNoTracking();
+
+        if (status.HasValue)
+        {
+            query = query.Where(a => a.Status == status.Value);
+        }
+
+        if (TimeSpan.TryParse(time, out var selectedTime))
+        {
+            query = query.Where(a => a.AppointmentTime == selectedTime);
+        }
+
+        var appointments = await query
+            .OrderBy(a => a.AppointmentTime)
+            .ToListAsync();
+
+        return Json(new
+        {
+            success = true,
+            veterinarian = new
+            {
+                id = veterinarian.Id,
+                name = veterinarian.User?.FullName ?? veterinarian.User?.Username ?? $"Bác sĩ #{veterinarian.Id}"
+            },
+            date = selectedDate.ToString("yyyy-MM-dd"),
+            slots = AppointmentSlotCatalog.All.Select(slot => new
+            {
+                label = slot.Label,
+                time = slot.Start.ToString(@"hh\:mm"),
+                appointment = appointments.FirstOrDefault(a => a.AppointmentTime == slot.Start) is { } appointment
+                    ? new
+                    {
+                        id = appointment.Id,
+                        pet = appointment.Pet?.Name ?? "N/A",
+                        owner = appointment.Pet?.User?.FullName ?? appointment.Pet?.User?.Username ?? "N/A",
+                        services = string.Join(" + ", appointment.AppointmentServices.Select(s => s.Service?.Name).Where(n => !string.IsNullOrWhiteSpace(n))),
+                        status = appointment.Status,
+                        statusText = appointment.Status switch
+                        {
+                            AppointmentStatus.Pending => "Chờ xác nhận",
+                            AppointmentStatus.Confirmed => "Đã xác nhận",
+                            AppointmentStatus.Completed => "Đã hoàn thành",
+                            AppointmentStatus.Cancelled => "Đã hủy",
+                            _ => "Không xác định"
+                        }
+                    }
+                    : null
+            }).ToList()
+        });
     }
 
     [Authorize(Policy = "veterinarians.create")]

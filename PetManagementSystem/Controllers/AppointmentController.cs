@@ -36,13 +36,36 @@ public class AppointmentController(
         {
             model.ServicePackageId = pkgId.Value;
             var petPackage = await dbContext.PetPackages
-                .FirstOrDefaultAsync(pp => pp.PackageId == pkgId.Value && pp.Status == 1);
+                .FirstOrDefaultAsync(pp => pp.PackageId == pkgId.Value && pp.Status == 1 && pp.Pet!.UserId == userId);
             if (petPackage != null)
             {
                 model.PetId = petPackage.PetId;
             }
         }
         return View(model);
+    }
+
+    [HttpGet("/Appointment/AvailableSlots")]
+    public async Task<IActionResult> AvailableSlots(int vetId, DateTime date)
+    {
+        if (vetId <= 0 || date.Date < DateTime.Today)
+        {
+            return Json(Array.Empty<object>());
+        }
+
+        var confirmedTimes = await dbContext.Appointments
+            .Where(a => a.VetId == vetId &&
+                        a.AppointmentDate.Date == date.Date &&
+                        a.Status == Models.AppointmentStatus.Confirmed)
+            .Select(a => a.AppointmentTime)
+            .ToListAsync();
+
+        return Json(AppointmentSlotCatalog.All.Select(slot => new
+        {
+            value = slot.Start.ToString(@"hh\:mm"),
+            label = slot.Label,
+            available = !confirmedTimes.Contains(slot.Start)
+        }));
     }
 
     [HttpGet("/Appointment/Create")]

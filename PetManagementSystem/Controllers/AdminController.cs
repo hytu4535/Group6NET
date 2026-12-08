@@ -985,7 +985,10 @@ namespace PetManagementSystem.Controllers
 
             bool isDoctorBusy = await context.Appointments
                 .AsNoTracking()
-                .AnyAsync(a => a.Id != model.Id && a.VetId == model.VetId && a.AppointmentDate == model.AppointmentDate && a.Status != AppointmentStatus.Cancelled && model.VetId != null);
+                .AnyAsync(a => a.Id != model.Id && a.VetId == model.VetId &&
+                    a.AppointmentDate == model.AppointmentDate &&
+                    a.AppointmentTime == model.AppointmentTime &&
+                    a.Status == AppointmentStatus.Confirmed && model.VetId != null);
 
             if (isDoctorBusy)
             {

@@ -9,8 +9,6 @@ public class AppointmentManagerService(
     AppDbContext dbContext,
     ILogger<AppointmentManagerService> logger) : IAppointmentManagerService
 {
-    private const int MaxCapacityPerSlot = 5;
-
     public async Task<ServiceResult<Appointment>> CreateAppointmentAsync(int userId, BookingInputModel model)
     {
         try
@@ -78,15 +76,33 @@ public class AppointmentManagerService(
                 return ServiceResult<Appointment>.Fail("Giờ hẹn phải nằm trong giờ làm việc của cửa hàng (08:00 - 20:00).", nameof(model.AppointmentTime));
             }
 
-            // 4. Check Slot Conflict / Overload (Max capacity per slot/hour)
-            var existingSlotCount = await dbContext.Appointments
-                .CountAsync(a => a.AppointmentDate.Date == model.AppointmentDate.Date &&
-                                 a.AppointmentTime.Hours == model.AppointmentTime.Hours &&
-                                 a.Status != AppointmentStatus.Cancelled);
-
-            if (existingSlotCount >= MaxCapacityPerSlot)
+            if (!AppointmentSlotCatalog.IsValid(model.AppointmentTime))
             {
-                return ServiceResult<Appointment>.Fail("Khung giờ này đã đạt số lượng lịch hẹn tối đa. Vui lòng chọn khung giờ khác.", nameof(model.AppointmentTime));
+                return ServiceResult<Appointment>.Fail("Vui lòng chọn một khung giờ có sẵn.", nameof(model.AppointmentTime));
+            }
+
+            if (!model.VetId.HasValue || model.VetId.Value <= 0)
+            {
+                return ServiceResult<Appointment>.Fail("Vui lòng chọn bác sĩ phụ trách.", nameof(model.VetId));
+            }
+
+            var vetExists = await dbContext.Veterinarians
+                .AnyAsync(v => v.Id == model.VetId.Value && v.Status == "active");
+            if (!vetExists)
+            {
+                return ServiceResult<Appointment>.Fail("Bác sĩ không tồn tại hoặc không còn hoạt động.", nameof(model.VetId));
+            }
+
+            var doctorBusy = await dbContext.Appointments.AnyAsync(a =>
+                a.Id != 0 &&
+                a.VetId == model.VetId.Value &&
+                a.AppointmentDate.Date == model.AppointmentDate.Date &&
+                a.AppointmentTime == model.AppointmentTime &&
+                a.Status == AppointmentStatus.Confirmed);
+
+            if (doctorBusy)
+            {
+                return ServiceResult<Appointment>.Fail("Bác sĩ đã có lịch đã xác nhận trong khung giờ này. Vui lòng chọn giờ khác.", nameof(model.AppointmentTime));
             }
 
             // 5. Check Pet Overlapping Appointments

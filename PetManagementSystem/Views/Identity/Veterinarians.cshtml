@@ -17,8 +17,104 @@
         <h5 class="mb-0">Danh sách bác sĩ thú y</h5>
         <a class="btn btn-primary" asp-action="CreateVeterinarian"><i class="bi bi-plus-circle me-1"></i>Tạo bác sĩ</a>
     </div>
+
+<div class="modal fade" id="veterinarianScheduleModal" tabindex="-1" aria-labelledby="veterinarianScheduleTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="veterinarianScheduleTitle">Lịch bác sĩ</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold" for="scheduleDate">Ngày</label>
+                        <input id="scheduleDate" type="date" class="form-control" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+                </div>
+                <div id="scheduleLoading" class="text-center d-none py-3"><div class="spinner-border text-primary" role="status"></div></div>
+                <div id="scheduleError" class="alert alert-danger d-none"></div>
+                <div class="table-responsive">
+                    <table class="table table-bordered align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>Khung giờ</th><th>Trạng thái</th><th>Thú cưng</th><th>Khách hàng</th><th>Dịch vụ</th></tr>
+                        </thead>
+                        <tbody id="scheduleRows"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            let currentVetId = null;
+            const title = document.getElementById('veterinarianScheduleTitle');
+            const date = document.getElementById('scheduleDate');
+            const rows = document.getElementById('scheduleRows');
+            const loading = document.getElementById('scheduleLoading');
+            const error = document.getElementById('scheduleError');
+
+            async function loadSchedule() {
+                if (!currentVetId) return;
+                loading.classList.remove('d-none');
+                error.classList.add('d-none');
+                try {
+                    const params = new URLSearchParams({ id: currentVetId, date: date.value });
+                    const response = await fetch(`/Identity/VeterinarianSchedule?${params}`);
+                    const result = await response.json();
+                    if (!response.ok || !result.success) {
+                        throw new Error(result.message || 'Không thể tải lịch bác sĩ.');
+                    }
+
+                    rows.replaceChildren();
+                    result.slots.forEach(slot => {
+                        const appointment = slot.appointment;
+                        const row = document.createElement('tr');
+                        const statusClass = appointment?.status === 1
+                            ? 'text-bg-success'
+                            : appointment?.status === 0
+                                ? 'text-bg-warning'
+                                : appointment?.status === 2
+                                    ? 'text-bg-info'
+                                    : 'text-bg-secondary';
+                        row.innerHTML = appointment
+                            ? `<td class="fw-semibold">${slot.label}</td><td><span class="badge ${statusClass}">${appointment.statusText}</span></td><td>${appointment.pet}</td><td>${appointment.owner}</td><td>${appointment.services || 'N/A'}</td>`
+                            : `<td class="fw-semibold">${slot.label}</td><td><span class="badge text-bg-light">Trống</span></td><td colspan="3" class="text-muted">Chưa có lịch hẹn</td>`;
+                        rows.append(row);
+                    });
+                } catch (loadError) {
+                    error.textContent = loadError.message;
+                    error.classList.remove('d-none');
+                } finally {
+                    loading.classList.add('d-none');
+                }
+            }
+
+            document.querySelectorAll('.veterinarian-schedule-button').forEach(button => {
+                button.addEventListener('click', () => {
+                    currentVetId = button.dataset.vetId;
+                    title.textContent = `Lịch làm việc/lịch hẹn - ${button.dataset.vetName}`;
+                    loadSchedule();
+                });
+            });
+
+            date.addEventListener('change', loadSchedule);
+        })();
+    </script>
+}
     <div class="card-body">
-            <div class="col-md-2"><select name="status" class="form-select"><option value="all" selected="@(status == "all")">Hoạt động / Khóa</option><option value="active" selected="@(status == "active")">Hoạt động</option><option value="inactive" selected="@(status == "inactive")">Khóa / Ngưng hoạt động</option><option value="deleted" selected="@(status == "deleted")">Không hoạt động</option></select></div>
+        <form method="get" class="row g-2 mb-3">
+            <div class="col-md-3"><input name="search" value="@search" class="form-control" placeholder="Tên hoặc username" /></div>
+            <div class="col-md-2"><input name="specialty" value="@specialty" class="form-control" placeholder="Chuyên môn" /></div>
+            <div class="col-md-2"><input name="licenseNo" value="@licenseNo" class="form-control" placeholder="Số chứng chỉ" /></div>
+            <div class="col-md-1"><input name="minExperience" value="@minExperience" type="number" min="0" class="form-control" placeholder="Từ năm" /></div>
+            <div class="col-md-1"><input name="maxExperience" value="@maxExperience" type="number" min="0" class="form-control" placeholder="Đến năm" /></div>
+            <div class="col-md-2"><select name="status" class="form-select"><option value="all" selected="@(status == "all")">Đang hoạt động</option><option value="active" selected="@(status == "active")">Hoạt động</option><option value="inactive" selected="@(status == "inactive")">Khóa</option><option value="deleted" selected="@(status == "deleted")">Đã xóa</option></select></div>
+            <div class="col-md-1 d-flex gap-1"><button type="submit" class="btn btn-outline-primary" title="Lọc"><i class="bi bi-search"></i></button><a asp-action="Veterinarians" class="btn btn-outline-secondary" title="Đặt lại"><i class="bi bi-arrow-counterclockwise"></i></a></div>
+        </form>
         @if (TempData["Success"] is string success)
         {
             <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -81,6 +177,11 @@
                                     <div class="d-flex gap-1 flex-wrap w-100 justify-content-end">
                                         <a class="btn btn-sm btn-outline-info" asp-action="DetailsVeterinarian" asp-route-id="@item.Id" title="Xem chi tiết"><i class="bi bi-eye"></i></a>
                                         <a class="btn btn-sm btn-outline-primary" asp-action="EditVeterinarian" asp-route-id="@item.Id" title="Chỉnh sửa"><i class="bi bi-pencil-square"></i></a>
+                                        <button type="button" class="btn btn-sm btn-outline-success veterinarian-schedule-button"
+                                                data-vet-id="@item.Id" data-vet-name="@(item.User?.FullName ?? item.User?.Username ?? $"Bác sĩ #{item.Id}")"
+                                                title="Xem lịch làm việc/lịch hẹn" data-bs-toggle="modal" data-bs-target="#veterinarianScheduleModal">
+                                            <i class="bi bi-calendar3"></i>
+                                        </button>
                                         <div class="w-100"></div>
                                         <form asp-action="SoftDeleteVeterinarian" asp-route-id="@item.Id" method="post" onsubmit="return confirm('Tài khoản có dữ liệu sẽ xóa mềm, tài khoản chưa có dữ liệu sẽ xóa cứng. Tiếp tục?');">
                                             <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa tài khoản (tự động mềm/cứng)"><i class="bi bi-trash"></i></button>

@@ -92,7 +92,7 @@
                     <div class="col-md-6">
                         <label asp-for="VetId" class="form-label fw-semibold">Chọn bác sĩ phụ trách (Tùy chọn)</label>
                         <select asp-for="VetId" class="form-select">
-                            <option value="">-- Chọn bác sĩ (Mặc định tự động phân công) --</option>
+                            <option value="">-- Chọn bác sĩ --</option>
                             @foreach (var vet in veterinarians)
                             {
                                 <option value="@vet.Id" selected="@(Model.VetId == vet.Id ? "selected" : null)">@(vet.User?.FullName ?? vet.User?.Username ?? $"Bác sĩ #{vet.Id}") (@(vet.Specialty ?? "Thú y chung"))</option>
@@ -123,6 +123,26 @@
     <script>
         $(document).ready(function() {
             let initialServiceIds = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ServiceIds ?? new List<int>()));
+
+            function loadAvailableSlots() {
+                const vetId = $('#VetId').val();
+                const date = $('#AppointmentDate').val();
+                const select = $('#AppointmentTime');
+                select.empty().append('<option value="">-- Chọn khung giờ --</option>');
+                if (!vetId || !date) return;
+
+                $.get('/Appointment/AvailableSlots', { vetId: vetId, date: date }, function(slots) {
+                    slots.forEach(function(slot) {
+                        select.append($('<option>', {
+                            value: slot.value,
+                            text: slot.available ? slot.label : slot.label + ' - Đã có lịch xác nhận',
+                            disabled: !slot.available
+                        }));
+                    });
+                });
+            }
+
+            $('#VetId, #AppointmentDate').on('change', loadAvailableSlots);
 
             $('#PetId').on('change', function() {
                 let petId = $(this).val();
