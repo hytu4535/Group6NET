@@ -203,10 +203,17 @@ public class OrderService(
         {
             Id = order.Id,
             CustomerName = CommerceFormat.DisplayName(order.User),
+            ReceiverName = order.ReceiverName ?? CommerceFormat.DisplayName(order.User),
             ShippingAddress = order.ShippingAddress,
             Phone = order.Phone,
             Note = order.Note
         };
+    }
+
+    public async Task<bool> CanEditAsync(int id)
+    {
+        var order = await orderRepository.GetByIdWithDetailsAsync(id);
+        return order is not null && OrderStatuses.CanEdit(order.Status);
     }
 
     public async Task<ServiceResult> UpdateAsync(OrderEditViewModel model)
@@ -227,6 +234,7 @@ public class OrderService(
             return ServiceResult.Fail("Chỉ được sửa thông tin giao hàng khi đơn đang chờ xác nhận hoặc đã xác nhận");
         }
 
+        order.ReceiverName = model.ReceiverName.Trim();
         order.ShippingAddress = model.ShippingAddress.Trim();
         order.Phone = model.Phone.Trim();
         order.Note = model.Note.TrimToNull();

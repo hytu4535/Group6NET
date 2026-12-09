@@ -79,17 +79,17 @@
                                 <td>@item.LineCount</td>
                                 <td>@CommerceFormat.Money(item.TotalAmount)</td>
                                 <td class="text-end">
-                                    <a class="btn btn-sm btn-outline-secondary" asp-action="ImportReceiptDetails" asp-route-id="@item.Id">Chi tiết</a>
+                                    <a class="btn btn-sm btn-outline-info" asp-action="ImportReceiptDetails" asp-route-id="@item.Id" title="Chi tiết" aria-label="Chi tiết phiếu nhập"><i class="bi bi-eye"></i></a>
                                     @if (User.HasPermission("import_receipts.update"))
                                     {
-                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditImportReceipt" asp-route-id="@item.Id">Sửa</a>
+                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditImportReceipt" asp-route-id="@item.Id" title="Sửa" aria-label="Sửa phiếu nhập"><i class="bi bi-pencil-square"></i></a>
                                     }
                                     @if (User.HasPermission("import_receipts.delete"))
                                     {
                                         <form asp-action="DeleteImportReceipt" method="post" class="d-inline" onsubmit="return confirm('Xóa phiếu nhập này? Tồn kho các sản phẩm liên quan sẽ được hoàn tác.');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@item.Id" />
-                                            <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa" aria-label="Xóa phiếu nhập"><i class="bi bi-trash"></i></button>
                                         </form>
                                     }
                                 </td>

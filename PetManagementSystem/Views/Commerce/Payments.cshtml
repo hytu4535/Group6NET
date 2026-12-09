@@ -93,14 +93,14 @@
                                 <td class="text-end">
                                     @if (canUpdatePayment)
                                     {
-                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditPayment" asp-route-id="@item.Id">Sửa</a>
+                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditPayment" asp-route-id="@item.Id" title="Sửa" aria-label="Sửa thanh toán"><i class="bi bi-pencil-square"></i></a>
                                     }
                                     @if (canDeletePayment)
                                     {
                                         <form asp-action="DeletePayment" method="post" class="d-inline" onsubmit="return confirm('Xóa giao dịch này?');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@item.Id" />
-                                            <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa" aria-label="Xóa thanh toán"><i class="bi bi-trash"></i></button>
                                         </form>
                                     }
                                 </td>

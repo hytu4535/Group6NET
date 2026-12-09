@@ -69,14 +69,14 @@
                                 <td class="text-end">
                                     @if (User.HasPermission("suppliers.update"))
                                     {
-                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditSupplier" asp-route-id="@item.Id">Sửa</a>
+                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditSupplier" asp-route-id="@item.Id" title="Sửa" aria-label="Sửa nhà cung cấp"><i class="bi bi-pencil-square"></i></a>
                                     }
                                     @if (User.HasPermission("suppliers.delete"))
                                     {
                                         <form asp-action="DeleteSupplier" method="post" class="d-inline" onsubmit="return confirm('Xóa nhà cung cấp này?');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@item.Id" />
-                                            <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa" aria-label="Xóa nhà cung cấp"><i class="bi bi-trash"></i></button>
                                         </form>
                                     }
                                 </td>

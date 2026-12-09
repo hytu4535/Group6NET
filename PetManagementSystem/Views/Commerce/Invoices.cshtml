@@ -72,10 +72,10 @@
                                 <td>@CommerceFormat.Money(item.TaxAmount)</td>
                                 <td>@item.IssuedByName</td>
                                 <td class="text-end">
-                                    <a class="btn btn-sm btn-outline-secondary" asp-action="InvoiceDetails" asp-route-id="@item.Id">Chi tiết</a>
+                                    <a class="btn btn-sm btn-outline-info" asp-action="InvoiceDetails" asp-route-id="@item.Id" title="Chi tiết" aria-label="Chi tiết hóa đơn"><i class="bi bi-eye"></i></a>
                                     @if (User.HasPermission("invoices.update"))
                                     {
-                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditInvoice" asp-route-id="@item.Id">Sửa</a>
+                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditInvoice" asp-route-id="@item.Id" title="Sửa" aria-label="Sửa hóa đơn"><i class="bi bi-pencil-square"></i></a>
                                     }
                                 </td>
                             </tr>

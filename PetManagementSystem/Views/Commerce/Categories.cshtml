@@ -67,14 +67,14 @@
                                 <td class="text-end">
                                     @if (User.HasPermission("categories.update"))
                                     {
-                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditCategory" asp-route-id="@item.Id">Sửa</a>
+                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditCategory" asp-route-id="@item.Id" title="Sửa" aria-label="Sửa danh mục"><i class="bi bi-pencil-square"></i></a>
                                     }
                                     @if (User.HasPermission("categories.delete"))
                                     {
                                         <form asp-action="DeleteCategory" method="post" class="d-inline" onsubmit="return confirm('Xóa danh mục này?');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@item.Id" />
-                                            <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa" aria-label="Xóa danh mục"><i class="bi bi-trash"></i></button>
                                         </form>
                                     }
                                 </td>

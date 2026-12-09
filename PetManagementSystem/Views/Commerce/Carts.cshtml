@@ -65,13 +65,13 @@
                                 <td>@CommerceFormat.Money(item.TotalAmount)</td>
                                 <td>@CommerceFormat.DateTimeText(item.UpdatedAt ?? item.CreatedAt)</td>
                                 <td class="text-end">
-                                    <a class="btn btn-sm btn-outline-secondary" asp-action="CartDetails" asp-route-id="@item.Id">Chi tiết</a>
+                                    <a class="btn btn-sm btn-outline-info" asp-action="CartDetails" asp-route-id="@item.Id" title="Chi tiết" aria-label="Chi tiết giỏ hàng"><i class="bi bi-eye"></i></a>
                                     @if (User.HasPermission("carts.delete"))
                                     {
                                         <form asp-action="DeleteCart" method="post" class="d-inline" onsubmit="return confirm('Xóa giỏ hàng này?');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@item.Id" />
-                                            <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa" aria-label="Xóa giỏ hàng"><i class="bi bi-trash"></i></button>
                                         </form>
                                     }
                                 </td>
