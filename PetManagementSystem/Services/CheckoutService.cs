@@ -46,7 +46,7 @@ public class CheckoutService(
             PaymentOptions = ClientPaymentMethods.Supported.Select(m => new PaymentOptionViewModel
             {
                 Value = m,
-                Label = PaymentMethods.Label(m),
+                Label = m == PaymentMethods.EWallet ? "VNPay" : PaymentMethods.Label(m),
                 Description = ClientPaymentMethods.Description(m)
             }).ToList()
         };

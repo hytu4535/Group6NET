@@ -136,12 +136,23 @@
                     </table>
                 </div>
 
-                @* Chuyển khoản / ví điện tử chưa có cổng thanh toán tự động: hướng dẫn khách và chờ nhân viên xác nhận. *@
+                @foreach (var vnp in Model.Payments.Where(p => p.PaymentMethod == PaymentMethods.EWallet && p.Status == PaymentStatuses.Pending && !cancelled).Take(1))
+                {
+                    <div class="alert alert-info m-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>Đơn hàng chưa được thanh toán qua VNPay. Số tiền: <strong>@CommerceFormat.Money(vnp.Amount)</strong></div>
+                        <form asp-controller="VnPay" asp-action="Pay" method="post">
+                            <input type="hidden" name="orderId" value="@Model.Id" />
+                            <button type="submit" class="btn btn-shop">Thanh toán qua VNPay</button>
+                        </form>
+                    </div>
+                }
+
+                @* Chuyển khoản chưa có cổng thanh toán tự động: hướng dẫn khách và chờ nhân viên xác nhận. *@
                 @foreach (var pending in Model.Payments.Where(p => p.Status == PaymentStatuses.Pending
-                                                                   && (p.PaymentMethod == PaymentMethods.BankTransfer || p.PaymentMethod == PaymentMethods.EWallet)
+                                                                   && p.PaymentMethod == PaymentMethods.BankTransfer
                                                                    && !cancelled))
                 {
-                    var info = Configuration[pending.PaymentMethod == PaymentMethods.BankTransfer ? "PaymentInfo:BankTransfer" : "PaymentInfo:EWallet"];
+                    var info = Configuration["PaymentInfo:BankTransfer"];
                     <div class="alert alert-warning m-3 mb-3">
                         <div class="fw-semibold mb-1">Hướng dẫn thanh toán (@PaymentMethods.Label(pending.PaymentMethod))</div>
                         @if (!string.IsNullOrWhiteSpace(info))
