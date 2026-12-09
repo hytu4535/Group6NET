@@ -7,7 +7,7 @@ using PetManagementSystem.ViewModels.Shop;
 namespace PetManagementSystem.Controllers;
 
 [Authorize]
-public class CheckoutController(ICheckoutService checkoutService) : Controller
+public class CheckoutController(ICheckoutService checkoutService, IVnPayService vnPayService) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index()
@@ -52,6 +52,23 @@ public class CheckoutController(ICheckoutService checkoutService) : Controller
         var result = await checkoutService.PlaceOrderAsync(userId.Value, input);
         if (result.Success)
         {
+            if (input.PaymentMethod == PaymentMethods.EWallet)
+            {
+                // Thanh toán VNPay: chuyển khách sang cổng thanh toán ngay sau khi tạo đơn.
+                var ip = HttpContext.Connection.RemoteIpAddress;
+                var clientIp = ip is null || System.Net.IPAddress.IsLoopback(ip) ? "127.0.0.1"
+                    : ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4().ToString() : ip.ToString();
+                var returnUrl = Url.Action("Return", "VnPay", null, Request.Scheme)!;
+                var pay = await vnPayService.CreatePaymentUrlAsync(userId.Value, result.Data, returnUrl, clientIp);
+                if (pay.Success)
+                {
+                    return Redirect(pay.Data!);
+                }
+
+                TempData["ErrorMessage"] = $"Đã tạo đơn #{result.Data} nhưng chưa thể chuyển sang VNPay: {pay.Error}. Bạn có thể thanh toán lại từ trang đơn hàng.";
+                return RedirectToAction("Details", "Order", new { id = result.Data });
+            }
+
             TempData["SuccessMessage"] = $"Đặt hàng thành công! Mã đơn hàng của bạn là #{result.Data}.";
             return RedirectToAction("Details", "Order", new { id = result.Data });
         }

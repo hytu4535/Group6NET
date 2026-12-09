@@ -92,3 +92,18 @@ public class MyInvoiceViewModel
     public decimal TaxAmount { get; set; }
     public List<MyOrderItemViewModel> Items { get; set; } = [];
 }
+
+public class VnPayResultViewModel
+{
+    public bool Success { get; set; }
+    public int OrderId { get; set; }
+    public decimal Amount { get; set; }
+    public string? TxnRef { get; set; }
+    public string? TransactionNo { get; set; }
+    public string? BankCode { get; set; }
+    public string? ResponseCode { get; set; }
+    /// <summary>Mã phản hồi IPN gửi lại VNPay (00 = đã ghi nhận).</summary>
+    public string RspCode { get; set; } = "99";
+    public string Message { get; set; } = string.Empty;
+    public bool InvalidCallback => RspCode is "97" or "01" or "04";
+}
