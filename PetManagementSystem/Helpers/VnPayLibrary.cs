@@ -12,8 +12,8 @@ public class VnPayOptions
     public string BaseUrl { get; set; } = "https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html";
     public string Version { get; set; } = "2.1.0";
     public string Locale { get; set; } = "vn";
-    /// <summary>VNBANK = thẻ ATM nội địa (dùng thẻ test NCB), VNPAYQR = quét QR, INTCARD = thẻ quốc tế. Để trống = cho khách chọn tại VNPay.</summary>
-    public string BankCode { get; set; } = "VNBANK";
+    /// <summary>Để trống = khách tự chọn tại VNPay (QR, thẻ nội địa, thẻ quốc tế, app VNPay). VNBANK = vào thẳng trang nhập thẻ nội địa.</summary>
+    public string BankCode { get; set; } = string.Empty;
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(TmnCode) && !string.IsNullOrWhiteSpace(HashSecret);
 }
