@@ -7,7 +7,8 @@ namespace PetManagementSystem.Services;
 
 public class ClientOrderService(
     IClientOrderRepository orderRepository,
-    ILogger<ClientOrderService> logger) : IClientOrderService
+    ILogger<ClientOrderService> logger,
+    IEmailService emailService) : IClientOrderService
 {
     public async Task<MyOrderListViewModel> GetOrdersAsync(int userId, MyOrdersQuery query)
     {
@@ -113,6 +114,7 @@ public class ClientOrderService(
             await orderRepository.FailPendingPaymentsAsync(orderId);
 
             await transaction.CommitAsync();
+            await emailService.SendOrderStatusChangedAsync(orderId);
             return ServiceResult.Ok();
         }
         catch (Exception ex)

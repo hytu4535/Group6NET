@@ -34,7 +34,9 @@ public sealed class CustomerDetailViewModel
     public User Customer { get; init; } = new();
     public IReadOnlyList<Pet> Pets { get; init; } = [];
     public IReadOnlyList<PetManagementSystem.Models.Appointment> Appointments { get; init; } = [];
+    public IReadOnlyList<PetHealthRecord> HealthRecords { get; init; } = [];
     public IReadOnlyList<Order> Orders { get; init; } = [];
+    public IReadOnlyList<Feedback> Feedbacks { get; init; } = [];
 }
 
 public sealed class CustomerFormViewModel

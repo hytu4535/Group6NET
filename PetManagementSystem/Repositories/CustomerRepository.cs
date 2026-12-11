@@ -91,9 +91,20 @@ public sealed class CustomerRepository(AppDbContext dbContext) : ICustomerReposi
             .OrderByDescending(appointment => appointment.AppointmentDate)
             .ThenByDescending(appointment => appointment.AppointmentTime)
             .ToListAsync();
+        var healthRecords = await dbContext.PetHealthRecords.AsNoTracking()
+            .Include(record => record.Pet)
+            .Include(record => record.Veterinarian)
+                .ThenInclude(veterinarian => veterinarian!.User)
+            .Where(record => record.Pet != null && record.Pet.UserId == id)
+            .OrderByDescending(record => record.VisitDate)
+            .ToListAsync();
         var orders = await dbContext.Orders.AsNoTracking()
             .Where(order => order.UserId == id)
             .OrderByDescending(order => order.OrderDate)
+            .ToListAsync();
+        var feedbacks = await dbContext.Feedbacks.AsNoTracking()
+            .Where(feedback => feedback.UserId == id)
+            .OrderByDescending(feedback => feedback.CreatedAt)
             .ToListAsync();
 
         return new CustomerDetailViewModel
@@ -101,7 +112,9 @@ public sealed class CustomerRepository(AppDbContext dbContext) : ICustomerReposi
             Customer = customer,
             Pets = pets,
             Appointments = appointments,
-            Orders = orders
+            HealthRecords = healthRecords,
+            Orders = orders,
+            Feedbacks = feedbacks
         };
     }
 

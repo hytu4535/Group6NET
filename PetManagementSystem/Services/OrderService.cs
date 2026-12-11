@@ -9,7 +9,8 @@ public class OrderService(
     IOrderRepository orderRepository,
     IProductRepository productRepository,
     IUserRepository userRepository,
-    IOrderBillingService billingService) : IOrderService
+    IOrderBillingService billingService,
+    IEmailService emailService) : IOrderService
 
 {
     public async Task<OrderListViewModel> GetListAsync(string? search, string? status, DateTime? from, DateTime? to, int page)
@@ -188,6 +189,7 @@ public class OrderService(
         }
 
         await orderRepository.AddAsync(order);
+        await emailService.SendOrderCreatedAsync(order.Id);
         return ServiceResult<int>.Ok(order.Id);
     }
 
@@ -240,6 +242,7 @@ public class OrderService(
         order.Note = model.Note.TrimToNull();
 
         await orderRepository.UpdateAsync(order);
+        await emailService.SendOrderStatusChangedAsync(order.Id);
         return ServiceResult.Ok();
     }
 
@@ -319,6 +322,7 @@ public class OrderService(
 
         order.Status = newStatus;
         await orderRepository.UpdateAsync(order);
+        await emailService.SendOrderStatusChangedAsync(order.Id);
 
 
         if (newStatus == OrderStatuses.Completed)

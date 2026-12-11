@@ -7,7 +7,8 @@ namespace PetManagementSystem.Services;
 
 public class AppointmentManagerService(
     AppDbContext dbContext,
-    ILogger<AppointmentManagerService> logger) : IAppointmentManagerService
+    ILogger<AppointmentManagerService> logger,
+    IEmailService emailService) : IAppointmentManagerService
 {
     public async Task<ServiceResult<Appointment>> CreateAppointmentAsync(int userId, BookingInputModel model)
     {
@@ -167,6 +168,7 @@ public class AppointmentManagerService(
 
                 // Reload with navigations
                 var createdAppointment = await GetAppointmentByIdAsync(appointment.Id, userId);
+                await emailService.SendAppointmentCreatedAsync(appointment.Id);
                 return ServiceResult<Appointment>.Ok(createdAppointment ?? appointment);
             }
             catch (Exception ex)
@@ -220,6 +222,7 @@ public class AppointmentManagerService(
 
             dbContext.Appointments.Update(appointment);
             await dbContext.SaveChangesAsync();
+            await emailService.SendAppointmentStatusChangedAsync(appointment.Id);
 
             return ServiceResult.Ok();
         }
@@ -262,6 +265,7 @@ public class AppointmentManagerService(
 
             dbContext.Appointments.Update(appointment);
             await dbContext.SaveChangesAsync();
+            await emailService.SendAppointmentStatusChangedAsync(appointment.Id);
 
             return ServiceResult.Ok();
         }

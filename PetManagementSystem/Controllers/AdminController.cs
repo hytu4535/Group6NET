@@ -19,7 +19,8 @@ namespace PetManagementSystem.Controllers
       IUserRepository userRepository,
       ICustomerService customerService,
       IDashboardService dashboardService,
-      ILogger<AdminController> logger) : Controller
+      ILogger<AdminController> logger,
+      IEmailService emailService) : Controller
 
     {
         private const long MaximumAvatarRequestBytes =
@@ -985,6 +986,7 @@ namespace PetManagementSystem.Controllers
 
             appt.Status = status;
             await context.SaveChangesAsync();
+            await emailService.SendAppointmentStatusChangedAsync(appt.Id);
 
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
