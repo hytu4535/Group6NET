@@ -10,6 +10,27 @@ namespace PetManagementSystem.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql(@"
+IF OBJECT_ID(N'dbo.pet_recognition_history', N'U') IS NULL
+BEGIN
+        CREATE TABLE [dbo].[pet_recognition_history] (
+            [id] int NOT NULL IDENTITY(1,1),
+            [staff_id] int NOT NULL,
+            [image_url] nvarchar(500) NOT NULL,
+            [selected_pet_id] int NULL,
+            [detected_species] nvarchar(50) NULL,
+            [detected_breed] nvarchar(100) NULL,
+            [top_similarity] decimal(5,4) NULL,
+            [execution_time_ms] int NULL,
+            [created_at] datetime2 NOT NULL,
+            CONSTRAINT [PK_pet_recognition_history] PRIMARY KEY ([id]),
+            CONSTRAINT [FK_pet_recognition_history_staff] FOREIGN KEY ([staff_id])
+                REFERENCES [dbo].[staff] ([id]),
+            CONSTRAINT [FK_pet_recognition_history_pet] FOREIGN KEY ([selected_pet_id])
+                REFERENCES [dbo].[pets] ([id])
+        );
+END;");
+
             migrationBuilder.AlterColumn<int>(
                 name: "staff_id",
                 table: "pet_recognition_history",

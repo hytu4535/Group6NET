@@ -1,4 +1,5 @@
 @model PetManagementSystem.ViewModels.Appointment.BookingInputModel
+@using PetManagementSystem.Services
 @{
     ViewData["Title"] = "Đặt lịch chăm sóc thú cưng";
     var pets = ViewBag.Pets as IEnumerable<PetManagementSystem.Models.Pet> ?? Enumerable.Empty<PetManagementSystem.Models.Pet>();
@@ -53,28 +54,34 @@
                     </div>
 
                     <div class="col-md-6">
-                        <label class="form-label fw-semibold">Chọn dịch vụ (Có thể chọn thêm dịch vụ riêng lẻ) <span class="text-danger">*</span></label>
-                        <div class="border rounded p-3 bg-light" style="max-height: 200px; overflow-y: auto;">
-                            @if (!services.Any())
-                            {
-                                <p class="text-muted mb-0">Hiện chưa có dịch vụ nào khả dụng.</p>
-                            }
-                            else
-                            {
-                                foreach (var service in services)
+                        <label class="form-label fw-semibold">Chọn dịch vụ <span class="text-danger">*</span></label>
+                        @foreach (var serviceType in new[] { PetManagementSystem.Models.ServiceTypes.Medical, PetManagementSystem.Models.ServiceTypes.Care })
+                        {
+                            var groupedServices = services.Where(service => service.ServiceType == serviceType).ToList();
+                            <section class="border rounded p-3 mb-3 @(serviceType == PetManagementSystem.Models.ServiceTypes.Medical ? "bg-primary-subtle" : "bg-success-subtle")">
+                                <h6 class="fw-bold mb-3">@(serviceType == PetManagementSystem.Models.ServiceTypes.Medical ? "Khám bệnh" : "Chăm sóc")</h6>
+                                @if (!groupedServices.Any())
                                 {
-                                    var isChecked = Model.ServiceIds != null && Model.ServiceIds.Contains(service.Id);
-                                    <div class="form-check mb-2">
-                                        <input class="form-check-input service-checkbox" type="checkbox" name="ServiceIds" value="@service.Id" id="service_@service.Id" @(isChecked ? "checked" : "") />
-                                        <label class="form-check-label d-flex justify-content-between" for="service_@service.Id">
-                                            <span>@service.Name (@service.DurationMinutes phút)</span>
-                                            <span class="text-success fw-bold">@service.Price.ToString("N0") VNĐ</span>
-                                        </label>
-                                    </div>
+                                    <p class="text-muted small mb-0">Chưa có dịch vụ trong nhóm này.</p>
                                 }
-                            }
-                        </div>
+                                else
+                                {
+                                    foreach (var service in groupedServices)
+                                    {
+                                        var isChecked = Model.ServiceIds != null && Model.ServiceIds.Contains(service.Id);
+                                        <div class="form-check mb-2">
+                                            <input class="form-check-input service-checkbox" type="checkbox" name="ServiceIds" value="@service.Id" id="service_@service.Id" data-service-type="@service.ServiceType" data-duration="@service.DurationMinutes" @(isChecked ? "checked" : "") />
+                                            <label class="form-check-label d-flex justify-content-between" for="service_@service.Id">
+                                                <span>@service.Name (@service.DurationMinutes phút)</span>
+                                                <span class="service-price text-success fw-bold" data-price="@service.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)">@service.Price.ToString("N0") VNĐ</span>
+                                            </label>
+                                        </div>
+                                    }
+                                }
+                            </section>
+                        }
                         <span asp-validation-for="ServiceIds" class="text-danger small"></span>
+                        <div id="additionalServiceTotal" class="fw-semibold text-success mt-2">Phí dịch vụ chọn thêm: 0 VNĐ</div>
                     </div>
 
                     <div class="col-md-6">
@@ -84,14 +91,22 @@
                     </div>
 
                     <div class="col-md-6">
-                        <label asp-for="AppointmentTime" class="form-label fw-semibold">Giờ hẹn (08:00 - 20:00) <span class="text-danger">*</span></label>
-                        <input asp-for="AppointmentTime" type="time" class="form-control" min="08:00" max="20:00" />
+                        <label asp-for="AppointmentTime" class="form-label fw-semibold">Giờ hẹn (08:00 - 11:00, 14:00 - 17:00) <span class="text-danger">*</span></label>
+                        <select id="AppointmentTime" name="AppointmentTime" class="form-select" required>
+                            <option value="">-- Chọn khung giờ --</option>
+                            @foreach (var slot in AppointmentSlotCatalog.All)
+                            {
+                                <option value="@slot.Start.ToString(@"hh\:mm")"
+                                        selected="@(Model.AppointmentTime == slot.Start ? "selected" : null)">@slot.Label</option>
+                            }
+                        </select>
                         <span asp-validation-for="AppointmentTime" class="text-danger small"></span>
+                        <div id="appointmentDuration" class="form-text"></div>
                     </div>
 
-                    <div class="col-md-6">
-                        <label asp-for="VetId" class="form-label fw-semibold">Chọn bác sĩ phụ trách (Tùy chọn)</label>
-                        <select asp-for="VetId" class="form-select">
+                    <div class="col-md-6" id="vetSelectionContainer">
+                        <label asp-for="VetId" class="form-label fw-semibold">Chọn bác sĩ phụ trách dịch vụ khám bệnh <span id="vetRequirementLabel">(Bắt buộc)</span></label>
+                        <select asp-for="VetId" class="form-select" required>
                             <option value="">-- Chọn bác sĩ --</option>
                             @foreach (var vet in veterinarians)
                             {
@@ -99,6 +114,10 @@
                             }
                         </select>
                         <span asp-validation-for="VetId" class="text-danger small"></span>
+                    </div>
+                    <div id="careVetNote" class="col-md-6 form-text d-none">Dịch vụ chăm sóc không cần chọn bác sĩ.</div>
+                    <div class="col-12">
+                        <div id="slotAvailabilityError" class="text-danger small" role="alert"></div>
                     </div>
 
                     <div class="col-12">
@@ -123,32 +142,171 @@
     <script>
         $(document).ready(function() {
             let initialServiceIds = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ServiceIds ?? new List<int>()));
+            const timeSelect = $('#AppointmentTime');
+            const allTimeOptions = timeSelect.find('option').toArray()
+                .filter(option => option.value)
+                .map(option => ({ value: option.value, label: option.text }));
+
+            function restoreTimeOptions(selectedTime) {
+                timeSelect.empty().append('<option value="">-- Chọn khung giờ --</option>');
+                allTimeOptions.forEach(function(slot) {
+                    timeSelect.append($('<option>', {
+                        value: slot.value,
+                        text: slot.label,
+                        selected: slot.value === selectedTime
+                    }));
+                });
+            }
+
+            function updateServiceRequirements() {
+                const checkedServices = $('.service-checkbox:checked');
+                const selectedPackage = $('.package-radio:checked');
+                const packageServiceTypes = selectedPackage.data('service-types') || [];
+                const hasMedicalService = checkedServices.toArray().some(function(service) {
+                    return Number($(service).data('service-type')) === 1;
+                }) || packageServiceTypes.some(function(service) {
+                    return Number(service.serviceType) === 1;
+                });
+                const hasCareService = checkedServices.toArray().some(function(service) {
+                    return Number($(service).data('service-type')) === 2;
+                }) || packageServiceTypes.some(function(service) {
+                    return Number(service.serviceType) === 2;
+                });
+                const needsVet = hasMedicalService;
+
+                const vetSelect = $('#VetId');
+                if (needsVet) {
+                    vetSelect.attr('required', 'required');
+                    vetSelect.rules('add', {
+                        required: true,
+                        messages: { required: 'Vui lòng chọn bác sĩ phụ trách.' }
+                    });
+                } else {
+                    vetSelect.removeAttr('required');
+                    vetSelect.rules('remove', 'required');
+                }
+                $('#vetRequirementLabel').text(needsVet ? '(Bắt buộc)' : '(Tùy chọn)');
+                $('#vetSelectionContainer').toggleClass('d-none', !needsVet);
+                $('#careVetNote').toggleClass('d-none', needsVet || !hasCareService);
+                if (!needsVet) {
+                    $('#VetId').val('');
+                    $('[data-valmsg-for="VetId"]').text('');
+                }
+                return needsVet;
+            }
+
+            function getSelectedDuration() {
+                const durations = new Map();
+                $('.service-checkbox:checked').each(function() {
+                    durations.set(Number(this.value), Number($(this).data('duration')) || 0);
+                });
+                const packageTypes = $('.package-radio:checked').data('service-types') || [];
+                packageTypes.forEach(service => durations.set(Number(service.serviceId), Number(service.durationMinutes) || 0));
+                return Array.from(durations.values()).reduce((sum, value) => sum + value, 0);
+            }
+
+            function renderDuration() {
+                const duration = getSelectedDuration();
+                const start = timeSelect.val();
+                if (!duration) { $('#appointmentDuration').text('Tổng thời lượng: 0 phút'); return; }
+                if (!start) { $('#appointmentDuration').text(`Tổng thời lượng: ${duration} phút`); return; }
+                const [hour, minute] = start.split(':').map(Number);
+                const end = hour * 60 + minute + duration;
+                $('#appointmentDuration').text(`Tổng thời lượng: ${duration} phút (kết thúc dự kiến lúc ${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')})`);
+            }
+
+            function updatePackageServices() {
+                const selectedPackage = $('.package-radio:checked');
+                const nextIncluded = new Set((selectedPackage.data('services') || []).map(Number));
+                const previousIncluded = window.packageIncludedServiceIds || new Set();
+
+                previousIncluded.forEach(function(serviceId) {
+                    if (!nextIncluded.has(serviceId)) {
+                        $('#service_' + serviceId).prop('disabled', false).prop('checked', false);
+                    }
+                });
+
+                $('.service-checkbox').each(function() {
+                    const serviceId = Number(this.value);
+                    const included = nextIncluded.has(serviceId);
+                    $(this).prop('disabled', included).prop('checked', included || $(this).prop('checked'));
+                    $(this).closest('.form-check').toggleClass('opacity-75', included);
+                    const price = $(this).closest('.form-check').find('.service-price');
+                    price.text(included ? '0 VNĐ (Trong combo)' : Number(price.data('price') || 0).toLocaleString('vi-VN') + ' VNĐ');
+                });
+
+                window.packageIncludedServiceIds = nextIncluded;
+                updateAdditionalServiceTotal();
+            }
+
+            function updateAdditionalServiceTotal() {
+                const included = window.packageIncludedServiceIds || new Set();
+                let total = 0;
+                $('.service-checkbox:checked').each(function() {
+                    if (!included.has(Number(this.value))) {
+                        total += Number($(this).closest('.form-check').find('.service-price').data('price')) || 0;
+                    }
+                });
+                $('#additionalServiceTotal').text('Phí dịch vụ chọn thêm: ' + total.toLocaleString('vi-VN') + ' VNĐ');
+            }
 
             function loadAvailableSlots() {
+                const needsVet = updateServiceRequirements();
+                const careOnly = $('.service-checkbox:checked').length > 0 && !needsVet;
                 const vetId = $('#VetId').val();
                 const date = $('#AppointmentDate').val();
-                const select = $('#AppointmentTime');
-                select.empty().append('<option value="">-- Chọn khung giờ --</option>');
-                if (!vetId || !date) return;
+                const selectedTime = timeSelect.val();
+                const durationMinutes = getSelectedDuration() || 60;
+                renderDuration();
+                $('#slotAvailabilityError').text('');
+                if (!date || (needsVet && !vetId)) {
+                    restoreTimeOptions(selectedTime);
+                    return;
+                }
 
-                $.get('/Appointment/AvailableSlots', { vetId: vetId, date: date }, function(slots) {
+                timeSelect.empty().append('<option value="">-- Chọn khung giờ --</option>');
+                const request = { date: date, durationMinutes: durationMinutes };
+                if (careOnly) {
+                    request.careOnly = true;
+                } else {
+                    request.vetId = vetId;
+                }
+                $.get('/Appointment/AvailableSlots', request).done(function(slots) {
                     slots.forEach(function(slot) {
-                        select.append($('<option>', {
+                        timeSelect.append($('<option>', {
                             value: slot.value,
-                            text: slot.available ? slot.label : slot.label + ' - Đã có lịch xác nhận',
-                            disabled: !slot.available
+                            text: slot.available ? slot.label : slot.label + ' - ' + (slot.reason || 'Không khả dụng'),
+                            disabled: !slot.available,
+                            selected: slot.available && slot.value === selectedTime
                         }));
                     });
+                    if (selectedTime && !slots.some(slot => slot.value === selectedTime && slot.available)) {
+                        timeSelect.val('');
+                        renderDuration();
+                        $('#slotAvailabilityError').text('Khung giờ đã chọn không còn phù hợp với thời lượng hoặc lịch hiện có. Vui lòng chọn giờ khác.');
+                    }
+                }).fail(function() {
+                    $('#slotAvailabilityError').text('Không thể tải tình trạng khung giờ. Vui lòng thử lại.');
                 });
             }
 
             $('#VetId, #AppointmentDate').on('change', loadAvailableSlots);
+            timeSelect.on('change', renderDuration);
+            $('.service-checkbox').on('change', function() {
+                updateAdditionalServiceTotal();
+                loadAvailableSlots();
+            });
 
             $('#PetId').on('change', function() {
                 let petId = $(this).val();
                 $('#petPackageContainer').hide();
                 $('#petPackagesList').empty();
                 $('#ServicePackageId').val('');
+                window.packageIncludedServiceIds = new Set();
+                $('.service-checkbox').prop('disabled', false).closest('.form-check').removeClass('opacity-75');
+                $('.service-price').each(function() {
+                    $(this).text(Number($(this).data('price') || 0).toLocaleString('vi-VN') + ' VNĐ');
+                });
                 
                 // Preserve initial pre-selected service IDs (e.g. passed via query string)
                 $('.service-checkbox').prop('checked', false);
@@ -157,6 +315,8 @@
                         $('#service_' + sId).prop('checked', true);
                     });
                 }
+                updateServiceRequirements();
+                loadAvailableSlots();
 
                 if (!petId) return;
 
@@ -169,7 +329,7 @@
 
                         res.packages.forEach(function(pkg) {
                             html += '<div class="form-check mb-2">' +
-                                '<input class="form-check-input package-radio" type="radio" name="selectedPackage" value="' + pkg.packageId + '" id="pkg_' + pkg.packageId + '" data-services=\'' + JSON.stringify(pkg.serviceIds) + '\'>' +
+                                '<input class="form-check-input package-radio" type="radio" name="selectedPackage" value="' + pkg.packageId + '" id="pkg_' + pkg.packageId + '" data-services=\'' + JSON.stringify(pkg.serviceIds) + '\' data-service-types=\'' + JSON.stringify(pkg.serviceTypes || []) + '\'>' +
                                 '<label class="form-check-label fw-semibold text-success" for="pkg_' + pkg.packageId + '">' + pkg.packageName + '</label>' +
                                 '</div>';
                         });
@@ -188,17 +348,13 @@
             $(document).on('change', '.package-radio', function() {
                 let packageId = $(this).val();
                 $('#ServicePackageId').val(packageId);
-
-                if (packageId) {
-                    let serviceIds = $(this).data('services');
-                    if (serviceIds && serviceIds.length > 0) {
-                        serviceIds.forEach(function(sId) {
-                            $('#service_' + sId).prop('checked', true);
-                        });
-                    }
-                }
+                updatePackageServices();
+                loadAvailableSlots();
             });
 
+            updateAdditionalServiceTotal();
+            updateServiceRequirements();
+            loadAvailableSlots();
             if ($('#PetId').val()) {
                 $('#PetId').trigger('change');
             }

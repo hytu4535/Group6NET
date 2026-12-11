@@ -46,28 +46,26 @@ public class AppointmentController(
     }
 
     [HttpGet("/Appointment/AvailableSlots")]
-    public async Task<IActionResult> AvailableSlots(int vetId, DateTime date)
+    public async Task<IActionResult> AvailableSlots(int? vetId, DateTime date, bool careOnly = false, int durationMinutes = 60)
     {
-        if (vetId <= 0 || date.Date < DateTime.Today)
-        {
-            return Json(Array.Empty<object>());
-        }
-
-        var confirmedTimes = await dbContext.Appointments
-            .Where(a => a.VetId == vetId &&
-                        a.AppointmentDate.Date == date.Date &&
-                        a.Status == Models.AppointmentStatus.Confirmed)
-            .Select(a => a.AppointmentTime)
+        if (date.Date < DateTime.Today || (!careOnly && vetId is not > 0)) return Json(Array.Empty<object>());
+        durationMinutes = Math.Max(1, durationMinutes);
+        var appointments = await dbContext.Appointments
+            .Where(a => a.AppointmentDate.Date == date.Date &&
+                (a.Status == Models.AppointmentStatus.Pending || a.Status == Models.AppointmentStatus.Confirmed))
             .ToListAsync();
 
-        return Json(AppointmentSlotCatalog.All.Select(slot => new
+        return Json(AppointmentSlotCatalog.All.Select(slot =>
         {
-            value = slot.Start.ToString(@"hh\:mm"),
-            label = slot.Label,
-            available = !confirmedTimes.Contains(slot.Start)
+            var fits = AppointmentTimeRules.FitsInShift(slot.Start, durationMinutes);
+            var end = slot.Start.Add(TimeSpan.FromMinutes(durationMinutes));
+            var overlaps = appointments.Where(a => AppointmentTimeRules.Overlaps(slot.Start, end, a.AppointmentTime, a.EndTime)).ToList();
+            var reason = !fits ? "Vượt ca làm việc" : careOnly
+                ? overlaps.Count(a => a.VetId == null) >= AppointmentSlotCatalog.CareSlotCapacity ? "Kín lịch chăm sóc" : null
+                : overlaps.Any(a => a.VetId == vetId && a.Status == Models.AppointmentStatus.Confirmed) ? "Bác sĩ đã có lịch" : null;
+            return new { value = slot.Start.ToString(@"hh\:mm"), label = slot.Label, available = reason == null, reason };
         }));
     }
-
     [HttpGet("/Appointment/Create")]
     public IActionResult Create(int? serviceId, int? packageId, int? servicePackageId)
     {
@@ -116,7 +114,8 @@ public class AppointmentController(
 
         var activePps = await dbContext.PetPackages
             .Include(pp => pp.ServicePackage)
-                .ThenInclude(sp => sp.ServicePackageServices)
+                .ThenInclude(sp => sp!.ServicePackageServices)
+                    .ThenInclude(sps => sps!.Service)
             .Where(pp => pp.PetId == petId && pp.Status == 1 && pp.EndDate >= DateTime.Now)
             .ToListAsync();
 
@@ -128,7 +127,11 @@ public class AppointmentController(
         var packages = activePps.Select(pp => new {
             packageId = pp.PackageId,
             packageName = pp.ServicePackage?.Name ?? "Gói dịch vụ",
-            serviceIds = pp.ServicePackage?.ServicePackageServices?.Select(sps => sps.ServiceId).ToList() ?? new List<int>()
+            serviceIds = pp.ServicePackage?.ServicePackageServices?.Select(sps => sps.ServiceId).ToList() ?? new List<int>(),
+            serviceTypes = pp.ServicePackage?.ServicePackageServices?
+                .Where(sps => sps.Service != null)
+                .Select(sps => new { serviceId = sps.ServiceId, serviceType = sps.Service!.ServiceType, durationMinutes = sps.Service.DurationMinutes })
+                .ToList()
         }).ToList();
 
         return Json(new {
@@ -136,16 +139,18 @@ public class AppointmentController(
             packageId = activePps.First().PackageId,
             packageName = activePps.First().ServicePackage?.Name,
             serviceIds = activePps.First().ServicePackage?.ServicePackageServices?.Select(sps => sps.ServiceId).ToList() ?? new List<int>(),
+            serviceTypes = activePps.First().ServicePackage?.ServicePackageServices?
+                .Where(sps => sps.Service != null)
+                .Select(sps => new { serviceId = sps.ServiceId, serviceType = sps.Service!.ServiceType, durationMinutes = sps.Service.DurationMinutes })
+                .ToList(),
             packages = packages
         });
     }
 
     [HttpGet("/Appointment/MyAppointments")]
-    public async Task<IActionResult> MyAppointments()
+    public IActionResult MyAppointments(int? kind)
     {
-        var userId = GetCurrentUserId();
-        var appointments = await appointmentService.GetAppointmentsByUserAsync(userId);
-        return View("~/Views/Account/MyAppointments.cshtml", appointments);
+        return RedirectToAction("MyAppointments", "Account", new { kind });
     }
 
     [HttpGet("/Appointment/Details/{id}")]
@@ -171,15 +176,18 @@ public class AppointmentController(
         return View(appointment);
     }
 
-    [HttpPost("/Appointment/Cancel/{id}")]
+    [HttpPost("/Appointment/Cancel/{id:int}")]
+    [HttpPost("/Appointment/Cancel")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Cancel(int id, string cancelReason)
+    public async Task<IActionResult> Cancel(int id, string cancelReason, bool returnToMyAppointments = false)
     {
         var userId = GetCurrentUserId();
         if (string.IsNullOrWhiteSpace(cancelReason))
         {
             TempData["ErrorMessage"] = "Vui lòng nhập lý do hủy lịch hẹn.";
-            return RedirectToAction(nameof(Details), new { id });
+            return returnToMyAppointments
+                ? RedirectToAction(nameof(MyAppointments))
+                : RedirectToAction(nameof(Details), new { id });
         }
 
         var result = await appointmentService.CancelAppointmentAsync(userId, id, cancelReason, "User");
@@ -192,6 +200,8 @@ public class AppointmentController(
             TempData["SuccessMessage"] = "Hủy lịch hẹn thành công.";
         }
 
-        return RedirectToAction(nameof(Details), new { id });
+        return returnToMyAppointments
+            ? RedirectToAction(nameof(MyAppointments))
+            : RedirectToAction(nameof(Details), new { id });
     }
 }

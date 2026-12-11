@@ -180,6 +180,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Description).HasColumnName("description").IsUnicode(true);
             entity.Property(e => e.Price).HasColumnName("price").HasColumnType("decimal(10,2)");
             entity.Property(e => e.DurationMinutes).HasColumnName("duration_minutes");
+            entity.Property(e => e.ServiceType).HasColumnName("service_type").HasDefaultValue(ServiceTypes.Medical);
             entity.Property(e => e.ImageUrl).HasColumnName("image_url");
             entity.Property(e => e.Status).HasColumnName("status");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
@@ -249,6 +250,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.VetId).HasColumnName("vet_id");
             entity.Property(e => e.AppointmentDate).HasColumnName("appointment_date").HasColumnType("date");
             entity.Property(e => e.AppointmentTime).HasColumnName("appointment_time");
+            entity.Property(e => e.DurationMinutes).HasColumnName("duration_minutes").HasDefaultValue(60);
             entity.Property(e => e.Reason).HasColumnName("reason");
             entity.Property(e => e.Status).HasColumnName("status");
 

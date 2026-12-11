@@ -1,4 +1,5 @@
 @model List<PetManagementSystem.Models.Service>
+@using PetManagementSystem.Models
 @{
     Layout = "_AdminLayout";
 }
@@ -40,7 +41,15 @@
                     <option value="0" selected="@(ViewBag.SelectedStatus is byte inactiveStatus && inactiveStatus == 0)">Ngừng hoạt động</option>
                 </select>
             </div>
-            <div class="col-md-9 d-flex justify-content-end gap-2">
+            <div class="col-md-3">
+                <label for="serviceTypeFilter" class="form-label">Loại dịch vụ</label>
+                <select id="serviceTypeFilter" name="serviceType" class="form-select">
+                    <option value="">Tất cả loại</option>
+                    <option value="@ServiceTypes.Medical" selected="@(ViewBag.SelectedServiceType is byte medicalType && medicalType == ServiceTypes.Medical)">@ServiceTypes.Label(ServiceTypes.Medical)</option>
+                    <option value="@ServiceTypes.Care" selected="@(ViewBag.SelectedServiceType is byte careType && careType == ServiceTypes.Care)">@ServiceTypes.Label(ServiceTypes.Care)</option>
+                </select>
+            </div>
+            <div class="col-md-6 d-flex justify-content-end gap-2">
                 <a asp-action="Services" class="btn btn-outline-secondary">Xóa bộ lọc</a>
                 <button type="submit" class="btn btn-outline-primary"><i class="bi bi-funnel me-1"></i>Lọc</button>
             </div>
@@ -66,6 +75,7 @@
                         <th>Mô tả</th>
                         <th>Giá</th>
                         <th>Thời lượng</th>
+                        <th>Loại</th>
                         <th>Trạng thái</th>
                         <th class="text-end">Thao tác</th>
                     </tr>
@@ -82,6 +92,7 @@
                                 <td>@item.Description</td>
                                 <td class="text-primary fw-bold">@item.Price.ToString("N0") đ</td>
                                 <td>@item.DurationMinutes phút</td>
+                                <td><span class="badge @ServiceTypes.Badge(item.ServiceType)">@ServiceTypes.Label(item.ServiceType)</span></td>
                                 <td>
                                     @if (item.Status == 1)
                                     {
@@ -94,7 +105,7 @@
                                 </td>
                                 <td class="text-end">
                                     <div class="d-flex gap-1 justify-content-end">
-                                        <button class="btn btn-sm btn-outline-primary" title="Sửa" onclick="editService(@item.Id, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(item.Name))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(item.Description ?? ""))', @item.Price, @item.DurationMinutes, @item.Status)">
+                                        <button class="btn btn-sm btn-outline-primary" title="Sửa" onclick="editService(@item.Id, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(item.Name))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(item.Description ?? ""))', @item.Price, @item.DurationMinutes, @item.Status, @item.ServiceType)">
                                             <i class="bi bi-pencil-square"></i>
                                         </button>
                                         <form asp-action="DeleteService" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa dịch vụ này?');">
@@ -109,9 +120,9 @@
                     else
                     {
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">
+                            <td colspan="8" class="text-center text-muted py-4">
                                 @(ViewBag.Search != null || ViewBag.MinPrice != null || ViewBag.MaxPrice != null ||
-                                    ViewBag.MinDuration != null || ViewBag.MaxDuration != null || ViewBag.SelectedStatus != null
+                                    ViewBag.MinDuration != null || ViewBag.MaxDuration != null || ViewBag.SelectedStatus != null || ViewBag.SelectedServiceType != null
                                     ? "Không tìm thấy dịch vụ phù hợp với bộ lọc."
                                     : "Chưa có dịch vụ nào trong hệ thống.")
                             </td>
@@ -158,6 +169,15 @@
                         </div>
                     </div>
                     <div class="mb-3">
+                        <label class="form-label" for="ServiceType">Loại dịch vụ <span class="text-danger">*</span></label>
+                        <select class="form-select" id="ServiceType" name="ServiceType" required>
+                            <option value="">-- Chọn loại dịch vụ --</option>
+                            <option value="@ServiceTypes.Medical">@ServiceTypes.Label(ServiceTypes.Medical)</option>
+                            <option value="@ServiceTypes.Care">@ServiceTypes.Label(ServiceTypes.Care)</option>
+                        </select>
+                        <span class="text-danger small" data-valmsg-for="ServiceType" data-valmsg-replace="true"></span>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label">Trạng thái</label>
                         <select class="form-select" id="ServiceStatus" name="Status">
                             <option value="1">Hoạt động</option>
@@ -193,11 +213,12 @@
             $('#serviceId').val(0);
             $('#serviceForm')[0].reset();
             $('#ServiceStatus').val('1');
+            $('#ServiceType').val('');
             $('#serviceModalTitle').text('Tạo dịch vụ mới');
             resetServiceValidation();
         }
 
-        function editService(id, name, desc, price, duration, status) {
+        function editService(id, name, desc, price, duration, status, serviceType) {
             $('#serviceForm').attr('action', '/Admin/SaveService');
             $('#serviceId').val(id);
             $('#ServiceName').val(name);
@@ -205,6 +226,7 @@
             $('#ServicePrice').val(price);
             $('#ServiceDuration').val(duration);
             $('#ServiceStatus').val(status);
+            $('#ServiceType').val(serviceType);
             $('#serviceModalTitle').text('Cập nhật dịch vụ');
             resetServiceValidation();
             new bootstrap.Modal('#serviceModal').show();
@@ -218,7 +240,8 @@
                 rules: {
                     Name: { required: true, maxlength: 255 },
                     Price: { required: true, number: true, min: 0, max: 1000000000, step: 1000 },
-                    DurationMinutes: { required: true, digits: true, range: [1, 10000] }
+                    DurationMinutes: { required: true, digits: true, range: [1, 10000] },
+                    ServiceType: { required: true, range: [1, 2] }
                 },
                 messages: {
                     Name: {
@@ -236,6 +259,10 @@
                         required: 'Vui lòng nhập thời lượng dịch vụ.',
                         digits: 'Thời lượng dịch vụ phải là số nguyên.',
                         range: 'Thời lượng dịch vụ phải từ 1 đến 10.000 phút.'
+                    },
+                    ServiceType: {
+                        required: 'Vui lòng chọn loại dịch vụ.',
+                        range: 'Vui lòng chọn loại dịch vụ hợp lệ.'
                     }
                 },
                 errorPlacement: function(error, element) {

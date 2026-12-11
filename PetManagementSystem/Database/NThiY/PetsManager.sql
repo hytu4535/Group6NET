@@ -1057,6 +1057,7 @@ CREATE TABLE [dbo].[services](
 	[description] [nvarchar](max) NULL,
 	[price] [decimal](10, 2) NOT NULL,
 	[duration_minutes] [int] NOT NULL,
+	[service_type] [tinyint] NOT NULL CONSTRAINT [DF_services_service_type] DEFAULT ((1)),
 	[image_url] [varchar](max) NULL,
 	[status] [tinyint] NOT NULL,
 	[created_at] [datetime] NULL,
@@ -1526,11 +1527,11 @@ SET IDENTITY_INSERT [dbo].[service_packages] OFF
 GO
 SET IDENTITY_INSERT [dbo].[services] ON 
 
-INSERT [dbo].[services] ([id], [name], [description], [price], [duration_minutes], [image_url], [status], [created_at]) VALUES (1, N'Khám tổng quát', N'Khám sức khỏe cơ bản', CAST(150000.00 AS Decimal(10, 2)), 30, N'service-general.jpg', 1, CAST(N'2026-09-17T21:27:35.647' AS DateTime))
-INSERT [dbo].[services] ([id], [name], [description], [price], [duration_minutes], [image_url], [status], [created_at]) VALUES (2, N'Tiêm phòng', N'Tiêm phòng định kỳ', CAST(200000.00 AS Decimal(10, 2)), 20, N'service-vaccine.jpg', 1, CAST(N'2026-09-17T21:27:35.647' AS DateTime))
-INSERT [dbo].[services] ([id], [name], [description], [price], [duration_minutes], [image_url], [status], [created_at]) VALUES (3, N'Tắm rửa', N'Vệ sinh và tắm rửa thú cưng', CAST(120000.00 AS Decimal(10, 2)), 45, N'service-grooming.jpg', 1, CAST(N'2026-09-17T21:27:35.647' AS DateTime))
-INSERT [dbo].[services] ([id], [name], [description], [price], [duration_minutes], [image_url], [status], [created_at]) VALUES (4, N'Cắt tỉa lông', N'Cắt tỉa lông cơ bản', CAST(180000.00 AS Decimal(10, 2)), 60, N'service-trim.jpg', 1, CAST(N'2026-09-17T21:27:35.647' AS DateTime))
-INSERT [dbo].[services] ([id], [name], [description], [price], [duration_minutes], [image_url], [status], [created_at]) VALUES (5, N'Siêu âm', N'Siêu âm chẩn đoán', CAST(350000.00 AS Decimal(10, 2)), 40, N'service-ultrasound.jpg', 1, CAST(N'2026-09-17T21:27:35.647' AS DateTime))
+INSERT [dbo].[services] ([id], [name], [description], [price], [duration_minutes], [service_type], [image_url], [status], [created_at]) VALUES (1, N'Khám tổng quát', N'Khám sức khỏe cơ bản', CAST(150000.00 AS Decimal(10, 2)), 30, 1, N'service-general.jpg', 1, CAST(N'2026-09-17T21:27:35.647' AS DateTime))
+INSERT [dbo].[services] ([id], [name], [description], [price], [duration_minutes], [service_type], [image_url], [status], [created_at]) VALUES (2, N'Tiêm phòng', N'Tiêm phòng định kỳ', CAST(200000.00 AS Decimal(10, 2)), 20, 1, N'service-vaccine.jpg', 1, CAST(N'2026-09-17T21:27:35.647' AS DateTime))
+INSERT [dbo].[services] ([id], [name], [description], [price], [duration_minutes], [service_type], [image_url], [status], [created_at]) VALUES (3, N'Tắm rửa', N'Vệ sinh và tắm rửa thú cưng', CAST(120000.00 AS Decimal(10, 2)), 45, 2, N'service-grooming.jpg', 1, CAST(N'2026-09-17T21:27:35.647' AS DateTime))
+INSERT [dbo].[services] ([id], [name], [description], [price], [duration_minutes], [service_type], [image_url], [status], [created_at]) VALUES (4, N'Cắt tỉa lông', N'Cắt tỉa lông cơ bản', CAST(180000.00 AS Decimal(10, 2)), 60, 2, N'service-trim.jpg', 1, CAST(N'2026-09-17T21:27:35.647' AS DateTime))
+INSERT [dbo].[services] ([id], [name], [description], [price], [duration_minutes], [service_type], [image_url], [status], [created_at]) VALUES (5, N'Siêu âm', N'Siêu âm chẩn đoán', CAST(350000.00 AS Decimal(10, 2)), 40, 1, N'service-ultrasound.jpg', 1, CAST(N'2026-09-17T21:27:35.647' AS DateTime))
 SET IDENTITY_INSERT [dbo].[services] OFF
 GO
 SET IDENTITY_INSERT [dbo].[staff] ON 

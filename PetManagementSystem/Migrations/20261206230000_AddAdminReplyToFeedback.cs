@@ -12,12 +12,7 @@ public partial class AddAdminReplyToFeedback : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AddColumn<string>(
-            name: "admin_reply",
-            table: "feedbacks",
-            type: "nvarchar(2000)",
-            maxLength: 2000,
-            nullable: true);
+        migrationBuilder.Sql("IF COL_LENGTH(N'dbo.feedbacks', N'admin_reply') IS NULL ALTER TABLE [dbo].[feedbacks] ADD [admin_reply] nvarchar(2000) NULL;");
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)

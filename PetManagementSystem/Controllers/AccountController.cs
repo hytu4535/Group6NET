@@ -582,21 +582,70 @@ namespace PetManagementSystem.Controllers
 
         [Authorize(Roles = "member")]
         [HttpGet("/Account/MyAppointments")]
-        public async Task<IActionResult> MyAppointments()
+        public async Task<IActionResult> MyAppointments(int? kind)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-            var appointments = await _dbContext.Appointments
+            kind = kind == AppointmentKinds.Medical || kind == AppointmentKinds.Care ? kind : null;
+
+            var query = _dbContext.Appointments
+                .AsNoTracking()
                 .Where(a => a.UserId == userId)
                 .Include(a => a.Pet)
                 .Include(a => a.Veterinarian)
                     .ThenInclude(v => v!.User)
+                .Include(a => a.AppointmentServices)
+                    .ThenInclude(appointmentService => appointmentService.Service)
+                .AsQueryable();
+
+            if (kind == AppointmentKinds.Medical)
+            {
+                query = query.Where(a =>
+                    !a.AppointmentServices.Any(appointmentService =>
+                        appointmentService.Service != null &&
+                        appointmentService.Service.ServiceType == ServiceTypes.Care) ||
+                    a.AppointmentServices.Any(appointmentService =>
+                        appointmentService.Service != null &&
+                        appointmentService.Service.ServiceType != ServiceTypes.Care));
+            }
+            else if (kind == AppointmentKinds.Care)
+            {
+                query = query.Where(a =>
+                    a.AppointmentServices.Any(appointmentService =>
+                        appointmentService.Service != null &&
+                        appointmentService.Service.ServiceType == ServiceTypes.Care) &&
+                    !a.AppointmentServices.Any(appointmentService =>
+                        appointmentService.Service != null &&
+                        appointmentService.Service.ServiceType != ServiceTypes.Care));
+            }
+
+            var appointments = await query
                 .OrderByDescending(a => a.AppointmentDate)
                 .ThenByDescending(a => a.AppointmentTime)
                 .ToListAsync();
 
+            ViewBag.SelectedKind = kind;
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
-                return JsonResponse(true, "Danh sách lịch hẹn lấy thành công.", appointments);
+                var appointmentData = appointments.Select(appointment => new
+                {
+                    appointment.Id,
+                    appointment.PetId,
+                    appointment.UserId,
+                    appointment.VetId,
+                    appointment.ServicePackageId,
+                    appointment.AppointmentDate,
+                    appointment.AppointmentTime,
+                    appointment.Reason,
+                    appointment.Status,
+                    appointment.CancelledBy,
+                    appointment.CancelReason,
+                    kind = appointment.GetKind(),
+                    appointment.Pet,
+                    appointment.User,
+                    appointment.Veterinarian,
+                    appointment.Vet
+                });
+                return JsonResponse(true, "Danh sách lịch hẹn lấy thành công.", appointmentData);
             }
             return View(appointments);
         }

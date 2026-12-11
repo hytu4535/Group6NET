@@ -4,15 +4,23 @@ public sealed record AppointmentSlot(TimeSpan Start, TimeSpan End, string Label)
 
 public static class AppointmentSlotCatalog
 {
-    public static IReadOnlyList<AppointmentSlot> All { get; } =
-    [
-        new(new TimeSpan(8, 0, 0), new TimeSpan(9, 0, 0), "08:00 - 09:00"),
-        new(new TimeSpan(9, 0, 0), new TimeSpan(10, 0, 0), "09:00 - 10:00"),
-        new(new TimeSpan(10, 0, 0), new TimeSpan(11, 0, 0), "10:00 - 11:00"),
-        new(new TimeSpan(14, 0, 0), new TimeSpan(15, 0, 0), "14:00 - 15:00"),
-        new(new TimeSpan(15, 0, 0), new TimeSpan(16, 0, 0), "15:00 - 16:00"),
-        new(new TimeSpan(16, 0, 0), new TimeSpan(17, 0, 0), "16:00 - 17:00")
-    ];
+    public const int CareSlotCapacity = 3;
+
+    public static IReadOnlyList<(TimeSpan Start, TimeSpan End)> Shifts { get; } = new[]
+    {
+        (new TimeSpan(8, 0, 0), new TimeSpan(11, 0, 0)),
+        (new TimeSpan(14, 0, 0), new TimeSpan(17, 0, 0))
+    };
+
+    public static IReadOnlyList<AppointmentSlot> All { get; } = Shifts
+        .SelectMany(shift => Enumerable.Range((int)shift.Start.TotalHours, (int)(shift.End - shift.Start).TotalHours))
+        .Select(hour =>
+        {
+            var start = TimeSpan.FromHours(hour);
+            var end = start.Add(TimeSpan.FromHours(1));
+            return new AppointmentSlot(start, end, $"{start:hh\\:mm} - {end:hh\\:mm}");
+        })
+        .ToArray();
 
     public static bool IsValid(TimeSpan time) => All.Any(slot => slot.Start == time);
 
