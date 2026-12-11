@@ -80,8 +80,55 @@
                                 <td>@item.ItemCount</td>
                                 <td>@CommerceFormat.Money(item.TotalAmount)</td>
                                 <td><span class="badge @OrderStatuses.Badge(item.Status)">@OrderStatuses.Label(item.Status)</span></td>
-                                <td class="text-end">
-                                    <a class="btn btn-sm btn-outline-secondary" asp-action="OrderDetails" asp-route-id="@item.Id">Chi tiết</a>
+                                <td class="text-end text-nowrap">
+                                    <a class="btn btn-sm btn-outline-info" asp-action="OrderDetails" asp-route-id="@item.Id" title="Chi tiết" aria-label="Chi tiết đơn hàng #@item.Id"><i class="bi bi-eye"></i></a>
+                                    @if (User.HasPermission("orders.update"))
+                                    {
+                                        @if (item.Status == OrderStatuses.Pending)
+                                        {
+                                            <form asp-action="ChangeOrderStatus" method="post" class="d-inline" onsubmit="return confirm('Xác nhận đơn hàng #@item.Id?');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@item.Id" />
+                                                <input type="hidden" name="status" value="@OrderStatuses.Confirmed" />
+                                                <button type="submit" class="btn btn-sm btn-outline-success" title="Xác nhận đơn" aria-label="Xác nhận đơn hàng #@item.Id"><i class="bi bi-check-circle"></i></button>
+                                            </form>
+                                            <form asp-action="ChangeOrderStatus" method="post" class="d-inline" onsubmit="return confirm('Hủy đơn hàng #@item.Id?');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@item.Id" />
+                                                <input type="hidden" name="status" value="@OrderStatuses.Cancelled" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Hủy đơn" aria-label="Hủy đơn hàng #@item.Id"><i class="bi bi-x-circle"></i></button>
+                                            </form>
+                                        }
+                                        else if (item.Status == OrderStatuses.Confirmed)
+                                        {
+                                            <form asp-action="ChangeOrderStatus" method="post" class="d-inline" onsubmit="return confirm('Chuyển đơn hàng #@item.Id sang đang giao?');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@item.Id" />
+                                                <input type="hidden" name="status" value="@OrderStatuses.Shipping" />
+                                                <button type="submit" class="btn btn-sm btn-outline-primary" title="Bắt đầu giao" aria-label="Bắt đầu giao đơn hàng #@item.Id"><i class="bi bi-truck"></i></button>
+                                            </form>
+                                            <form asp-action="ChangeOrderStatus" method="post" class="d-inline" onsubmit="return confirm('Hủy đơn hàng #@item.Id?');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@item.Id" />
+                                                <input type="hidden" name="status" value="@OrderStatuses.Cancelled" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Hủy đơn" aria-label="Hủy đơn hàng #@item.Id"><i class="bi bi-x-circle"></i></button>
+                                            </form>
+                                        }
+                                        else if (item.Status == OrderStatuses.Shipping)
+                                        {
+                                            <form asp-action="ChangeOrderStatus" method="post" class="d-inline" onsubmit="return confirm('Đánh dấu đơn hàng #@item.Id đã hoàn tất?');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@item.Id" />
+                                                <input type="hidden" name="status" value="@OrderStatuses.Completed" />
+                                                <button type="submit" class="btn btn-sm btn-outline-success" title="Hoàn tất đơn" aria-label="Hoàn tất đơn hàng #@item.Id"><i class="bi bi-check2-circle"></i></button>
+                                            </form>
+                                        }
+
+                                        @if (item.Status == OrderStatuses.Pending || item.Status == OrderStatuses.Confirmed)
+                                        {
+                                            <a class="btn btn-sm btn-outline-primary" asp-action="EditOrder" asp-route-id="@item.Id" title="Sửa thông tin giao hàng" aria-label="Sửa thông tin giao hàng đơn hàng #@item.Id"><i class="bi bi-pencil-square"></i></a>
+                                        }
+                                    }
                                 </td>
                             </tr>
                         }

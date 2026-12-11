@@ -19,7 +19,8 @@ namespace PetManagementSystem.Controllers
       IUserRepository userRepository,
       ICustomerService customerService,
       IDashboardService dashboardService,
-      ILogger<AdminController> logger) : Controller
+      ILogger<AdminController> logger,
+      IEmailService emailService) : Controller
 
     {
         private const long MaximumAvatarRequestBytes =
@@ -400,7 +401,8 @@ namespace PetManagementSystem.Controllers
             decimal? maxPrice,
             int? minDuration,
             int? maxDuration,
-            byte? status)
+            byte? status,
+            byte? serviceType)
         {
             SetNav("Quản lý Dịch vụ", "Services", "ServiceMedical");
             var query = context.Services.AsNoTracking().AsQueryable();
@@ -431,6 +433,10 @@ namespace PetManagementSystem.Controllers
             {
                 query = query.Where(service => service.Status == status.Value);
             }
+            if (serviceType.HasValue)
+            {
+                query = query.Where(service => service.ServiceType == serviceType.Value);
+            }
 
             var services = await query.OrderBy(service => service.Name).ToListAsync();
             ViewBag.Search = search;
@@ -439,6 +445,7 @@ namespace PetManagementSystem.Controllers
             ViewBag.MinDuration = minDuration;
             ViewBag.MaxDuration = maxDuration;
             ViewBag.SelectedStatus = status;
+            ViewBag.SelectedServiceType = serviceType;
             return View(services);
         }
 
@@ -454,6 +461,7 @@ namespace PetManagementSystem.Controllers
                 }
                 SetNav("Quản lý Dịch vụ", "Services", "ServiceMedical");
                 var services = await context.Services.AsNoTracking().ToListAsync();
+                ViewBag.SelectedServiceType = null;
                 ViewBag.ShowModal = "serviceModal";
                 return View("Services", services);
             }
@@ -473,6 +481,7 @@ namespace PetManagementSystem.Controllers
                     existing.Description = model.Description;
                     existing.Price = model.Price;
                     existing.DurationMinutes = model.DurationMinutes;
+                    existing.ServiceType = model.ServiceType;
                     existing.Status = model.Status;
                     TempData["Success"] = "Cập nhật dịch vụ thành công!";
                 }
@@ -754,6 +763,7 @@ namespace PetManagementSystem.Controllers
             var activePp = await context.PetPackages
                 .Include(pp => pp.ServicePackage)
                     .ThenInclude(package => package!.ServicePackageServices)
+                        .ThenInclude(servicePackageService => servicePackageService.Service)
                 .AsNoTracking()
                 .FirstOrDefaultAsync(pp =>
                     pp.PetId == petId &&
@@ -772,7 +782,15 @@ namespace PetManagementSystem.Controllers
                 packageName = activePp.ServicePackage?.Name,
                 serviceIds = activePp.ServicePackage?.ServicePackageServices?
                     .Select(servicePackageService => servicePackageService.ServiceId)
-                    .ToArray() ?? Array.Empty<int>()
+                    .ToArray() ?? Array.Empty<int>(),
+                serviceTypes = activePp.ServicePackage?.ServicePackageServices?
+                    .Where(servicePackageService => servicePackageService.Service != null)
+                    .Select(servicePackageService => new
+                    {
+                        serviceId = servicePackageService.ServiceId,
+                        serviceType = servicePackageService.Service!.ServiceType
+                    })
+                    .ToArray()
             });
         }
 
@@ -822,7 +840,7 @@ namespace PetManagementSystem.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Appointments(int? petId, int? packageId, int? status, string? search, string? sortOrder)
+        public async Task<IActionResult> Appointments(int? petId, int? packageId, int? status, int? kind, string? search, string? sortOrder)
         {
             SetNav("Quản lý Lịch hẹn", "Appointments", "ServiceMedical");
             sortOrder = string.Equals(sortOrder, "oldest", StringComparison.OrdinalIgnoreCase) ? "oldest" : "newest";
@@ -855,6 +873,25 @@ namespace PetManagementSystem.Controllers
                 query = query.Where(a => a.Status == status.Value);
             }
 
+            if (kind == AppointmentKinds.Medical)
+            {
+                query = query.Where(a =>
+                    a.AppointmentServices.Any(service => service.Service != null && service.Service.ServiceType == ServiceTypes.Medical) &&
+                    !a.AppointmentServices.Any(service => service.Service != null && service.Service.ServiceType == ServiceTypes.Care));
+            }
+            else if (kind == AppointmentKinds.Care)
+            {
+                query = query.Where(a =>
+                    a.AppointmentServices.Any(service => service.Service != null && service.Service.ServiceType == ServiceTypes.Care) &&
+                    !a.AppointmentServices.Any(service => service.Service != null && service.Service.ServiceType == ServiceTypes.Medical));
+            }
+            else if (kind == AppointmentKinds.Mixed)
+            {
+                query = query.Where(a =>
+                    a.AppointmentServices.Any(service => service.Service != null && service.Service.ServiceType == ServiceTypes.Medical) &&
+                    a.AppointmentServices.Any(service => service.Service != null && service.Service.ServiceType == ServiceTypes.Care));
+            }
+
             if (!string.IsNullOrWhiteSpace(search))
             {
                 var s = search.Trim().ToLower();
@@ -874,6 +911,7 @@ namespace PetManagementSystem.Controllers
             ViewBag.SelectedPetId = petId;
             ViewBag.SelectedPackageId = packageId;
             ViewBag.SelectedStatus = status;
+            ViewBag.SelectedKind = kind;
             ViewBag.Search = search;
             ViewBag.SelectedSortOrder = sortOrder;
             ViewBag.Veterinarians = await context.Veterinarians.Include(v => v.User).AsNoTracking().ToListAsync();
@@ -897,12 +935,9 @@ namespace PetManagementSystem.Controllers
                 return RedirectToAction(nameof(Appointments));
             }
 
-            var canAdvance =
-                appt.Status == AppointmentStatus.Pending && status == AppointmentStatus.Confirmed ||
-                appt.Status == AppointmentStatus.Confirmed && status == AppointmentStatus.Completed;
-            if (!canAdvance)
+            if (!AppointmentStatus.CanTransition(appt.Status, status))
             {
-                const string errorMessage = "Không thể chuyển trạng thái lịch hẹn lùi hoặc bỏ qua bước.";
+                const string errorMessage = "Không thể chuyển trạng thái lịch hẹn lùi hoặc bỏ qua bước. Chỉ lịch chờ xác nhận được xác nhận/hủy; lịch đã xác nhận mới được hoàn thành.";
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
                 {
                     return Json(new { success = false, message = errorMessage });
@@ -911,10 +946,36 @@ namespace PetManagementSystem.Controllers
                 return RedirectToAction(nameof(Appointments));
             }
 
+            if (status == AppointmentStatus.Confirmed && appt.VetId.HasValue) {
+                var others = await context.Appointments.Where(a => a.Id != appt.Id && a.VetId == appt.VetId && a.AppointmentDate.Date == appt.AppointmentDate.Date && a.Status == AppointmentStatus.Confirmed).ToListAsync();
+                if (others.Any(a => AppointmentTimeRules.Overlaps(appt.AppointmentTime, appt.EndTime, a.AppointmentTime, a.EndTime))) {
+                    const string errorMessage = "Bác sĩ đã có lịch đã xác nhận trong khoảng thời gian này.";
+                    if (Request.Headers["X-Requested-With"] == "XMLHttpRequest") return Json(new { success = false, message = errorMessage });
+                    TempData["Error"] = errorMessage; return RedirectToAction(nameof(Appointments));
+                }
+            }
+            else if (status == AppointmentStatus.Confirmed && appt.VetId == null)
+            {
+                var overlappingCare = await context.Appointments
+                    .Where(a => a.Id != appt.Id && a.VetId == null &&
+                        a.AppointmentDate.Date == appt.AppointmentDate.Date &&
+                        (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed))
+                    .ToListAsync();
+                var concurrentCare = overlappingCare.Count(a => AppointmentTimeRules.Overlaps(
+                    appt.AppointmentTime, appt.EndTime, a.AppointmentTime, a.EndTime));
+                if (concurrentCare >= AppointmentSlotCatalog.CareSlotCapacity)
+                {
+                    const string errorMessage = "Kín lịch chăm sóc trong khoảng thời gian này.";
+                    if (Request.Headers["X-Requested-With"] == "XMLHttpRequest") return Json(new { success = false, message = errorMessage });
+                    TempData["Error"] = errorMessage;
+                    return RedirectToAction(nameof(Appointments));
+                }
+            }
+
             if (status == AppointmentStatus.Completed &&
                 !AppointmentStatus.IsAppointmentTimeReached(appt.AppointmentDate, appt.AppointmentTime, DateTime.Now))
             {
-                const string errorMessage = "Không thể hoàn thành lịch hẹn trước thời gian đã hẹn.";
+                    const string errorMessage = "Care appointments are full during this time.";
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
                 {
                     return Json(new { success = false, message = errorMessage });
@@ -925,12 +986,18 @@ namespace PetManagementSystem.Controllers
 
             appt.Status = status;
             await context.SaveChangesAsync();
+            await emailService.SendAppointmentStatusChangedAsync(appt.Id);
 
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
-                return Json(new { success = true, message = "Cập nhật trạng thái lịch hẹn thành công!" });
+                var message = status == AppointmentStatus.Cancelled
+                    ? "Hủy lịch hẹn thành công!"
+                    : "Cập nhật trạng thái lịch hẹn thành công!";
+                return Json(new { success = true, message });
             }
-            TempData["Success"] = "Cập nhật trạng thái lịch hẹn thành công!";
+            TempData["Success"] = status == AppointmentStatus.Cancelled
+                ? "Hủy lịch hẹn thành công!"
+                : "Cập nhật trạng thái lịch hẹn thành công!";
             return RedirectToAction(nameof(Appointments));
         }
 
@@ -939,6 +1006,7 @@ namespace PetManagementSystem.Controllers
         public async Task<IActionResult> SaveAppointment(Appointment model, int? ServicePackageId, List<int>? serviceIds)
         {
             serviceIds ??= new List<int>();
+            var packageServiceIds = new HashSet<int>();
 
             if (ServicePackageId is > 0)
             {
@@ -964,41 +1032,86 @@ namespace PetManagementSystem.Controllers
                 }
                 else
                 {
-                    serviceIds.AddRange(activePetPackage.ServicePackage?.ServicePackageServices
-                        .Select(servicePackageService => servicePackageService.ServiceId) ?? Enumerable.Empty<int>());
+                    var includedIds = activePetPackage.ServicePackage?.ServicePackageServices
+                        .Select(servicePackageService => servicePackageService.ServiceId).ToList() ?? new List<int>();
+                    packageServiceIds.UnionWith(includedIds);
+                    serviceIds.AddRange(includedIds);
                     serviceIds = serviceIds.Distinct().ToList();
                 }
             }
 
-            bool isPetBusy = await context.Appointments
-                .AsNoTracking()
-                .AnyAsync(a => a.Id != model.Id && a.PetId == model.PetId && a.AppointmentDate == model.AppointmentDate && a.Status != AppointmentStatus.Cancelled);
-
-            if (isPetBusy)
+            serviceIds = serviceIds.Distinct().ToList();
+            if (serviceIds.Count == 0)
             {
+                const string errorMessage = "Vui lòng chọn ít nhất một dịch vụ.";
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
                 {
-                    return Json(new { success = false, message = "Thú cưng này đã có lịch hẹn vào khung giờ này!" });
+                    return Json(new { success = false, message = errorMessage });
                 }
-                ModelState.AddModelError("AppointmentDate", "Thú cưng này đã có lịch hẹn vào khung giờ này!");
+                ModelState.AddModelError("serviceIds", errorMessage);
             }
 
-            bool isDoctorBusy = await context.Appointments
-                .AsNoTracking()
-                .AnyAsync(a => a.Id != model.Id && a.VetId == model.VetId &&
-                    a.AppointmentDate == model.AppointmentDate &&
-                    a.AppointmentTime == model.AppointmentTime &&
-                    a.Status == AppointmentStatus.Confirmed && model.VetId != null);
-
-            if (isDoctorBusy)
+            var selectedServices = await context.Services
+                .Where(service => serviceIds.Contains(service.Id))
+                .ToListAsync();
+            if (selectedServices.Count != serviceIds.Count)
             {
+                const string errorMessage = "Một hoặc nhiều dịch vụ đã chọn không tồn tại.";
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
                 {
-                    return Json(new { success = false, message = "Bác sĩ phụ trách đã có lịch khám vào khung giờ này!" });
+                    return Json(new { success = false, message = errorMessage });
                 }
-                ModelState.AddModelError("VetId", "Bác sĩ phụ trách đã có lịch khám vào khung giờ này!");
+                ModelState.AddModelError("serviceIds", errorMessage);
             }
 
+            var needsVet = AppointmentServiceRules.RequiresVet(selectedServices);
+            if (needsVet)
+            {
+                if (!model.VetId.HasValue || model.VetId.Value <= 0)
+                {
+                    const string errorMessage = "Vui lòng chọn bác sĩ phụ trách.";
+                    if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                    {
+                        return Json(new { success = false, message = errorMessage });
+                    }
+                    ModelState.AddModelError("VetId", errorMessage);
+                }
+                else if (!await context.Veterinarians.AnyAsync(v => v.Id == model.VetId.Value && v.Status == "active"))
+                {
+                    const string errorMessage = "Bác sĩ không tồn tại hoặc không còn hoạt động.";
+                    if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                    {
+                        return Json(new { success = false, message = errorMessage });
+                    }
+                    ModelState.AddModelError("VetId", errorMessage);
+                }
+            }
+            else
+            {
+                model.VetId = null;
+            }
+
+            model.DurationMinutes = AppointmentTimeRules.TotalDuration(selectedServices);
+            if (!AppointmentTimeRules.FitsInShift(model.AppointmentTime, model.DurationMinutes))
+                ModelState.AddModelError("AppointmentTime", $"Các dịch vụ đã chọn kéo dài {model.DurationMinutes} phút, vượt quá ca làm việc.");
+
+            var otherAppointments = await context.Appointments.AsNoTracking()
+                .Where(a => a.Id != model.Id && a.AppointmentDate.Date == model.AppointmentDate.Date &&
+                    (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed))
+                .ToListAsync();
+            var endTime = model.AppointmentTime.Add(TimeSpan.FromMinutes(model.DurationMinutes));
+            bool petOverlap = otherAppointments.Any(a => a.PetId == model.PetId &&
+                AppointmentTimeRules.Overlaps(model.AppointmentTime, endTime, a.AppointmentTime, a.EndTime));
+            if (petOverlap) ModelState.AddModelError("AppointmentTime", "Thú cưng này đã có lịch hẹn trùng thời gian.");
+
+            bool doctorOverlap = needsVet && model.VetId.HasValue && otherAppointments.Any(a => a.VetId == model.VetId &&
+                a.Status == AppointmentStatus.Confirmed &&
+                AppointmentTimeRules.Overlaps(model.AppointmentTime, endTime, a.AppointmentTime, a.EndTime));
+            if (doctorOverlap) ModelState.AddModelError("AppointmentTime", "Bác sĩ đã có lịch đã xác nhận trong khoảng thời gian này.");
+
+            bool careCapacityExceeded = !needsVet && otherAppointments.Count(a => a.VetId == null &&
+                AppointmentTimeRules.Overlaps(model.AppointmentTime, endTime, a.AppointmentTime, a.EndTime)) >= AppointmentSlotCatalog.CareSlotCapacity;
+            if (careCapacityExceeded) ModelState.AddModelError("AppointmentTime", "Kín lịch chăm sóc trong khoảng thời gian này.");
             if (!ModelState.IsValid)
             {
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
@@ -1049,6 +1162,7 @@ namespace PetManagementSystem.Controllers
                     existing.VetId = model.VetId;
                     existing.AppointmentDate = model.AppointmentDate;
                     existing.AppointmentTime = model.AppointmentTime;
+                    existing.DurationMinutes = model.DurationMinutes;
                     existing.Reason = model.Reason;
 
                     context.AppointmentServices.RemoveRange(existing.AppointmentServices);
@@ -1065,7 +1179,7 @@ namespace PetManagementSystem.Controllers
                 {
                     AppointmentId = model.Id,
                     ServiceId = sId,
-                    PriceAtBooking = price
+                    PriceAtBooking = packageServiceIds.Contains(sId) ? 0 : price
                 });
             }
             await context.SaveChangesAsync();
@@ -1130,6 +1244,12 @@ namespace PetManagementSystem.Controllers
             if (appt is null)
             {
                 TempData["Error"] = "Không tìm thấy lịch hẹn cần xóa.";
+                return RedirectToAction(nameof(Appointments));
+            }
+
+            if (appt.Status != AppointmentStatus.Cancelled)
+            {
+                TempData["Error"] = "Chỉ có thể xóa lịch hẹn đã hủy.";
                 return RedirectToAction(nameof(Appointments));
             }
 

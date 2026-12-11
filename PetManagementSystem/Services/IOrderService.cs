@@ -15,6 +15,7 @@ public interface IOrderService
     Task<ServiceResult<int>> CreateAsync(OrderCreateViewModel model);
 
     Task<OrderEditViewModel?> GetForEditAsync(int id);
+    Task<bool> CanEditAsync(int id);
     Task<ServiceResult> UpdateAsync(OrderEditViewModel model);
 
     /// <summary>Chuyển trạng thái theo quy trình; hủy đơn sẽ hoàn lại tồn kho.</summary>

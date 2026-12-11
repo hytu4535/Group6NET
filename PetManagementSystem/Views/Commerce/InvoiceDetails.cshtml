@@ -10,10 +10,10 @@
         <div class="d-flex gap-2">
             @if (User.HasPermission("invoices.update"))
             {
-                <a class="btn btn-sm btn-outline-primary" asp-action="EditInvoice" asp-route-id="@Model.Id">Sửa</a>
+                <a class="btn btn-sm btn-outline-primary" asp-action="EditInvoice" asp-route-id="@Model.Id" title="Sửa" aria-label="Sửa hóa đơn"><i class="bi bi-pencil-square"></i></a>
             }
-            <a class="btn btn-sm btn-outline-secondary" asp-action="OrderDetails" asp-route-id="@Model.OrderId">Xem đơn hàng</a>
-            <a class="btn btn-sm btn-outline-secondary" asp-action="Invoices">Quay lại</a>
+            <a class="btn btn-sm btn-outline-info" asp-action="OrderDetails" asp-route-id="@Model.OrderId" title="Xem đơn hàng" aria-label="Xem đơn hàng"><i class="bi bi-eye"></i></a>
+            <a class="btn btn-sm btn-outline-secondary" asp-action="Invoices" title="Quay lại" aria-label="Quay lại danh sách hóa đơn"><i class="bi bi-arrow-left"></i></a>
         </div>
     </div>
     <div class="card-body">

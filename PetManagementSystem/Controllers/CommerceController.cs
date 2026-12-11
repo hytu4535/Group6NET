@@ -67,6 +67,12 @@ public class CommerceController(
             return NotFound();
         }
 
+        if (!await orderService.CanEditAsync(id))
+        {
+            TempData["Error"] = "Đơn hàng không còn cho phép sửa thông tin giao hàng";
+            return RedirectToAction(nameof(OrderDetails), new { id });
+        }
+
         return View(model);
     }
 
@@ -572,7 +578,7 @@ public class CommerceController(
     {
         var result = await orderService.ChangeStatusAsync(id, status);
         TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã cập nhật trạng thái đơn hàng" : result.Error;
-        return RedirectToAction(nameof(OrderDetails), new { id });
+        return RedirectToAction(nameof(Orders));
     }
 
     [Authorize(Policy = "orders.view")]

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace PetManagementSystem.Models;
 
@@ -19,6 +20,11 @@ public class Service
     [Required(ErrorMessage = "Vui lòng nhập thời lượng dịch vụ.")]
     [Range(1, 10000, ErrorMessage = "Thời lượng dịch vụ phải lớn hơn 0.")]
     public int DurationMinutes { get; set; }
+
+    [BindRequired]
+    [Range(ServiceTypes.Medical, ServiceTypes.Care, ErrorMessage = "Vui lòng chọn loại dịch vụ.")]
+    public byte ServiceType { get; set; } = ServiceTypes.Medical;
+
     public string? ImageUrl { get; set; }
     public byte Status { get; set; } = 1;
     public DateTime? CreatedAt { get; set; }

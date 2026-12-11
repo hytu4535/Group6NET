@@ -10,9 +10,9 @@
         <div class="d-flex gap-2">
             @if (User.HasPermission("import_receipts.update"))
             {
-                <a class="btn btn-sm btn-outline-primary" asp-action="EditImportReceipt" asp-route-id="@Model.Id">Sửa</a>
+                <a class="btn btn-sm btn-outline-primary" asp-action="EditImportReceipt" asp-route-id="@Model.Id" title="Sửa" aria-label="Sửa phiếu nhập"><i class="bi bi-pencil-square"></i></a>
             }
-            <a class="btn btn-sm btn-outline-secondary" asp-action="ImportReceipts">Quay lại</a>
+            <a class="btn btn-sm btn-outline-secondary" asp-action="ImportReceipts" title="Quay lại" aria-label="Quay lại danh sách phiếu nhập"><i class="bi bi-arrow-left"></i></a>
         </div>
     </div>
     <div class="card-body">

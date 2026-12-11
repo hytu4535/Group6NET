@@ -1,7 +1,8 @@
 @model IEnumerable<PetManagementSystem.Models.Appointment>
-
+@using PetManagementSystem.Models
 @{
     ViewData["Title"] = "Lịch hẹn của tôi";
+    var selectedKind = ViewBag.SelectedKind is int kind ? kind : (int?)null;
 }
 
 <div class="d-flex align-items-center justify-content-between mb-4">
@@ -16,6 +17,33 @@
     }
 </div>
 
+@if (TempData["SuccessMessage"] is string successMessage)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        @successMessage
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
+}
+@if (TempData["ErrorMessage"] is string errorMessage)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        @errorMessage
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
+}
+
+<nav class="nav nav-pills mb-3" aria-label="Lọc loại lịch hẹn">
+    <a asp-controller="Account" asp-action="MyAppointments"
+       class="nav-link @(selectedKind == null ? "active" : "")"
+       aria-current="@(selectedKind == null ? "page" : null)">Tất cả</a>
+    <a asp-controller="Account" asp-action="MyAppointments" asp-route-kind="@AppointmentKinds.Medical"
+       class="nav-link @(selectedKind == AppointmentKinds.Medical ? "active" : "")"
+       aria-current="@(selectedKind == AppointmentKinds.Medical ? "page" : null)">@AppointmentKinds.Label(AppointmentKinds.Medical)</a>
+    <a asp-controller="Account" asp-action="MyAppointments" asp-route-kind="@AppointmentKinds.Care"
+       class="nav-link @(selectedKind == AppointmentKinds.Care ? "active" : "")"
+       aria-current="@(selectedKind == AppointmentKinds.Care ? "page" : null)">@AppointmentKinds.Label(AppointmentKinds.Care)</a>
+</nav>
+
 @if (!Model.Any())
 {
     <div class="card border-0 shadow-sm rounded-4 text-center py-5 px-4 my-4 bg-white">
@@ -25,7 +53,9 @@
             </div>
             <h4 class="fw-bold mb-2 text-dark">Bạn chưa có lịch hẹn nào</h4>
             <p class="text-muted mb-4 mx-auto" style="max-width: 480px;">
-                Hãy đặt lịch khám, tiêm phòng hoặc chăm sóc sức khỏe cho thú cưng của bạn ngay hôm nay để nhận được sự tư vấn và chăm sóc tận tâm từ đội ngũ bác sĩ thú y chuyên nghiệp.
+                @(selectedKind.HasValue
+                    ? $"Không có lịch hẹn thuộc loại {AppointmentKinds.Label(selectedKind.Value)}."
+                    : "Hãy đặt lịch khám, tiêm phòng hoặc chăm sóc sức khỏe cho thú cưng của bạn ngay hôm nay để nhận được sự tư vấn và chăm sóc tận tâm từ đội ngũ bác sĩ thú y chuyên nghiệp.")
             </p>
             <div class="d-flex justify-content-center gap-3 flex-wrap">
                 <a asp-controller="Appointment" asp-action="Book" class="btn btn-custom-primary btn-lg rounded-pill px-4 shadow-sm">
@@ -48,6 +78,7 @@ else
                         <th class="py-3 ps-4">Ngày</th>
                         <th class="py-3">Giờ</th>
                         <th class="py-3">Thú cưng</th>
+                        <th class="py-3">Loại</th>
                         <th class="py-3">Bác sĩ</th>
                         <th class="py-3">Lý do</th>
                         <th class="py-3">Trạng thái</th>
@@ -57,11 +88,12 @@ else
                 <tbody>
                     @foreach (var appt in Model)
                     {
+                        var appointmentKind = appt.GetKind();
                         <tr>
                             <td class="ps-4 fw-semibold">@appt.AppointmentDate.ToString("dd/MM/yyyy")</td>
                             <td>
                                 <span class="badge bg-light text-dark border px-2 py-1">
-                                    <i class="bi bi-clock me-1 text-muted"></i>@appt.AppointmentTime.ToString(@"hh\:mm")
+                                    <i class="bi bi-clock me-1 text-muted"></i>@appt.AppointmentTime.ToString(@"hh\:mm") - @appt.EndTime.ToString(@"hh\:mm")
                                 </span>
                             </td>
                             <td>
@@ -80,7 +112,14 @@ else
                                 }
                             </td>
                             <td>
-                                @if (appt.Veterinarian != null)
+                                <span class="badge @AppointmentKinds.Badge(appointmentKind)">@AppointmentKinds.Label(appointmentKind)</span>
+                            </td>
+                            <td>
+                                @if (appointmentKind == AppointmentKinds.Care)
+                                {
+                                    <span>Nhân viên chăm sóc</span>
+                                }
+                                else if (appt.Veterinarian != null)
                                 {
                                     <div class="d-flex align-items-center gap-2">
                                         <i class="bi bi-person-badge text-muted"></i>
@@ -96,16 +135,16 @@ else
                             <td>
                                 @switch (appt.Status)
                                 {
-                                    case 0:
+                                    case AppointmentStatus.Pending:
                                         <span class="badge bg-warning text-dark px-3 py-2 rounded-pill"><i class="bi bi-hourglass-split me-1"></i>Chờ xác nhận</span>
                                         break;
-                                    case 1:
+                                    case AppointmentStatus.Confirmed:
                                         <span class="badge bg-success px-3 py-2 rounded-pill"><i class="bi bi-check-circle me-1"></i>Đã xác nhận</span>
                                         break;
-                                    case 2:
+                                    case AppointmentStatus.Completed:
                                         <span class="badge bg-info text-dark px-3 py-2 rounded-pill"><i class="bi bi-check2-all me-1"></i>Đã hoàn thành</span>
                                         break;
-                                    case 3:
+                                    case AppointmentStatus.Cancelled:
                                         <span class="badge bg-danger px-3 py-2 rounded-pill"><i class="bi bi-x-circle me-1"></i>Đã hủy</span>
                                         break;
                                     default:
@@ -114,9 +153,19 @@ else
                                 }
                             </td>
                             <td class="text-end pe-4">
-                                <a asp-controller="Appointment" asp-action="Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                                    <i class="bi bi-eye me-1"></i>Chi tiết
-                                </a>
+                                <div class="d-flex justify-content-end gap-2">
+                                    <a asp-controller="Appointment" asp-action="Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                                        <i class="bi bi-eye me-1"></i>Chi tiết
+                                    </a>
+                                    @if (appt.Status == AppointmentStatus.Pending)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3"
+                                                data-bs-toggle="modal" data-bs-target="#cancelAppointmentModal"
+                                                data-appointment-id="@appt.Id">
+                                            <i class="bi bi-x-circle me-1"></i>Hủy lịch hẹn
+                                        </button>
+                                    }
+                                </div>
                             </td>
                         </tr>
                     }
@@ -124,4 +173,43 @@ else
             </table>
         </div>
     </div>
+}
+
+<div class="modal fade" id="cancelAppointmentModal" tabindex="-1" aria-labelledby="cancelAppointmentModalTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <form asp-controller="Appointment" asp-action="Cancel" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input id="cancelAppointmentId" name="id" type="hidden" />
+            <input name="returnToMyAppointments" type="hidden" value="true" />
+            <div class="modal-header">
+                <h2 class="modal-title fs-5 fw-bold" id="cancelAppointmentModalTitle">Xác nhận hủy lịch hẹn</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <label for="cancelAppointmentReason" class="form-label fw-semibold">Lý do hủy lịch hẹn <span class="text-danger">*</span></label>
+                <textarea id="cancelAppointmentReason" name="cancelReason" class="form-control" rows="3" required
+                          placeholder="Nhập lý do bạn muốn hủy lịch..."></textarea>
+                <div class="form-text">Chỉ lịch hẹn đang chờ xác nhận mới có thể hủy.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                <button type="submit" class="btn btn-danger">Xác nhận hủy</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const modal = document.getElementById('cancelAppointmentModal');
+            modal.addEventListener('show.bs.modal', event => {
+                const trigger = event.relatedTarget;
+                if (trigger?.dataset.appointmentId) {
+                    document.getElementById('cancelAppointmentId').value = trigger.dataset.appointmentId;
+                    document.getElementById('cancelAppointmentReason').value = '';
+                }
+            });
+        })();
+    </script>
 }

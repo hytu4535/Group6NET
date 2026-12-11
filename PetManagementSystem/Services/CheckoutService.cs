@@ -12,7 +12,8 @@ public class CheckoutService(
     IClientCartRepository cartRepository,
     IClientOrderRepository orderRepository,
     IUserRepository userRepository,
-    ILogger<CheckoutService> logger) : ICheckoutService
+    ILogger<CheckoutService> logger,
+    IEmailService emailService) : ICheckoutService
 {
     private static readonly Regex PhoneRegex = new(CheckoutInputModel.PhonePattern, RegexOptions.Compiled);
     private static readonly EmailAddressAttribute EmailValidator = new();
@@ -219,6 +220,7 @@ public class CheckoutService(
             await cartRepository.TrySaveAsync();
 
             await transaction.CommitAsync();
+            await emailService.SendOrderCreatedAsync(order.Id);
             return ServiceResult<int>.Ok(order.Id);
         }
         catch (Exception ex)

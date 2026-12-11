@@ -9,7 +9,8 @@ public class OrderService(
     IOrderRepository orderRepository,
     IProductRepository productRepository,
     IUserRepository userRepository,
-    IOrderBillingService billingService) : IOrderService
+    IOrderBillingService billingService,
+    IEmailService emailService) : IOrderService
 
 {
     public async Task<OrderListViewModel> GetListAsync(string? search, string? status, DateTime? from, DateTime? to, int page)
@@ -188,6 +189,7 @@ public class OrderService(
         }
 
         await orderRepository.AddAsync(order);
+        await emailService.SendOrderCreatedAsync(order.Id);
         return ServiceResult<int>.Ok(order.Id);
     }
 
@@ -203,10 +205,17 @@ public class OrderService(
         {
             Id = order.Id,
             CustomerName = CommerceFormat.DisplayName(order.User),
+            ReceiverName = order.ReceiverName ?? CommerceFormat.DisplayName(order.User),
             ShippingAddress = order.ShippingAddress,
             Phone = order.Phone,
             Note = order.Note
         };
+    }
+
+    public async Task<bool> CanEditAsync(int id)
+    {
+        var order = await orderRepository.GetByIdWithDetailsAsync(id);
+        return order is not null && OrderStatuses.CanEdit(order.Status);
     }
 
     public async Task<ServiceResult> UpdateAsync(OrderEditViewModel model)
@@ -227,11 +236,13 @@ public class OrderService(
             return ServiceResult.Fail("Chỉ được sửa thông tin giao hàng khi đơn đang chờ xác nhận hoặc đã xác nhận");
         }
 
+        order.ReceiverName = model.ReceiverName.Trim();
         order.ShippingAddress = model.ShippingAddress.Trim();
         order.Phone = model.Phone.Trim();
         order.Note = model.Note.TrimToNull();
 
         await orderRepository.UpdateAsync(order);
+        await emailService.SendOrderStatusChangedAsync(order.Id);
         return ServiceResult.Ok();
     }
 
@@ -311,6 +322,7 @@ public class OrderService(
 
         order.Status = newStatus;
         await orderRepository.UpdateAsync(order);
+        await emailService.SendOrderStatusChangedAsync(order.Id);
 
 
         if (newStatus == OrderStatuses.Completed)

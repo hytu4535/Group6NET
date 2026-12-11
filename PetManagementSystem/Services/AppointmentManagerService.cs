@@ -7,7 +7,8 @@ namespace PetManagementSystem.Services;
 
 public class AppointmentManagerService(
     AppDbContext dbContext,
-    ILogger<AppointmentManagerService> logger) : IAppointmentManagerService
+    ILogger<AppointmentManagerService> logger,
+    IEmailService emailService) : IAppointmentManagerService
 {
     public async Task<ServiceResult<Appointment>> CreateAppointmentAsync(int userId, BookingInputModel model)
     {
@@ -20,41 +21,70 @@ public class AppointmentManagerService(
                 return ServiceResult<Appointment>.Fail("Thú cưng không tồn tại hoặc không thuộc sở hữu của bạn.", nameof(model.PetId));
             }
 
-            model.ServiceIds ??= new List<int>();
+            var serviceIds = model.ServiceIds ?? new List<int>();
+            model.ServiceIds = serviceIds;
 
             // 1.5. Include package services if ServicePackageId is provided
-            if (model.ServicePackageId.HasValue && model.ServicePackageId.Value > 0)
+            var servicePackageId = model.ServicePackageId.GetValueOrDefault();
+            var packageServiceIds = new HashSet<int>();
+            if (servicePackageId > 0)
             {
                 var activePackage = await dbContext.PetPackages
                     .Include(pp => pp.ServicePackage)
-                        .ThenInclude(sp => sp.ServicePackageServices)
-                    .FirstOrDefaultAsync(pp => pp.PetId == model.PetId && pp.PackageId == model.ServicePackageId.Value && pp.Status == 1 && pp.EndDate >= DateTime.Now);
+                        .ThenInclude(sp => sp!.ServicePackageServices)
+                    .FirstOrDefaultAsync(pp => pp.PetId == model.PetId && pp.PackageId == servicePackageId && pp.Status == 1 && pp.EndDate >= DateTime.Now);
 
-                if (activePackage != null && activePackage.ServicePackage?.ServicePackageServices != null)
+                var packageServices = activePackage?.ServicePackage?.ServicePackageServices;
+                if (packageServices != null)
                 {
-                    foreach (var sps in activePackage.ServicePackage.ServicePackageServices)
+                    foreach (var sps in packageServices)
                     {
-                        if (!model.ServiceIds.Contains(sps.ServiceId))
+                        packageServiceIds.Add(sps.ServiceId);
+                        if (!serviceIds.Contains(sps.ServiceId))
                         {
-                            model.ServiceIds.Add(sps.ServiceId);
+                            serviceIds.Add(sps.ServiceId);
                         }
                     }
                 }
             }
 
             // 2. Validate Services
-            if (model.ServiceIds == null || !model.ServiceIds.Any())
+            if (!serviceIds.Any())
             {
                 return ServiceResult<Appointment>.Fail("Vui lòng chọn ít nhất một dịch vụ.", nameof(model.ServiceIds));
             }
 
+            serviceIds = serviceIds.Distinct().ToList();
+            model.ServiceIds = serviceIds;
             var services = await dbContext.Services
-                .Where(s => model.ServiceIds.Contains(s.Id) && s.Status == 1)
+                .Where(s => serviceIds.Contains(s.Id) && s.Status == 1)
                 .ToListAsync();
 
-            if (services.Count != model.ServiceIds.Count)
+            if (services.Count != serviceIds.Count)
             {
                 return ServiceResult<Appointment>.Fail("Một hoặc nhiều dịch vụ đã chọn không khả dụng hoặc đã ngừng hoạt động.", nameof(model.ServiceIds));
+            }
+
+            var duration = AppointmentTimeRules.TotalDuration(services);
+            var needsVet = AppointmentServiceRules.RequiresVet(services);
+            var vetId = model.VetId.GetValueOrDefault();
+            if (needsVet)
+            {
+                if (vetId <= 0)
+                {
+                    return ServiceResult<Appointment>.Fail("Vui lòng chọn bác sĩ phụ trách.", nameof(model.VetId));
+                }
+
+                var vetExists = await dbContext.Veterinarians
+                    .AnyAsync(v => v.Id == vetId && v.Status == "active");
+                if (!vetExists)
+                {
+                    return ServiceResult<Appointment>.Fail("Bác sĩ không tồn tại hoặc không còn hoạt động.", nameof(model.VetId));
+                }
+            }
+            else
+            {
+                model.VetId = null;
             }
 
             // 3. Validate Date & Time
@@ -69,56 +99,41 @@ public class AppointmentManagerService(
                 return ServiceResult<Appointment>.Fail("Lịch hẹn phải được đặt trước ít nhất 2 giờ so với thời gian hiện tại.", nameof(model.AppointmentTime));
             }
 
-            var startWorkingHour = new TimeSpan(8, 0, 0);
-            var endWorkingHour = new TimeSpan(20, 0, 0);
-            if (model.AppointmentTime < startWorkingHour || model.AppointmentTime > endWorkingHour)
-            {
-                return ServiceResult<Appointment>.Fail("Giờ hẹn phải nằm trong giờ làm việc của cửa hàng (08:00 - 20:00).", nameof(model.AppointmentTime));
-            }
-
             if (!AppointmentSlotCatalog.IsValid(model.AppointmentTime))
             {
                 return ServiceResult<Appointment>.Fail("Vui lòng chọn một khung giờ có sẵn.", nameof(model.AppointmentTime));
             }
 
-            if (!model.VetId.HasValue || model.VetId.Value <= 0)
+            if (!AppointmentTimeRules.FitsInShift(model.AppointmentTime, duration))
             {
-                return ServiceResult<Appointment>.Fail("Vui lòng chọn bác sĩ phụ trách.", nameof(model.VetId));
+                return ServiceResult<Appointment>.Fail($"Các dịch vụ đã chọn kéo dài {duration} phút, vượt quá ca làm việc. Hãy chọn khung giờ sớm hơn hoặc giảm bớt dịch vụ.", nameof(model.AppointmentTime));
             }
 
-            var vetExists = await dbContext.Veterinarians
-                .AnyAsync(v => v.Id == model.VetId.Value && v.Status == "active");
-            if (!vetExists)
-            {
-                return ServiceResult<Appointment>.Fail("Bác sĩ không tồn tại hoặc không còn hoạt động.", nameof(model.VetId));
-            }
-
-            var doctorBusy = await dbContext.Appointments.AnyAsync(a =>
-                a.Id != 0 &&
-                a.VetId == model.VetId.Value &&
-                a.AppointmentDate.Date == model.AppointmentDate.Date &&
-                a.AppointmentTime == model.AppointmentTime &&
-                a.Status == AppointmentStatus.Confirmed);
-
-            if (doctorBusy)
-            {
-                return ServiceResult<Appointment>.Fail("Bác sĩ đã có lịch đã xác nhận trong khung giờ này. Vui lòng chọn giờ khác.", nameof(model.AppointmentTime));
-            }
-
-            // 5. Check Pet Overlapping Appointments
+            var start = model.AppointmentTime;
+            var end = start.Add(TimeSpan.FromMinutes(duration));
             var dayAppointments = await dbContext.Appointments
-                .Where(a => a.PetId == model.PetId &&
-                               a.AppointmentDate.Date == model.AppointmentDate.Date &&
-                               a.Status != AppointmentStatus.Cancelled)
+                .Where(a => a.AppointmentDate.Date == model.AppointmentDate.Date &&
+                    (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed))
                 .ToListAsync();
 
-            var petOverlap = dayAppointments.Any(a => Math.Abs((a.AppointmentTime - model.AppointmentTime).TotalHours) < 1.5);
-
-            if (petOverlap)
+            if (needsVet && dayAppointments.Any(a => a.VetId == vetId && a.Status == AppointmentStatus.Confirmed &&
+                AppointmentTimeRules.Overlaps(start, end, a.AppointmentTime, a.EndTime)))
             {
-                return ServiceResult<Appointment>.Fail("Thú cưng này đã có lịch hẹn khác trùng hoặc sát thời gian trong ngày.", nameof(model.AppointmentDate));
+                return ServiceResult<Appointment>.Fail($"Bác sĩ đã có lịch trong khoảng {start:hh\\:mm}-{end:hh\\:mm}. Vui lòng chọn giờ khác.", nameof(model.AppointmentTime));
             }
 
+            if (!needsVet && dayAppointments.Count(a => a.VetId == null &&
+                AppointmentTimeRules.Overlaps(start, end, a.AppointmentTime, a.EndTime)) >= AppointmentSlotCatalog.CareSlotCapacity)
+            {
+                return ServiceResult<Appointment>.Fail("Kín lịch chăm sóc trong khoảng thời gian này.", nameof(model.AppointmentTime));
+            }
+
+            var petOverlap = dayAppointments.Any(a => a.PetId == model.PetId &&
+                AppointmentTimeRules.Overlaps(start, end, a.AppointmentTime, a.EndTime));
+            if (petOverlap)
+            {
+                return ServiceResult<Appointment>.Fail("Thú cưng này đã có lịch hẹn trùng thời gian trong ngày.", nameof(model.AppointmentDate));
+            }
             // 6. Database Transaction for creating appointment and appointment services
             using var transaction = await dbContext.Database.BeginTransactionAsync();
             try
@@ -130,6 +145,7 @@ public class AppointmentManagerService(
                     VetId = model.VetId,
                     AppointmentDate = model.AppointmentDate.Date,
                     AppointmentTime = model.AppointmentTime,
+                    DurationMinutes = duration,
                     Reason = model.Reason,
                     Status = AppointmentStatus.Pending
                 };
@@ -143,7 +159,7 @@ public class AppointmentManagerService(
                     {
                         AppointmentId = appointment.Id,
                         ServiceId = service.Id,
-                        PriceAtBooking = service.Price
+                        PriceAtBooking = packageServiceIds.Contains(service.Id) ? 0 : service.Price
                     });
                 }
 
@@ -152,6 +168,7 @@ public class AppointmentManagerService(
 
                 // Reload with navigations
                 var createdAppointment = await GetAppointmentByIdAsync(appointment.Id, userId);
+                await emailService.SendAppointmentCreatedAsync(appointment.Id);
                 return ServiceResult<Appointment>.Ok(createdAppointment ?? appointment);
             }
             catch (Exception ex)
@@ -184,17 +201,9 @@ public class AppointmentManagerService(
                 return ServiceResult.Fail("Bạn không có quyền hủy lịch hẹn này.");
             }
 
-            if (appointment.Status == AppointmentStatus.Completed)
+            if (appointment.Status != AppointmentStatus.Pending)
             {
-                return ServiceResult.Fail("Không thể hủy lịch hẹn đã hoàn thành.");
-            }
-            if (appointment.Status == AppointmentStatus.Cancelled)
-            {
-                return ServiceResult.Fail("Lịch hẹn này đã bị hủy trước đó.");
-            }
-            if (appointment.Status != AppointmentStatus.Pending && appointment.Status != AppointmentStatus.Confirmed)
-            {
-                return ServiceResult.Fail("Trạng thái lịch hẹn không hợp lệ.");
+                return ServiceResult.Fail("Chỉ có thể hủy lịch hẹn đang chờ xác nhận.");
             }
 
             // Check time constraint for User cancellation (e.g., at least 24h before appointment time)
@@ -213,6 +222,7 @@ public class AppointmentManagerService(
 
             dbContext.Appointments.Update(appointment);
             await dbContext.SaveChangesAsync();
+            await emailService.SendAppointmentStatusChangedAsync(appointment.Id);
 
             return ServiceResult.Ok();
         }
@@ -233,10 +243,7 @@ public class AppointmentManagerService(
                 return ServiceResult.Fail("Không tìm thấy lịch hẹn.");
             }
 
-            var canAdvance =
-                appointment.Status == AppointmentStatus.Pending && newStatus == AppointmentStatus.Confirmed ||
-                appointment.Status == AppointmentStatus.Confirmed && newStatus == AppointmentStatus.Completed;
-            if (!canAdvance)
+            if (!AppointmentStatus.CanTransition(appointment.Status, newStatus))
             {
                 return ServiceResult.Fail("Không thể chuyển trạng thái lịch hẹn lùi hoặc bỏ qua bước.");
             }
@@ -258,6 +265,7 @@ public class AppointmentManagerService(
 
             dbContext.Appointments.Update(appointment);
             await dbContext.SaveChangesAsync();
+            await emailService.SendAppointmentStatusChangedAsync(appointment.Id);
 
             return ServiceResult.Ok();
         }

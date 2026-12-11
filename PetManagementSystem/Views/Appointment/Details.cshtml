@@ -1,8 +1,10 @@
 @model PetManagementSystem.Models.Appointment
+@using PetManagementSystem.Models
 @{
     ViewData["Title"] = $"Chi tiết lịch hẹn #{Model.Id}";
     var healthRecord = ViewBag.HealthRecord as PetManagementSystem.Models.PetHealthRecord;
     var vaccinationRecords = ViewBag.VaccinationRecords as IEnumerable<PetManagementSystem.Models.VaccinationRecord> ?? Enumerable.Empty<PetManagementSystem.Models.VaccinationRecord>();
+    var appointmentKind = Model.GetKind();
 }
 
 <div class="container py-4">
@@ -28,7 +30,7 @@
                 <div class="card-body">
                     <p><strong>Thú cưng:</strong> @(Model.Pet?.Name ?? "N/A") (@(Model.Pet?.Species ?? ""))</p>
                     <p><strong>Ngày hẹn:</strong> @Model.AppointmentDate.ToString("dd/MM/yyyy")</p>
-                    <p><strong>Giờ hẹn:</strong> @Model.AppointmentTime.ToString(@"hh\:mm")</p>
+                    <p><strong>Giờ hẹn:</strong> @Model.AppointmentTime.ToString(@"hh\:mm") - @Model.EndTime.ToString(@"hh\:mm")</p>
                     <p>
                         <strong>Trạng thái:</strong>
                         @switch (Model.Status)
@@ -49,8 +51,19 @@
                                 <span class="badge bg-secondary">Khác</span>
                                 break;
                         }
+                        <span class="badge @AppointmentKinds.Badge(appointmentKind)">@AppointmentKinds.Label(appointmentKind)</span>
                     </p>
-                    <p><strong>Bác sĩ phụ trách:</strong> @(Model.Veterinarian?.User?.FullName ?? "Chưa chỉ định")</p>
+                    <p>
+                        <strong>Bác sĩ phụ trách:</strong>
+                        @if (appointmentKind == AppointmentKinds.Care)
+                        {
+                            <span>Nhân viên chăm sóc (không cần bác sĩ)</span>
+                        }
+                        else
+                        {
+                            @(Model.Veterinarian?.User?.FullName ?? "Chưa chỉ định")
+                        }
+                    </p>
                     <p><strong>Lý do khám:</strong> @(Model.Reason ?? "Không có")</p>
 
                     <h6 class="fw-bold mt-3">Dịch vụ đăng ký:</h6>
@@ -71,14 +84,6 @@
                         <p class="text-muted">Không có dịch vụ đi kèm.</p>
                     }
 
-                    @if (Model.Status == AppointmentStatus.Pending || Model.Status == AppointmentStatus.Confirmed)
-                    {
-                        <div class="mt-4 pt-3 border-top">
-                            <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#cancelModal">
-                                Hủy lịch hẹn này
-                            </button>
-                        </div>
-                    }
                 </div>
             </div>
         </div>
@@ -146,27 +151,5 @@
                 </div>
             </div>
         </div>
-    </div>
-</div>
-
-<!-- Modal Hủy lịch hẹn -->
-<div class="modal fade" id="cancelModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title fw-bold">Xác nhận hủy lịch hẹn</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Lý do hủy lịch hẹn <span class="text-danger">*</span></label>
-                    <textarea name="cancelReason" class="form-control" rows="3" required placeholder="Nhập lý do bạn muốn hủy lịch..."></textarea>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
-                <button type="submit" class="btn btn-danger">Xác nhận hủy</button>
-            </div>
-        </form>
     </div>
 </div>

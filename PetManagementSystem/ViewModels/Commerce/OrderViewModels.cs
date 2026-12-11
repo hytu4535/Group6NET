@@ -108,6 +108,10 @@ public class OrderEditViewModel
 
     public string? CustomerName { get; set; }
 
+    [Required(ErrorMessage = "Tên người nhận là bắt buộc")]
+    [StringLength(255, ErrorMessage = "Tên người nhận tối đa 255 ký tự")]
+    public string ReceiverName { get; set; } = string.Empty;
+
 
     [Required(ErrorMessage = "Địa chỉ giao hàng là bắt buộc")]
     [StringLength(255, ErrorMessage = "Địa chỉ giao hàng tối đa 255 ký tự")]

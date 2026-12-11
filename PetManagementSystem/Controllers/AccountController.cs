@@ -25,8 +25,9 @@ namespace PetManagementSystem.Controllers
         private readonly ILogger<AccountController> _logger;
         private readonly AppDbContext _dbContext;
         private readonly IRoleRepository _roleRepository;
+        private readonly IEmailService _emailService;
 
-        public AccountController(IAuthService authService, IUserRepository userRepository, IDataProtectionProvider dataProtectionProvider, IPasswordHasher<User> passwordHasher, ILogger<AccountController> logger, AppDbContext dbContext, IRoleRepository roleRepository)
+        public AccountController(IAuthService authService, IUserRepository userRepository, IDataProtectionProvider dataProtectionProvider, IPasswordHasher<User> passwordHasher, ILogger<AccountController> logger, AppDbContext dbContext, IRoleRepository roleRepository, IEmailService emailService)
         {
             _authService = authService;
             _userRepository = userRepository;
@@ -35,6 +36,7 @@ namespace PetManagementSystem.Controllers
             _logger = logger;
             _dbContext = dbContext;
             _roleRepository = roleRepository;
+            _emailService = emailService;
         }
 
         private JsonResult JsonResponse(bool success, string message = "", object? data = null, IEnumerable<string>? errors = null)
@@ -167,10 +169,10 @@ namespace PetManagementSystem.Controllers
             var success = await _authService.LoginAsync(model.Username, model.Password);
             if (!success)
             {
-                ModelState.AddModelError(string.Empty, "Đăng nhập thất bại. Kiểm tra tài khoản/mật khẩu, trạng thái user active hoặc kết nối cơ sở dữ liệu.");
+                ModelState.AddModelError(string.Empty, "Sai tên đăng nhập hoặc mật khẩu");
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
                 {
-                    return JsonResponse(false, "Đăng nhập thất bại.", null, GetModelStateErrors());
+                    return JsonResponse(false, "Sai tên đăng nhập hoặc mật khẩu", null, GetModelStateErrors());
                 }
                 return View(model);
             }
@@ -273,10 +275,11 @@ namespace PetManagementSystem.Controllers
             if (user == null)
             {
                 // To prevent email enumeration, we show the same message regardless of whether the email exists
-                ModelState.AddModelError(string.Empty, "Nếu email tồn tại trong hệ thống, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu đến email của bạn.");
+                const string message = "Yêu cầu của bạn đã được tiếp nhận. Nếu email tồn tại trong hệ thống, liên kết đặt lại mật khẩu sẽ được gửi đến email đó.";
+                ModelState.AddModelError(string.Empty, message);
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
                 {
-                    return JsonResponse(true, "Nếu email tồn tại trong hệ thống, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu đến email của bạn.", null);
+                    return JsonResponse(true, message, null);
                 }
                 return View(model);
             }
@@ -286,16 +289,17 @@ namespace PetManagementSystem.Controllers
             var tokenData = $"{user.Id}:{DateTime.UtcNow.AddHours(1):o}";
             var token = protector.Protect(tokenData);
 
-            // In a real application, you would send an email with the reset link.
-            // For this example, we'll just log the token and show a message.
-            _logger.LogInformation("Password reset token for user {UserId}: {Token}", user.Id, token);
-
-            // Normally, you would send an email here.
-            // For simplicity, we'll just show a message that instructions have been sent.
-            TempData["InfoMessage"] = "Nếu email tồn tại trong hệ thống, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu đến email của bạn.";
+            var resetPath = Url.Action(nameof(ResetPassword), "Account", new { token });
+            if (!string.IsNullOrWhiteSpace(resetPath))
+            {
+                var resetUrl = $"{Request.Scheme}://{Request.Host}{resetPath}";
+                await _emailService.SendPasswordResetAsync(user.Email, resetUrl);
+            }
+            const string successMessage = "Yêu cầu của bạn đã được tiếp nhận. Nếu email tồn tại trong hệ thống, liên kết đặt lại mật khẩu sẽ được gửi đến email đó.";
+            TempData["InfoMessage"] = successMessage;
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
-                return JsonResponse(true, "Nếu email tồn tại trong hệ thống, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu đến email của bạn.", null);
+                return JsonResponse(true, successMessage, null);
             }
             return RedirectToAction(nameof(ForgotPassword));
         }
@@ -313,13 +317,13 @@ namespace PetManagementSystem.Controllers
             try
             {
                 var tokenData = protector.Unprotect(token);
-                var parts = tokenData.Split(':');
+                var parts = tokenData.Split(':', 2);
                 if (parts.Length != 2 ||
                     !int.TryParse(parts[0], out int userId) ||
                     !DateTime.TryParse(parts[1], out DateTime expiry) ||
                     expiry < DateTime.UtcNow)
                 {
-                    ModelState.AddModelError(string.Empty, "Token không hợp lệ hoặc đã hết hạn.");
+                    ViewData["TokenError"] = "Token không hợp lệ hoặc đã hết hạn.";
                     return View(new ResetPasswordViewModel { Token = token });
                 }
 
@@ -328,7 +332,7 @@ namespace PetManagementSystem.Controllers
             }
             catch
             {
-                ModelState.AddModelError(string.Empty, "Token không hợp lệ.");
+                ViewData["TokenError"] = "Token không hợp lệ hoặc đã hết hạn.";
                 return View(new ResetPasswordViewModel { Token = token });
             }
         }
@@ -351,7 +355,7 @@ namespace PetManagementSystem.Controllers
             try
             {
                 var tokenData = protector.Unprotect(model.Token);
-                var parts = tokenData.Split(':');
+                var parts = tokenData.Split(':', 2);
                 if (parts.Length != 2 ||
                     !int.TryParse(parts[0], out int userId) ||
                     !DateTime.TryParse(parts[1], out DateTime expiry) ||
@@ -582,21 +586,70 @@ namespace PetManagementSystem.Controllers
 
         [Authorize(Roles = "member")]
         [HttpGet("/Account/MyAppointments")]
-        public async Task<IActionResult> MyAppointments()
+        public async Task<IActionResult> MyAppointments(int? kind)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-            var appointments = await _dbContext.Appointments
+            kind = kind == AppointmentKinds.Medical || kind == AppointmentKinds.Care ? kind : null;
+
+            var query = _dbContext.Appointments
+                .AsNoTracking()
                 .Where(a => a.UserId == userId)
                 .Include(a => a.Pet)
                 .Include(a => a.Veterinarian)
                     .ThenInclude(v => v!.User)
+                .Include(a => a.AppointmentServices)
+                    .ThenInclude(appointmentService => appointmentService.Service)
+                .AsQueryable();
+
+            if (kind == AppointmentKinds.Medical)
+            {
+                query = query.Where(a =>
+                    !a.AppointmentServices.Any(appointmentService =>
+                        appointmentService.Service != null &&
+                        appointmentService.Service.ServiceType == ServiceTypes.Care) ||
+                    a.AppointmentServices.Any(appointmentService =>
+                        appointmentService.Service != null &&
+                        appointmentService.Service.ServiceType != ServiceTypes.Care));
+            }
+            else if (kind == AppointmentKinds.Care)
+            {
+                query = query.Where(a =>
+                    a.AppointmentServices.Any(appointmentService =>
+                        appointmentService.Service != null &&
+                        appointmentService.Service.ServiceType == ServiceTypes.Care) &&
+                    !a.AppointmentServices.Any(appointmentService =>
+                        appointmentService.Service != null &&
+                        appointmentService.Service.ServiceType != ServiceTypes.Care));
+            }
+
+            var appointments = await query
                 .OrderByDescending(a => a.AppointmentDate)
                 .ThenByDescending(a => a.AppointmentTime)
                 .ToListAsync();
 
+            ViewBag.SelectedKind = kind;
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
-                return JsonResponse(true, "Danh sách lịch hẹn lấy thành công.", appointments);
+                var appointmentData = appointments.Select(appointment => new
+                {
+                    appointment.Id,
+                    appointment.PetId,
+                    appointment.UserId,
+                    appointment.VetId,
+                    appointment.ServicePackageId,
+                    appointment.AppointmentDate,
+                    appointment.AppointmentTime,
+                    appointment.Reason,
+                    appointment.Status,
+                    appointment.CancelledBy,
+                    appointment.CancelReason,
+                    kind = appointment.GetKind(),
+                    appointment.Pet,
+                    appointment.User,
+                    appointment.Veterinarian,
+                    appointment.Vet
+                });
+                return JsonResponse(true, "Danh sách lịch hẹn lấy thành công.", appointmentData);
             }
             return View(appointments);
         }

@@ -98,12 +98,12 @@
                                 <td class="text-end">
                                     @if (User.HasPermission("products.update"))
                                     {
-                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditProduct" asp-route-id="@item.Id">Sửa</a>
+                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditProduct" asp-route-id="@item.Id" title="Sửa" aria-label="Sửa sản phẩm"><i class="bi bi-pencil-square"></i></a>
                                         <form asp-action="ToggleProductStatus" method="post" class="d-inline">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@item.Id" />
                                             <button type="submit" class="btn btn-sm btn-outline-@(item.Status == "active" ? "warning" : "success")">
-                                                @(item.Status == "active" ? "Ngừng bán" : "Mở bán")
+                                                <i class="bi @(item.Status == "active" ? "bi-pause-circle" : "bi-play-circle")"></i>
                                             </button>
                                         </form>
                                     }
@@ -112,7 +112,7 @@
                                         <form asp-action="DeleteProduct" method="post" class="d-inline" onsubmit="return confirm('Xóa sản phẩm này?');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@item.Id" />
-                                            <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa" aria-label="Xóa sản phẩm"><i class="bi bi-trash"></i></button>
                                         </form>
                                     }
                                 </td>
