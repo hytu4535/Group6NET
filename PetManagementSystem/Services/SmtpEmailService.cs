@@ -36,6 +36,25 @@ public sealed class SmtpEmailService(
         }
     }
 
+    public async Task SendLostPetSightingAsync(string recipientEmail, string petName, DateTime sightingTime, string message, string? finderContact, string mapUrl)
+    {
+        if (!MailAddress.TryCreate(recipientEmail, out _))
+        {
+            logger.LogWarning("Bỏ qua email báo thú cưng thất lạc vì địa chỉ nhận không hợp lệ.");
+            return;
+        }
+
+        var safePetName = (petName ?? string.Empty).Replace("\r", string.Empty).Replace("\n", string.Empty);
+        var contactHtml = string.IsNullOrWhiteSpace(finderContact)
+            ? string.Empty
+            : $"<p>Liên hệ người nhặt: {Html(finderContact)}</p>";
+        var body = $"<p>Có người đã báo nhìn thấy thú cưng <b>{Html(petName)}</b>.</p>" +
+            $"<p>Thời gian: {sightingTime:dd/MM/yyyy HH:mm}</p>" +
+            $"<p>Lời nhắn: {Html(message)}</p>{contactHtml}" +
+            $"<p><a href=\"{Html(mapUrl)}\">Xem bản đồ và chi tiết báo cáo</a></p>";
+        await SendAsync(recipientEmail, $"Có người báo đã thấy {safePetName}", body);
+    }
+
     public async Task SendOrderCreatedAsync(int orderId) => await SendOrderAsync(orderId, "Xác nhận đặt hàng", "Đơn hàng của bạn đã được tiếp nhận.");
 
     public async Task SendOrderStatusChangedAsync(int orderId) => await SendOrderAsync(orderId, "Cập nhật trạng thái đơn hàng", "Trạng thái đơn hàng của bạn đã được cập nhật.");

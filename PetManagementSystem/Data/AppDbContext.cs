@@ -31,6 +31,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     // Pets, Feedback, Notification & Chat (Hsang / Bạn)
     public DbSet<Pet> Pets => Set<Pet>();
+    public DbSet<PetSighting> PetSightings => Set<PetSighting>();
     public DbSet<PetImage> PetImages => Set<PetImage>();
     public DbSet<PetRecognitionHistory> PetRecognitionHistories => Set<PetRecognitionHistory>();
     public DbSet<Feedback> Feedbacks => Set<Feedback>();
@@ -762,6 +763,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.WeightKg).HasColumnName("weight_kg").HasColumnType("decimal(5, 2)");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(e => e.IsLost).HasColumnName("is_lost").HasDefaultValue(false);
+            entity.Property(e => e.LostSince).HasColumnName("lost_since");
+            entity.Property(e => e.LostNote).HasColumnName("lost_note").HasMaxLength(500).IsUnicode(true);
+            entity.Property(e => e.ShareContactWhenLost).HasColumnName("share_contact_when_lost").HasDefaultValue(false);
 
             entity.HasIndex(e => e.QrToken).IsUnique();
 
@@ -769,6 +774,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(e => e.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PetSighting>(entity =>
+        {
+            entity.ToTable("pet_sightings");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.PetId).HasColumnName("pet_id");
+            entity.Property(e => e.Latitude).HasColumnName("latitude").HasColumnType("decimal(9,6)");
+            entity.Property(e => e.Longitude).HasColumnName("longitude").HasColumnType("decimal(9,6)");
+            entity.Property(e => e.Message).HasColumnName("message").HasMaxLength(500).IsUnicode(true).IsRequired();
+            entity.Property(e => e.FinderContact).HasColumnName("finder_contact").HasMaxLength(100).IsUnicode(true);
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.IsRead).HasColumnName("is_read").HasDefaultValue(false);
+            entity.HasOne(e => e.Pet).WithMany(p => p.PetSightings).HasForeignKey(e => e.PetId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<PetImage>(entity =>
@@ -806,6 +826,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(e => e.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+
         });
 
         modelBuilder.Entity<Notification>(entity =>
@@ -816,6 +837,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.UserId).HasColumnName("user_id");
             entity.Property(e => e.AppointmentId).HasColumnName("appointment_id");
+            entity.Property(e => e.PetId).HasColumnName("pet_id");
             entity.Property(e => e.Message).HasColumnName("message").HasMaxLength(1000).IsUnicode(true);
             entity.Property(e => e.Type).HasColumnName("type").HasMaxLength(20).IsUnicode(false);
             entity.Property(e => e.IsRead).HasColumnName("is_read").HasDefaultValue(false);
@@ -827,6 +849,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(e => e.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.Pet)
+                .WithMany()
+                .HasForeignKey(e => e.PetId)
+                .OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<ChatConversation>(entity =>

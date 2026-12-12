@@ -42,7 +42,7 @@ public class NotificationService(
         return notificationRepository.GetCustomerUnreadCountAsync();
     }
 
-    public async Task SendNotificationAsync(int userId, string message, string type = "system")
+    public async Task SendNotificationAsync(int userId, string message, string type = "system", int? petId = null)
     {
         if (string.IsNullOrWhiteSpace(message))
         {
@@ -53,6 +53,7 @@ public class NotificationService(
         {
             UserId = userId,
             AppointmentId = null,
+            PetId = petId,
             Message = message.Trim(),
             Type = NormalizeType(type),
             IsRead = false,
@@ -90,9 +91,8 @@ public class NotificationService(
 
     private static string NormalizeType(string type)
     {
-        return type.Trim().ToLowerInvariant() == "promotion"
-            ? "promotion"
-            : "system";
+        var normalizedType = type.Trim().ToLowerInvariant();
+        return normalizedType is "promotion" or "lost_pet" ? normalizedType : "system";
     }
 
 }

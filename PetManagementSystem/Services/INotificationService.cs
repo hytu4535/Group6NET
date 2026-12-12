@@ -11,7 +11,7 @@ public interface INotificationService
     Task<int> GetUnreadCountAsync(int userId);
     Task<bool> MarkAsReadAsync(int userId, int notificationId);
     Task<int> GetCustomerUnreadCountAsync();
-    Task SendNotificationAsync(int userId, string message, string type = "system");
+    Task SendNotificationAsync(int userId, string message, string type = "system", int? petId = null);
     Task SendNotificationToAllCustomersAsync(string message, string type = "system");
     Task MarkAsReadAsync(int notificationId);
     Task MarkAllAsReadAsync(int userId);

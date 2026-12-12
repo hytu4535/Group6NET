@@ -776,6 +776,10 @@ namespace PetManagementSystem.Migrations
                         .HasColumnType("nvarchar(1000)")
                         .HasColumnName("message");
 
+                    b.Property<int?>("PetId")
+                        .HasColumnType("int")
+                        .HasColumnName("pet_id");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -788,6 +792,8 @@ namespace PetManagementSystem.Migrations
                         .HasColumnName("user_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PetId");
 
                     b.HasIndex("UserId");
 
@@ -1078,6 +1084,22 @@ namespace PetManagementSystem.Migrations
                         .HasColumnType("nvarchar(10)")
                         .HasColumnName("gender");
 
+                    b.Property<bool>("IsLost")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_lost");
+
+                    b.Property<string>("LostNote")
+                        .HasMaxLength(500)
+                        .IsUnicode(true)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("lost_note");
+
+                    b.Property<DateTime?>("LostSince")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("lost_since");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1091,6 +1113,12 @@ namespace PetManagementSystem.Migrations
                         .IsUnicode(true)
                         .HasColumnType("nvarchar(100)")
                         .HasColumnName("qr_token");
+
+                    b.Property<bool>("ShareContactWhenLost")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("share_contact_when_lost");
 
                     b.Property<string>("Species")
                         .IsRequired()
@@ -1428,6 +1456,57 @@ namespace PetManagementSystem.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("pet_recognition_history", (string)null);
+                });
+
+            modelBuilder.Entity("PetManagementSystem.Models.PetSighting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("FinderContact")
+                        .HasMaxLength(100)
+                        .IsUnicode(true)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("finder_contact");
+
+                    b.Property<bool>("IsRead")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_read");
+
+                    b.Property<decimal>("Latitude")
+                        .HasColumnType("decimal(9,6)")
+                        .HasColumnName("latitude");
+
+                    b.Property<decimal>("Longitude")
+                        .HasColumnType("decimal(9,6)")
+                        .HasColumnName("longitude");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .IsUnicode(true)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("message");
+
+                    b.Property<int>("PetId")
+                        .HasColumnType("int")
+                        .HasColumnName("pet_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PetId");
+
+                    b.ToTable("pet_sightings", (string)null);
                 });
 
             modelBuilder.Entity("PetManagementSystem.Models.Product", b =>
@@ -2232,11 +2311,18 @@ namespace PetManagementSystem.Migrations
 
             modelBuilder.Entity("PetManagementSystem.Models.Notification", b =>
                 {
+                    b.HasOne("PetManagementSystem.Models.Pet", "Pet")
+                        .WithMany()
+                        .HasForeignKey("PetId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("PetManagementSystem.Models.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Pet");
 
                     b.Navigation("User");
                 });
@@ -2412,6 +2498,17 @@ namespace PetManagementSystem.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("PetManagementSystem.Models.PetSighting", b =>
+                {
+                    b.HasOne("PetManagementSystem.Models.Pet", "Pet")
+                        .WithMany("PetSightings")
+                        .HasForeignKey("PetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Pet");
+                });
+
             modelBuilder.Entity("PetManagementSystem.Models.Product", b =>
                 {
                     b.HasOne("PetManagementSystem.Models.Category", "Category")
@@ -2579,6 +2676,8 @@ namespace PetManagementSystem.Migrations
                     b.Navigation("PetImages");
 
                     b.Navigation("PetPackages");
+
+                    b.Navigation("PetSightings");
 
                     b.Navigation("VaccinationRecords");
                 });

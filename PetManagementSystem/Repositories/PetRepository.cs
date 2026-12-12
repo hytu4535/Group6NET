@@ -168,8 +168,11 @@ public class PetRepository(AppDbContext dbContext) : IPetRepository
         var pet = await dbContext.Pets.FindAsync(id);
         if (pet != null)
         {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync();
+            await ClearLostPetReferencesAsync(id);
             dbContext.Pets.Remove(pet);
             await dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
         }
     }
 
@@ -297,8 +300,30 @@ public class PetRepository(AppDbContext dbContext) : IPetRepository
 
     public async Task DeleteClientPetAsync(Pet pet)
     {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+        await ClearLostPetReferencesAsync(pet.Id);
         dbContext.Pets.Remove(pet);
         await dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
+    private async Task ClearLostPetReferencesAsync(int petId)
+    {
+        await dbContext.Notifications
+            .Where(notification => notification.PetId == petId)
+            .ExecuteUpdateAsync(update => update.SetProperty(notification => notification.PetId, (int?)null));
+        await dbContext.PetSightings
+            .Where(sighting => sighting.PetId == petId)
+            .ExecuteDeleteAsync();
+
+        foreach (var notification in dbContext.Notifications.Local.Where(item => item.PetId == petId))
+        {
+            notification.PetId = null;
+        }
+        foreach (var sighting in dbContext.PetSightings.Local.Where(item => item.PetId == petId).ToList())
+        {
+            dbContext.PetSightings.Remove(sighting);
+        }
     }
 
     public async Task AddPetImageAsync(PetImage image, bool setAsAvatar)

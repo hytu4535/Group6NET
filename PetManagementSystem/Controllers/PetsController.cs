@@ -1,12 +1,16 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using PetManagementSystem.Data;
 using PetManagementSystem.Helpers;
+using PetManagementSystem.Hubs;
 using PetManagementSystem.Models;
 using PetManagementSystem.Services;
 using PetManagementSystem.ViewModels;
+using PetManagementSystem.ViewModels.Pets;
 using System.Security.Claims;
 
 namespace PetManagementSystem.Controllers;
@@ -15,7 +19,11 @@ namespace PetManagementSystem.Controllers;
 public class PetsController(
     IPetService petService,
     AppDbContext dbContext,
-    IConfiguration configuration) : Controller
+    IConfiguration configuration,
+    INotificationService notificationService,
+    IHubContext<NotificationHub> notificationHub,
+    ILostPetSightingEmailDispatcher emailDispatcher,
+    ILogger<PetsController> logger) : Controller
 {
     private const long MaximumAvatarRequestBytes =
         RecognitionImageFileAttribute.MaximumFileSizeBytes + 64 * 1024;
@@ -60,10 +68,204 @@ public class PetsController(
     {
         if (string.IsNullOrWhiteSpace(token)) return NotFound();
 
-        var pet = await petService.GetPetByTokenAsync(token);
+        var petInfo = await dbContext.Pets.AsNoTracking()
+            .Where(pet => pet.QrToken == token.Trim())
+            .Select(pet => new PetPublicInfoViewModel
+            {
+                Name = pet.Name,
+                Species = pet.Species,
+                Breed = pet.Breed,
+                Gender = pet.Gender,
+                WeightKg = pet.WeightKg,
+                IsLost = pet.IsLost,
+                LostSince = pet.LostSince,
+                LostNote = pet.LostNote,
+                OwnerName = pet.User == null ? string.Empty : (pet.User.FullName ?? pet.User.Username),
+                PhoneNumber = pet.IsLost && pet.ShareContactWhenLost ? pet.User!.PhoneNumber : null,
+                AvatarUrl = pet.PetImages.OrderByDescending(image => image.IsAvatar).Select(image => image.ImageUrl).FirstOrDefault() ?? "/images/pet-avatar-default.jpeg"
+            }).FirstOrDefaultAsync();
+        if (petInfo is null) return NotFound();
+        petInfo = new PetPublicInfoViewModel
+        {
+            Name = petInfo.Name,
+            Species = petInfo.Species,
+            Breed = petInfo.Breed,
+            Gender = petInfo.Gender,
+            WeightKg = petInfo.WeightKg,
+            IsLost = petInfo.IsLost,
+            LostSince = petInfo.LostSince,
+            LostNote = petInfo.LostNote,
+            OwnerName = petInfo.OwnerName,
+            PhoneNumber = petInfo.PhoneNumber,
+            AvatarUrl = petInfo.AvatarUrl,
+            GoogleMapsApiKey = configuration["GoogleMaps:ApiKey"]
+        };
+        return View(petInfo);
+    }
+
+    [AllowAnonymous]
+    [HttpPost("/Pets/ReportSighting")]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting("pet-sighting")]
+    public async Task<IActionResult> ReportSighting(string? token, string? latitude, string? longitude, string? message, string? finderContact)
+    {
+        token = token?.Trim();
+        var pet = string.IsNullOrWhiteSpace(token)
+            ? null
+            : await dbContext.Pets.Include(item => item.User)
+                .FirstOrDefaultAsync(item => item.QrToken == token && item.IsLost);
         if (pet is null) return NotFound();
 
-        return View(pet);
+        var note = message?.Trim();
+        var contact = finderContact?.Trim();
+        if (string.IsNullOrWhiteSpace(note) || note.Length > 500 || (message?.Length ?? 0) > 500 ||
+            (contact?.Length ?? 0) > 100 ||
+            !decimal.TryParse(latitude, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lat) ||
+            !decimal.TryParse(longitude, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lng) ||
+            lat < -90 || lat > 90 || lng < -180 || lng > 180)
+        {
+            TempData["SightingError"] = "Vui lòng nhập lời nhắn tối đa 500 ký tự và chọn vị trí hợp lệ trên bản đồ.";
+            return RedirectToAction(nameof(PublicInfo), new { token });
+        }
+
+        var sightingTime = DateTime.Now;
+        dbContext.PetSightings.Add(new PetSighting
+        {
+            PetId = pet.Id,
+            Latitude = lat,
+            Longitude = lng,
+            Message = note,
+            FinderContact = string.IsNullOrWhiteSpace(contact) ? null : contact,
+            CreatedAt = sightingTime,
+            IsRead = false
+        });
+        await dbContext.SaveChangesAsync();
+
+        var shortMessage = note.Length <= 160 ? note : note[..157] + "...";
+        var notificationMessage = $"Có người báo đã thấy {pet.Name}: {shortMessage}";
+        try
+        {
+            await notificationService.SendNotificationAsync(pet.UserId, notificationMessage, "lost_pet", pet.Id);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception,
+                "Không lưu được thông báo cho báo cáo nhìn thấy của thú cưng {PetId}, chủ nuôi {OwnerId}.",
+                pet.Id, pet.UserId);
+        }
+
+        try
+        {
+            await notificationHub.Clients.Group($"user-{pet.UserId}").SendAsync("lostPetSighting", new
+            {
+                message = notificationMessage,
+                petId = pet.Id,
+                mapUrl = Url.Action(nameof(LostMap), "Pets", new { id = pet.Id }) ?? $"/Pets/LostMap/{pet.Id}"
+            });
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Không phát được SignalR event cho báo cáo nhìn thấy của thú cưng {PetId}.", pet.Id);
+        }
+
+        var configuredBaseUrl = configuration["PublicBaseUrl"]?.TrimEnd('/');
+        var mapUrl = Uri.TryCreate(configuredBaseUrl, UriKind.Absolute, out var baseUri) &&
+            (baseUri.Scheme == Uri.UriSchemeHttp || baseUri.Scheme == Uri.UriSchemeHttps)
+                ? $"{configuredBaseUrl}/Pets/LostMap/{pet.Id}"
+                : Url.Action(nameof(LostMap), "Pets", new { id = pet.Id }, Request.Scheme) ?? $"/Pets/LostMap/{pet.Id}";
+        try
+        {
+            emailDispatcher.Queue(pet.Id, pet.User?.Email, pet.Name, sightingTime, note, contact, mapUrl);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Không thể xếp hàng email báo nhìn thấy của thú cưng {PetId}.", pet.Id);
+        }
+
+        TempData["SightingSuccess"] = "Cảm ơn bạn đã gửi vị trí nhìn thấy thú cưng.";
+        return RedirectToAction(nameof(PublicInfo), new { token });
+    }
+
+    [HttpGet("/Pets/LostMap/{id:int}")]
+    public async Task<IActionResult> LostMap(int id)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Challenge();
+        var pet = await dbContext.Pets.AsNoTracking()
+            .Where(item => item.Id == id && item.UserId == userId.Value)
+            .Select(item => new { item.Id, item.Name, item.IsLost })
+            .FirstOrDefaultAsync();
+        if (pet is null) return NotFound();
+
+        var sightings = await dbContext.PetSightings.AsNoTracking()
+            .Where(sighting => sighting.PetId == id)
+            .OrderByDescending(sighting => sighting.CreatedAt)
+            .Select(sighting => new PetSightingItemViewModel
+            {
+                Id = sighting.Id,
+                Latitude = sighting.Latitude,
+                Longitude = sighting.Longitude,
+                Message = sighting.Message,
+                FinderContact = sighting.FinderContact,
+                CreatedAt = sighting.CreatedAt,
+                IsRead = sighting.IsRead
+            }).ToListAsync();
+        return View(new PetLostMapViewModel
+        {
+            PetId = pet.Id,
+            PetName = pet.Name,
+            IsLost = pet.IsLost,
+            Sightings = sightings,
+            GoogleMapsApiKey = configuration["GoogleMaps:ApiKey"]
+        });
+    }
+
+    [HttpPost("/Pets/LostMap/{id:int}/MarkRead")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkSightingRead(int id, int sightingId)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Challenge();
+        var sighting = await dbContext.PetSightings.FirstOrDefaultAsync(item =>
+            item.Id == sightingId && item.PetId == id && item.Pet!.UserId == userId.Value);
+        if (sighting is null) return NotFound();
+        sighting.IsRead = true;
+        await dbContext.SaveChangesAsync();
+        return RedirectToAction(nameof(LostMap), new { id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetLostStatus(int id, bool isLost, string? lostNote, bool shareContactWhenLost = false)
+    {
+        var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var isAdmin = User.IsInRole("admin");
+        if (!isAdmin && (!int.TryParse(userIdValue, out var userId) ||
+            !await dbContext.Pets.AnyAsync(pet => pet.Id == id && pet.UserId == userId)))
+            return Forbid();
+
+        var pet = await dbContext.Pets.FirstOrDefaultAsync(item => item.Id == id);
+        if (pet is null) return NotFound();
+        if (isLost && (lostNote?.Length ?? 0) > 500)
+        {
+            TempData["ErrorMessage"] = "Ghi chú thất lạc tối đa 500 ký tự.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        pet.IsLost = isLost;
+        if (isLost)
+        {
+            pet.LostSince = DateTime.Now;
+            pet.LostNote = string.IsNullOrWhiteSpace(lostNote) ? null : lostNote.Trim();
+            pet.ShareContactWhenLost = shareContactWhenLost;
+        }
+        else
+        {
+            pet.ShareContactWhenLost = false;
+        }
+        await dbContext.SaveChangesAsync();
+        TempData["SuccessMessage"] = isLost ? "Đã bật chế độ thất lạc." : "Đã đánh dấu thú cưng đã tìm thấy.";
+        return RedirectToAction(nameof(Details), new { id });
     }
 
     [AllowAnonymous]

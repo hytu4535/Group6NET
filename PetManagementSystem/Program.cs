@@ -9,6 +9,7 @@ using Microsoft.OpenApi;
 using PetManagementSystem.Data;
 using PetManagementSystem.Filters;
 using PetManagementSystem.Helpers;
+using PetManagementSystem.Hubs;
 using PetManagementSystem.Middleware;
 using PetManagementSystem.Models;
 using PetManagementSystem.Repositories;
@@ -39,9 +40,10 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
 builder.Services.AddScoped<IEmailService, SmtpEmailService>();
+builder.Services.AddSingleton<ILostPetSightingEmailDispatcher, LostPetSightingEmailDispatcher>();
 
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
-
+builder.Services.AddSignalR();
 // Repositories
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
@@ -135,9 +137,27 @@ builder.Services
     })
     .AddGoogle(options =>
     {
+        var isDevelopment = builder.Environment.IsDevelopment();
         options.ClientId = builder.Configuration["Authentication:Google:ClientId"] ?? string.Empty;
         options.ClientSecret = builder.Configuration["Authentication:Google:ClientSecret"] ?? string.Empty;
         options.CallbackPath = "/signin-google";
+        options.CorrelationCookie.SecurePolicy = isDevelopment
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+        if (isDevelopment)
+        {
+            options.CorrelationCookie.SameSite = SameSiteMode.Lax;
+        }
+        options.Events.OnRemoteFailure = context =>
+        {
+            var logger = context.HttpContext.RequestServices
+                .GetRequiredService<ILoggerFactory>()
+                .CreateLogger("GoogleAuthentication");
+            logger.LogWarning(context.Failure, "Google remote authentication failed.");
+            context.HandleResponse();
+            context.Response.Redirect("/Account/Login?googleError=1");
+            return Task.CompletedTask;
+        };
     });
 
 builder.Services.AddAuthorization();
@@ -161,6 +181,16 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = 10,
                 Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("pet-sighting", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            $"{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}:{context.Request.Query["token"]}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromHours(1),
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
@@ -237,6 +267,58 @@ using (var scope = app.Services.CreateScope())
     catch (Exception ex)
     {
         Console.WriteLine($"[SETUP] Could not ensure orders receiver columns: {ex.Message}");
+    }
+
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.pets', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pets', N'is_lost') IS NULL ALTER TABLE dbo.pets ADD is_lost BIT NOT NULL CONSTRAINT DF_pets_is_lost DEFAULT 0; " +
+            "IF OBJECT_ID(N'dbo.pets', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pets', N'lost_since') IS NULL ALTER TABLE dbo.pets ADD lost_since DATETIME2 NULL; " +
+            "IF OBJECT_ID(N'dbo.pets', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pets', N'lost_note') IS NULL ALTER TABLE dbo.pets ADD lost_note NVARCHAR(500) NULL; " +
+            "IF OBJECT_ID(N'dbo.pets', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pets', N'share_contact_when_lost') IS NULL ALTER TABLE dbo.pets ADD share_contact_when_lost BIT NOT NULL CONSTRAINT DF_pets_share_contact_when_lost DEFAULT 0; " +
+            "IF OBJECT_ID(N'dbo.pet_sightings', N'U') IS NULL AND OBJECT_ID(N'dbo.pets', N'U') IS NOT NULL CREATE TABLE dbo.pet_sightings (id INT IDENTITY(1,1) NOT NULL PRIMARY KEY, pet_id INT NOT NULL, latitude DECIMAL(9,6) NOT NULL, longitude DECIMAL(9,6) NOT NULL, message NVARCHAR(500) NOT NULL, finder_contact NVARCHAR(100) NULL, created_at DATETIME2 NOT NULL, is_read BIT NOT NULL CONSTRAINT DF_pet_sightings_is_read DEFAULT 0); " +
+            "IF OBJECT_ID(N'dbo.pet_sightings', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_pet_sightings_pet_id' AND object_id = OBJECT_ID(N'dbo.pet_sightings')) CREATE INDEX IX_pet_sightings_pet_id ON dbo.pet_sightings(pet_id);");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not ensure lost pet schema: {ex.Message}");
+    }
+
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.notifications', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.notifications', N'pet_id') IS NULL " +
+            "ALTER TABLE dbo.notifications ADD pet_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.notifications', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_notifications_pet_id' AND object_id = OBJECT_ID(N'dbo.notifications')) " +
+            "CREATE INDEX IX_notifications_pet_id ON dbo.notifications(pet_id);");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not ensure notification pet column: {ex.Message}");
+    }
+
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.pet_recognition_history', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_recognition_history', N'user_id') IS NULL " +
+            "ALTER TABLE dbo.pet_recognition_history ADD user_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.pet_recognition_history', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_pet_recognition_history_user_id' AND object_id = OBJECT_ID(N'dbo.pet_recognition_history')) " +
+            "CREATE INDEX IX_pet_recognition_history_user_id ON dbo.pet_recognition_history(user_id);");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not ensure pet recognition history user column: {ex.Message}");
+    }
+
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.pet_recognition_history', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_recognition_history', N'staff_id') IS NOT NULL " +
+            "ALTER TABLE dbo.pet_recognition_history ALTER COLUMN staff_id INT NULL;");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not make pet recognition history staff column nullable: {ex.Message}");
     }
 
     try
@@ -502,6 +584,7 @@ app.UseAuthorization();
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Auth}/{action=UserLogin}/{id?}");
+app.MapHub<NotificationHub>("/hubs/notifications");
 app.MapControllers();
 
 app.Run();

@@ -48,7 +48,7 @@
     <header class="pet-profile-toolbar bg-white rounded-4 shadow-sm p-3 p-md-4 mb-4">
         <div class="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3">
             <div class="d-flex align-items-center gap-3 pet-profile-identity">
-                <img src="@(Model.PetImages.FirstOrDefault(pi => pi.IsAvatar == true)?.ImageUrl ?? "/images/default-pet.jpg")"
+                <img src="@(Model.PetImages.FirstOrDefault(pi => pi.IsAvatar == true)?.ImageUrl ?? "/images/pet-avatar-default.jpeg")"
                      class="rounded-circle pet-profile-avatar" alt="@Model.Name">
                 <div>
                     <span class="badge bg-light text-danger border mb-1"><i class="bi bi-paw-fill me-1"></i>Hồ sơ thú cưng</span>
@@ -75,6 +75,45 @@
     @if (TempData["SuccessMessage"] != null)
     {
         <div class="alert alert-success border-0 shadow-sm">@TempData["SuccessMessage"]</div>
+    }
+
+    @if (User.IsInRole("admin") || (int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var currentUserId) && Model.UserId == currentUserId))
+    {
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-body">
+                @if (Model.IsLost)
+                {
+                    <div class="alert alert-warning mb-3"><strong>Thú cưng này đang thất lạc</strong>@if (Model.LostSince.HasValue) { <span> từ @Model.LostSince.Value.ToString("dd/MM/yyyy HH:mm")</span> }</div>
+                    @if (!string.IsNullOrWhiteSpace(Model.LostNote)) { <p>@Model.LostNote</p> }
+                    @if (int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var lostMapOwnerId) && Model.UserId == lostMapOwnerId)
+                    {
+                        <a asp-action="LostMap" asp-route-id="@Model.Id" class="btn btn-outline-primary mb-3">Xem bản đồ và lời nhắn</a>
+                    }
+                    <form asp-action="SetLostStatus" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        <input type="hidden" name="isLost" value="false" />
+                        <button class="btn btn-success" type="submit">Đã tìm thấy</button>
+                    </form>
+                }
+                else
+                {
+                    <h2 class="h5">Chế độ thất lạc</h2>
+                    <form asp-action="SetLostStatus" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        <input type="hidden" name="isLost" value="true" />
+                        <label for="lostNote" class="form-label">Ghi chú (tối đa 500 ký tự)</label>
+                        <textarea id="lostNote" name="lostNote" maxlength="500" class="form-control mb-2" rows="3"></textarea>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" id="shareContactWhenLost" name="shareContactWhenLost" type="checkbox" value="true" />
+                            <label class="form-check-label" for="shareContactWhenLost">Cho phép hiện số điện thoại khi thất lạc</label>
+                        </div>
+                        <button class="btn btn-danger" type="submit">Bật chế độ thất lạc</button>
+                    </form>
+                }
+            </div>
+        </div>
     }
 
     <div class="row g-3 pet-details-grid">

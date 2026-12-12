@@ -228,6 +228,40 @@
                     }
                 }
 
+                function addRealtimeNotification(event) {
+                    const notification = {
+                        id: event.id || null,
+                        message: event.message || 'Có người báo đã thấy thú cưng.',
+                        type: 'lost_pet',
+                        petId: event.petId || null,
+                        isRead: false,
+                        createdAt: event.createdAt || new Date().toISOString()
+                    };
+                    const link = document.createElement('button');
+                    link.type = 'button';
+                    link.className = 'list-group-item list-group-item-action px-3 py-3 text-start bg-light';
+                    const message = document.createElement('div');
+                    message.className = 'small';
+                    message.textContent = notification.message;
+                    const date = document.createElement('div');
+                    date.className = 'text-muted mt-1';
+                    date.style.fontSize = '.75rem';
+                    date.textContent = new Date(notification.createdAt).toLocaleString('vi-VN');
+                    link.append(message, date);
+                    if (notification.petId) {
+                        link.addEventListener('click', () => {
+                            window.location.assign(`/Pets/LostMap/${notification.petId}`);
+                        });
+                    }
+                    const empty = items.querySelector('.text-muted');
+                    if (empty && empty.textContent === 'Bạn chưa có thông báo nào.') items.replaceChildren();
+                    items.prepend(link);
+                    const currentCount = Number.parseInt(badge.textContent, 10) || 0;
+                    const nextCount = currentCount + 1;
+                    badge.textContent = nextCount > 99 ? '99+' : nextCount;
+                    badge.classList.remove('d-none');
+                }
+
                 async function loadNotifications() {
                     items.replaceChildren();
                     try {
@@ -252,12 +286,18 @@
                             date.style.fontSize = '.75rem';
                             date.textContent = new Date(notification.createdAt).toLocaleString('vi-VN');
                             link.append(message, date);
-                            if (!notification.isRead) {
+                            const lostPetUrl = notification.type === 'lost_pet' && notification.petId
+                                ? `/Pets/LostMap/${notification.petId}`
+                                : null;
+                            if (!notification.isRead || lostPetUrl) {
                                 link.addEventListener('click', async () => {
                                     try {
-                                        await api(`/api/client/notifications/${notification.id}/read`, { method: 'PUT' });
-                                        await loadNotifications();
-                                        await refreshCount();
+                                        if (!notification.isRead) {
+                                            await api(`/api/client/notifications/${notification.id}/read`, { method: 'PUT' });
+                                            await loadNotifications();
+                                            await refreshCount();
+                                        }
+                                        if (lostPetUrl) window.location.assign(lostPetUrl);
                                     } catch (error) {
                                         console.error(error);
                                     }
@@ -284,6 +324,52 @@
                     }
                 });
                 refreshCount();
+                window.setInterval(refreshCount, 30000);
+                window.addEventListener('lostPetSighting', async event => {
+                    addRealtimeNotification(event.detail || {});
+                    await refreshCount();
+                });
+            })();
+        </script>
+    }
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+        <script>
+            (() => {
+                if (!window.signalR) return;
+                const connection = new signalR.HubConnectionBuilder()
+                    .withUrl('/hubs/notifications')
+                    .withAutomaticReconnect()
+                    .build();
+                connection.on('lostPetSighting', event => {
+                    window.dispatchEvent(new CustomEvent('lostPetSighting', { detail: event }));
+                    const toast = document.createElement('div');
+                    toast.className = 'alert alert-info shadow position-fixed';
+                    toast.style.cssText = 'right:1rem;bottom:1rem;z-index:2000;max-width:min(380px,calc(100vw - 2rem))';
+                    const text = document.createElement('div');
+                    text.textContent = event.message || 'Có người báo đã thấy thú cưng.';
+                    const link = document.createElement('a');
+                    link.className = 'alert-link d-block mt-1';
+                    link.href = event.mapUrl || `/Pets/LostMap/${event.petId}`;
+                    link.textContent = 'Xem vị trí';
+                    const close = document.createElement('button');
+                    close.type = 'button';
+                    close.className = 'btn-close position-absolute top-0 end-0 m-2';
+                    close.setAttribute('aria-label', 'Đóng');
+                    close.addEventListener('click', () => toast.remove());
+                    toast.append(text, link, close);
+                    document.body.append(toast);
+                    window.setTimeout(() => toast.remove(), 8000);
+                });
+                const startHub = async () => {
+                    try { await connection.start(); }
+                    catch (error) {
+                        console.warn('Không kết nối được SignalR; thông báo chuông vẫn được cập nhật định kỳ.', error);
+                        window.setTimeout(startHub, 10000);
+                    }
+                };
+                startHub();
             })();
         </script>
     }

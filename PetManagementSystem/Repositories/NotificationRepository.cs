@@ -4,14 +4,16 @@ using PetManagementSystem.Models;
 
 namespace PetManagementSystem.Repositories;
 
-public class NotificationRepository(AppDbContext dbContext) : INotificationRepository
+public class NotificationRepository(
+    AppDbContext dbContext,
+    ILogger<NotificationRepository> logger) : INotificationRepository
 {
     private static IQueryable<Notification> CustomerNotifications(AppDbContext context)
     {
         return context.Notifications
             .Where(notification => notification.User!.Role!.Name == "member"
                 && (notification.AppointmentId == null || notification.AppointmentId == 0)
-                && (notification.Type == "promotion" || notification.Type == "system"));
+                && (notification.Type == "promotion" || notification.Type == "system" || notification.Type == "lost_pet"));
     }
 
     public async Task<List<Notification>> GetByUserIdAsync(int userId)
@@ -20,7 +22,7 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
             .AsNoTracking()
             .Where(notification => notification.UserId == userId
                 && (notification.AppointmentId == null || notification.AppointmentId == 0)
-                && (notification.Type == "promotion" || notification.Type == "system"))
+                && (notification.Type == "promotion" || notification.Type == "system" || notification.Type == "lost_pet"))
             .OrderByDescending(notification => notification.CreatedAt)
             .ThenByDescending(notification => notification.Id)
             .ToListAsync();
@@ -32,7 +34,7 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
             .AsNoTracking()
             .Where(notification => notification.UserId == userId
                 && (notification.AppointmentId == null || notification.AppointmentId == 0)
-                && (notification.Type == "promotion" || notification.Type == "system"));
+                && (notification.Type == "promotion" || notification.Type == "system" || notification.Type == "lost_pet"));
         var totalItems = await query.CountAsync();
         var items = await query
             .OrderByDescending(notification => notification.CreatedAt)
@@ -76,7 +78,7 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
             .CountAsync(notification => notification.UserId == userId
                 && !notification.IsRead
                 && (notification.AppointmentId == null || notification.AppointmentId == 0)
-                && (notification.Type == "promotion" || notification.Type == "system"));
+                && (notification.Type == "promotion" || notification.Type == "system" || notification.Type == "lost_pet"));
     }
 
     public Task<int> GetCustomerUnreadCountAsync()
@@ -87,8 +89,32 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
 
     public async Task AddAsync(Notification notification)
     {
-        await dbContext.Notifications.AddAsync(notification);
-        await dbContext.SaveChangesAsync();
+        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO dbo.notifications (user_id, appointment_id, message, type, is_read, created_at)
+            VALUES ({notification.UserId}, {notification.AppointmentId}, {notification.Message}, {notification.Type}, {notification.IsRead}, {notification.CreatedAt});
+            """);
+
+        if (notification.PetId.HasValue)
+        {
+            try
+            {
+                await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+                    IF COL_LENGTH(N'dbo.notifications', N'pet_id') IS NOT NULL
+                        UPDATE TOP (1) dbo.notifications
+                        SET pet_id = {notification.PetId.Value}
+                        WHERE user_id = {notification.UserId}
+                            AND message = {notification.Message}
+                            AND type = {notification.Type}
+                            AND created_at = {notification.CreatedAt};
+                    """);
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception,
+                    "Đã lưu notification nhưng không cập nhật được PetId {PetId} cho UserId {UserId}.",
+                    notification.PetId.Value, notification.UserId);
+            }
+        }
     }
 
     public async Task MarkAsReadAsync(int notificationId)
@@ -109,7 +135,7 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
             item.Id == notificationId &&
             item.UserId == userId &&
             (item.AppointmentId == null || item.AppointmentId == 0) &&
-            (item.Type == "promotion" || item.Type == "system"));
+            (item.Type == "promotion" || item.Type == "system" || item.Type == "lost_pet"));
         if (notification is null)
         {
             return false;
@@ -129,7 +155,7 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
             .Where(notification => notification.UserId == userId
                 && !notification.IsRead
                 && (notification.AppointmentId == null || notification.AppointmentId == 0)
-                && (notification.Type == "promotion" || notification.Type == "system"))
+                && (notification.Type == "promotion" || notification.Type == "system" || notification.Type == "lost_pet"))
             .ToListAsync();
 
         if (notifications.Count == 0)

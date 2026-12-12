@@ -62,7 +62,7 @@ namespace PetManagementSystem.Controllers
 
         [AllowAnonymous]
         [HttpGet("/Account/Login")]
-        public IActionResult Login(string? returnUrl = null)
+        public IActionResult Login(string? returnUrl = null, string? googleError = null)
         {
             if (User.Identity?.IsAuthenticated == true)
             {
@@ -71,6 +71,11 @@ namespace PetManagementSystem.Controllers
                     return LocalRedirect(returnUrl);
                 }
                 return RedirectToAction("Index", "Home");
+            }
+
+            if (!string.IsNullOrWhiteSpace(googleError))
+            {
+                TempData["InfoMessage"] = "Đăng nhập Google thất bại hoặc đã hết phiên xác thực. Vui lòng thử lại.";
             }
 
             ViewData["ReturnUrl"] = returnUrl;
