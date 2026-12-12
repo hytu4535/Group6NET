@@ -488,5 +488,3 @@ $RECYCLE.BIN/
 /AI-Service/vector_store/gallery_state.json
 /AI-Service/vector_store/pets.*.faiss
 /AI-Service/vector_store/mapping.*.json
-PetManagementSystem/appsettings.json
-PetManagementSystem/appsettings.Development.json
