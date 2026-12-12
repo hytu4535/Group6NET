@@ -20,6 +20,32 @@ public class PetsController(
     private const long MaximumAvatarRequestBytes =
         RecognitionImageFileAttribute.MaximumFileSizeBytes + 64 * 1024;
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConsentEntitlementResolution(int id, bool accepted)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Challenge();
+        var resolution = await dbContext.PetPackageEntitlementResolutions
+            .Include(item => item.PetPackage)
+                .ThenInclude(package => package!.Pet)
+            .FirstOrDefaultAsync(item => item.Id == id && item.Status == 0
+                && item.PetPackage!.Pet!.UserId == userId.Value);
+        if (resolution is null) return NotFound();
+        resolution.Status = accepted ? (byte)1 : (byte)3;
+        if (accepted)
+        {
+            resolution.CustomerConsentedAt = DateTime.Now;
+            resolution.CustomerConsentedByUserId = userId.Value;
+        }
+
+        await dbContext.SaveChangesAsync();
+        TempData[accepted ? "SuccessMessage" : "ErrorMessage"] = accepted
+            ? "Đã ghi nhận bạn đồng ý với phương án; Admin cần xác nhận triển khai."
+            : "Đã ghi nhận bạn chưa đồng ý. Quyền lợi và lượt Combo vẫn được giữ nguyên.";
+        return RedirectToAction(nameof(Details), new { id = resolution.PetPackage!.PetId });
+    }
+
     // GET: /Pets
     public async Task<IActionResult> Index(string? searchKeyword)
     {
@@ -88,10 +114,23 @@ public class PetsController(
             .Where(record => record.PetId == id)
             .OrderByDescending(record => record.AdministeredDate)
             .ToListAsync();
-        ViewBag.ActivePetPackage = pet.PetPackages
-            .Where(package => package.Status == 1 && package.EndDate >= DateTime.Now)
-            .OrderByDescending(package => package.EndDate)
-            .FirstOrDefault();
+        ViewBag.ActivePetPackages = pet.PetPackages
+              .Where(package => package.Status == 1 && package.StartDate <= DateTime.Today && package.EndDate >= DateTime.Today)
+            .OrderBy(package => package.EndDate)
+            .ThenBy(package => package.Id)
+            .ToList();
+        var ownedPackageIds = pet.PetPackages.Select(package => package.Id).ToList();
+        var snapshotServiceIds = pet.PetPackages
+            .SelectMany(package => package.ServicePackage?.ServicePackageServices
+                .Select(service => service.ServiceId) ?? [])
+            .Distinct()
+            .ToList();
+        ViewBag.UnavailableEntitlementServiceIds = await dbContext.Services.AsNoTracking()
+            .Where(service => snapshotServiceIds.Contains(service.Id) && service.IsUnavailable)
+            .Select(service => service.Id).ToListAsync();
+        ViewBag.EntitlementResolutions = await dbContext.PetPackageEntitlementResolutions.AsNoTracking()
+            .Where(resolution => ownedPackageIds.Contains(resolution.PetPackageId))
+            .ToListAsync();
 
         return View(pet);
     }

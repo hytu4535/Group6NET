@@ -25,12 +25,15 @@ public class HomeController : Controller
     public async Task<IActionResult> Services()
     {
         var services = await _dbContext.Services
-            .Where(s => s.Status == 1)
+            .Where(s => s.Status == 1 && !s.IsUnavailable)
             .AsNoTracking()
             .ToListAsync();
 
         var packages = await _dbContext.ServicePackages
             .Where(sp => sp.Status == 1)
+            .Where(sp => sp.ServicePackageServices.Any()
+                && sp.ServicePackageServices.All(mapping => mapping.Service != null
+                    && mapping.Service.Status == 1 && !mapping.Service.IsUnavailable))
             .Include(sp => sp.ServicePackageServices)
                 .ThenInclude(sps => sps.Service)
             .AsNoTracking()

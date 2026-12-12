@@ -92,7 +92,7 @@ public class CartService(ICartRepository cartRepository) : ICartService
         CartId = item.CartId,
         CustomerName = CommerceFormat.DisplayName(item.Cart?.User),
         CartStatus = item.Cart?.Status ?? string.Empty,
-        ProductId = item.ProductId,
+        ProductId = item.ProductId ?? 0,
         ProductName = item.Product?.ProductName ?? $"#{item.ProductId}",
         Unit = item.Product?.Unit,
         Quantity = item.Quantity,

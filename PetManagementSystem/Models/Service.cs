@@ -28,6 +28,11 @@ public class Service
     public string? ImageUrl { get; set; }
     public byte Status { get; set; } = 1;
     public DateTime? CreatedAt { get; set; }
+    public bool IsUnavailable { get; set; }
+    public string? UnavailableReason { get; set; }
+    public DateTime? UnavailableAt { get; set; }
+    public int? UnavailableByUserId { get; set; }
 
     public ICollection<ServicePackageService> ServicePackageServices { get; set; } = new List<ServicePackageService>();
+    public ICollection<ServiceAvailabilityChange> AvailabilityChanges { get; set; } = new List<ServiceAvailabilityChange>();
 }

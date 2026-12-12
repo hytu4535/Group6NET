@@ -42,7 +42,9 @@
             <dd class="col-sm-4">@Model.Phone</dd>
 
             <dt class="col-sm-2">Địa chỉ giao hàng</dt>
-            <dd class="col-sm-10">@Model.ShippingAddress</dd>
+            <dd class="col-sm-10">@(Model.Items.Any(item => item.ProductId.HasValue)
+                ? (string.IsNullOrWhiteSpace(Model.ShippingAddress) || string.Equals(Model.ShippingAddress.Trim(), PetManagementSystem.Models.Order.LegacyNonShippingAddress, StringComparison.OrdinalIgnoreCase) ? "Chưa có địa chỉ giao hàng" : Model.ShippingAddress)
+                : "Không cần giao hàng")</dd>
 
             <dt class="col-sm-2">Ngày lập</dt>
             <dd class="col-sm-4">@CommerceFormat.DateTimeText(Model.InvoiceDate)</dd>

@@ -38,7 +38,9 @@
         <div class="row row-cols-1 row-cols-md-2 g-4">
             @foreach (var pp in Model)
             {
-                var isActive = pp.Status == 1 && pp.EndDate >= DateTime.Now;
+                var isWithinValidity = pp.Status == 1 && pp.StartDate.Date <= DateTime.Today && pp.EndDate.Date >= DateTime.Today;
+                var snapshot = PetManagementSystem.Models.PackageEntitlementSnapshots.Deserialize(pp.EntitlementSnapshotJson);
+                var services = pp.ServicePackage?.ServicePackageServices ?? [];
                 <div class="col">
                     <div class="card h-100 shadow-sm border-0 rounded-4">
                         <div class="card-body p-4 d-flex flex-column">
@@ -47,19 +49,21 @@
                                     <h5 class="fw-bold text-dark mb-1">@pp.ServicePackage?.Name</h5>
                                     <span class="text-muted small">Thú cưng: <strong class="text-primary">@pp.Pet?.Name</strong></span>
                                 </div>
-                                @if (isActive)
+                                @if (isWithinValidity)
                                 {
                                     <span class="badge bg-success px-3 py-2 rounded-pill">Đang hoạt động</span>
                                 }
                                 else
                                 {
-                                    <span class="badge bg-secondary px-3 py-2 rounded-pill">Hết hạn / Đã hủy</span>
+                                    <span class="badge bg-secondary px-3 py-2 rounded-pill">Hết hạn / Chưa hoạt động</span>
                                 }
                             </div>
 
-                            <p class="text-muted small mb-3">@pp.ServicePackage?.Description</p>
-
                             <div class="p-3 bg-light rounded-3 mb-3 small">
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span class="text-muted">Ngày mua:</span>
+                                    <strong class="text-dark">@(pp.VerifiedPurchaseDate?.ToString("dd/MM/yyyy") ?? "Không có thông tin")</strong>
+                                </div>
                                 <div class="d-flex justify-content-between mb-1">
                                     <span class="text-muted">Ngày bắt đầu:</span>
                                     <strong class="text-dark">@pp.StartDate.ToString("dd/MM/yyyy")</strong>
@@ -72,26 +76,30 @@
 
                             <div class="mb-3 flex-grow-1">
                                 <span class="d-block small text-muted mb-2 fw-semibold">Dịch vụ trong gói:</span>
-                                @if (pp.ServicePackage?.ServicePackageServices != null && pp.ServicePackage.ServicePackageServices.Any())
+                                @if (services.Any())
                                 {
                                     <div class="d-flex flex-wrap gap-1">
-                                        @foreach (var sps in pp.ServicePackage.ServicePackageServices)
+                                        @foreach (var service in services.Where(item => item.Service is not null))
                                         {
-                                            <span class="badge bg-white text-dark border px-2 py-1">@sps.Service?.Name</span>
+                                            <span class="badge bg-white text-dark border px-2 py-1">@service.Service!.Name</span>
                                         }
                                     </div>
                                 }
                                 else
                                 {
-                                    <span class="text-muted small">Không có dịch vụ thành phần</span>
+                                    <span class="text-muted small">Combo hiện chưa có dịch vụ</span>
                                 }
                             </div>
 
                             <div class="d-flex justify-content-between align-items-center pt-3 border-top mt-auto">
-                                <span class="text-muted small">Giá gói: <strong class="text-danger">@pp.ServicePackage?.Price.ToString("#,##0") đ</strong></span>
-                                <a asp-controller="Appointment" asp-action="Book" asp-route-packageId="@pp.PackageId" class="btn btn-outline-primary btn-sm rounded-pill px-3">
-                                    Đặt lịch ngay
-                                </a>
+                                <span class="text-muted small">Giá mua: <strong class="text-danger">@(snapshot?.PurchasePrice is decimal price ? price.ToString("#,##0") + " đ" : "Không có thông tin")</strong></span>
+                                <span class="text-muted small">Không giới hạn lượt trong thời hạn</span>
+                                @if (isWithinValidity)
+                                {
+                                    <a asp-controller="Appointment" asp-action="Book" asp-route-petPackageId="@pp.Id" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                                        Đặt lịch ngay
+                                    </a>
+                                }
                             </div>
                         </div>
                     </div>

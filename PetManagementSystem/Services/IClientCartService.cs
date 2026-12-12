@@ -7,6 +7,7 @@ public interface IClientCartService
 {
     Task<CartViewModel> GetCartAsync(int userId);
     Task<ServiceResult<CartChangeResult>> AddItemAsync(int userId, int productId, int quantity);
+    Task<ServiceResult<CartChangeResult>> AddCatalogItemAsync(int userId, string kind, int itemId, int? petId = null);
     Task<ServiceResult<CartChangeResult>> UpdateQuantityAsync(int userId, int itemId, int quantity);
     Task<ServiceResult<CartChangeResult>> RemoveItemAsync(int userId, int itemId);
 }

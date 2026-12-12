@@ -31,7 +31,10 @@ public class OrderItemRowViewModel
     public int OrderId { get; set; }
     public string CustomerName { get; set; } = string.Empty;
     public string OrderStatus { get; set; } = string.Empty;
-    public int ProductId { get; set; }
+    public int? ProductId { get; set; }
+    public int? ServicePackageId { get; set; }
+    public bool EntitlementVerified { get; set; }
+    public string? EntitlementVerificationNote { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public string? Unit { get; set; }
     public int Quantity { get; set; }
@@ -103,6 +106,7 @@ public class OrderCreateViewModel
 public class OrderEditViewModel
 {
     public int? Id { get; set; }
+    public bool RequiresShipping { get; set; }
 
     /// <summary>Chỉ để hiển thị, không cho sửa khách hàng của đơn.</summary>
 
@@ -113,9 +117,8 @@ public class OrderEditViewModel
     public string ReceiverName { get; set; } = string.Empty;
 
 
-    [Required(ErrorMessage = "Địa chỉ giao hàng là bắt buộc")]
     [StringLength(255, ErrorMessage = "Địa chỉ giao hàng tối đa 255 ký tự")]
-    public string ShippingAddress { get; set; } = string.Empty;
+    public string? ShippingAddress { get; set; }
 
     [Required(ErrorMessage = "Số điện thoại là bắt buộc")]
     [StringLength(15, ErrorMessage = "Số điện thoại tối đa 15 ký tự")]

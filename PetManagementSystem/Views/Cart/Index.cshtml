@@ -82,13 +82,24 @@
                                 <tr>
                                     <td>
                                         <div class="d-flex align-items-center gap-3">
-                                            <div class="shop-thumb-sm cart-item-image">
-                                                <img src="@ProductImages.Src(item.ImageUrl)" alt="@item.ProductName"
-                                                     onerror="@ProductImages.OnError" referrerpolicy="no-referrer" />
-                                            </div>
+                                            @if (item.ProductId.HasValue)
+                                            {
+                                                <div class="shop-thumb-sm cart-item-image"><img src="@ProductImages.Src(item.ImageUrl)" alt="@item.ProductName" onerror="@ProductImages.OnError" referrerpolicy="no-referrer" /></div>
+                                            }
+                                            else
+                                            {
+                                                <div class="shop-thumb-sm cart-item-image d-flex align-items-center justify-content-center"><i class="bi bi-heart-pulse fs-4"></i></div>
+                                            }
                                             <div class="cart-item-description">
-                                                <a asp-controller="Product" asp-action="Details" asp-route-id="@item.ProductId"
-                                                   class="cart-item-name">@item.ProductName</a>
+                                                @if (item.ProductId.HasValue)
+                                                {
+                                                    <a asp-controller="Product" asp-action="Details" asp-route-id="@item.ProductId" class="cart-item-name">@item.ProductName</a>
+                                                }
+                                                else
+                                                {
+                                                    <span class="cart-item-name">@item.ProductName</span><div class="small text-muted">@item.Kind</div>
+                                                    @if (!string.IsNullOrWhiteSpace(item.PetName)) { <div class="small text-muted">Thú cưng: @item.PetName</div> }
+                                                }
                                                 @if (!string.IsNullOrEmpty(item.Unit))
                                                 {
                                                     <div class="small text-muted">@item.Unit</div>
@@ -104,11 +115,15 @@
                                     </td>
                                     <td class="text-end cart-unit-price">@CommerceFormat.Money(item.UnitPrice)</td>
                                     <td>
+                                        @if (item.ProductId.HasValue)
+                                        {
                                         <input type="number" class="form-control form-control-sm qty-input cart-quantity-input"
                                                value="@item.Quantity" data-prev="@item.Quantity"
                                                min="1" max="@(item.StockQuantity > 0 ? Math.Min(item.StockQuantity, 9999) : 9999)"
                                                data-stock="@item.StockQuantity" data-item-id="@item.ItemId"
                                                aria-label="Số lượng @item.ProductName" />
+                                        }
+                                        else { <span class="form-control-plaintext text-center">1</span> }
                                     </td>
                                     <td class="text-end line-total cart-line-total">@CommerceFormat.Money(item.LineTotal)</td>
                                     <td class="text-end">
@@ -155,7 +170,7 @@
                         Tiến hành thanh toán<i class="bi bi-arrow-right ms-2"></i>
                     </a>
                     <div id="checkout-hint" class="small text-danger cart-checkout-hint @(Model.HasIssues ? "" : "d-none")">
-                        Vui lòng điều chỉnh hoặc xóa sản phẩm đang báo lỗi để tiếp tục.
+                        Vui lòng điều chỉnh hoặc xóa mặt hàng đang báo lỗi để tiếp tục.
                     </div>
                     <a asp-controller="Product" asp-action="Index" class="cart-continue-link">
                         <i class="bi bi-arrow-left me-2"></i>Tiếp tục mua sắm

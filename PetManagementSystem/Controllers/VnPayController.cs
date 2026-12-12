@@ -29,6 +29,22 @@ public class VnPayController(IVnPayService vnPayService) : Controller
         return Redirect(result.Data!);
     }
 
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> PayDeposit(int appointmentId)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Challenge();
+        var result = await vnPayService.CreateDepositPaymentUrlAsync(userId.Value, appointmentId, BuildReturnUrl(), GetClientIp());
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.Error;
+            return RedirectToAction("MyAppointments", "Account");
+        }
+        return Redirect(result.Data!);
+    }
+
     /// <summary>VNPay đưa trình duyệt khách về đây: cập nhật giao dịch và hiển thị thành công/thất bại.</summary>
     [AllowAnonymous]
     [HttpGet]

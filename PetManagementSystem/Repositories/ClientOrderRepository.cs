@@ -23,7 +23,10 @@ public class ClientOrderRepository(AppDbContext dbContext) : IClientOrderReposit
     {
         var addresses = await dbContext.Orders
             .AsNoTracking()
-            .Where(o => o.UserId == userId && o.ShippingAddress != "")
+            .Where(o => o.UserId == userId
+                && o.Items.Any(item => item.ProductId.HasValue)
+                && o.ShippingAddress.Trim() != ""
+                && o.ShippingAddress.Trim() != Order.LegacyNonShippingAddress)
             .OrderByDescending(o => o.OrderDate)
             .Select(o => o.ShippingAddress)
             .Take(30)
@@ -109,6 +112,14 @@ public class ClientOrderRepository(AppDbContext dbContext) : IClientOrderReposit
             .AsNoTracking()
             .Include(x => x.Items)
                 .ThenInclude(i => i.Product)
+            .Include(x => x.Items)
+                .ThenInclude(i => i.Service)
+            .Include(x => x.Items)
+                .ThenInclude(i => i.ServicePackage)
+            .Include(x => x.Items)
+                .ThenInclude(i => i.Pet)
+            .Include(x => x.Items)
+                .ThenInclude(i => i.PetPackage)
             .Include(x => x.Payments)
             .Include(x => x.Invoice)
             .FirstOrDefaultAsync(x => x.Id == orderId && x.UserId == userId);
@@ -123,6 +134,15 @@ public class ClientOrderRepository(AppDbContext dbContext) : IClientOrderReposit
             .Include(x => x.Order)
                 .ThenInclude(o => o!.Items)
                     .ThenInclude(i => i.Product)
+            .Include(x => x.Order)
+                .ThenInclude(o => o!.Items)
+                    .ThenInclude(i => i.Service)
+            .Include(x => x.Order)
+                .ThenInclude(o => o!.Items)
+                    .ThenInclude(i => i.ServicePackage)
+            .Include(x => x.Order)
+                .ThenInclude(o => o!.Items)
+                    .ThenInclude(i => i.Pet)
             .FirstOrDefaultAsync(x => x.OrderId == orderId && x.Order!.UserId == userId);
     }
 

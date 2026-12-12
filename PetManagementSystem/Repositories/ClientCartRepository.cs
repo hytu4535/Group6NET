@@ -5,14 +5,19 @@ using PetManagementSystem.Models;
 
 namespace PetManagementSystem.Repositories;
 
-public class ClientCartRepository(AppDbContext dbContext) : IClientCartRepository
+public class ClientCartRepository(AppDbContext dbContext, ILogger<ClientCartRepository> logger) : IClientCartRepository
 {
     public async Task<Cart?> GetActiveCartAsync(int userId, bool includeItems)
     {
         IQueryable<Cart> query = dbContext.Carts;
         if (includeItems)
         {
-            query = query.Include(c => c.Items).ThenInclude(i => i.Product);
+            query = query.Include(c => c.Items).ThenInclude(i => i.Product)
+                .Include(c => c.Items).ThenInclude(i => i.Service)
+                .Include(c => c.Items).ThenInclude(i => i.ServicePackage)
+                    .ThenInclude(package => package!.ServicePackageServices)
+                        .ThenInclude(mapping => mapping.Service)
+                .Include(c => c.Items).ThenInclude(i => i.Pet);
         }
 
         return await query
@@ -40,6 +45,9 @@ public class ClientCartRepository(AppDbContext dbContext) : IClientCartRepositor
         return await dbContext.CartItems
             .Include(i => i.Cart)
             .Include(i => i.Product)
+            .Include(i => i.Service)
+            .Include(i => i.ServicePackage)
+            .Include(i => i.Pet)
             .FirstOrDefaultAsync(i => i.Id == itemId
                                       && i.Cart!.UserId == userId
                                       && i.Cart.Status == CartStatuses.Active);
@@ -61,8 +69,10 @@ public class ClientCartRepository(AppDbContext dbContext) : IClientCartRepositor
             await dbContext.SaveChangesAsync();
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex)
         {
+            logger.LogError(ex, "Failed to save cart changes for cart {CartId}",
+                dbContext.ChangeTracker.Entries<CartItem>().Select(entry => entry.Entity.CartId).FirstOrDefault());
             return false;
         }
     }

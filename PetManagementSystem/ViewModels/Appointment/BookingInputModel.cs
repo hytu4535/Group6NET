@@ -12,6 +12,10 @@ public class BookingInputModel
 
     public int? ServicePackageId { get; set; }
 
+    public bool UseCombo { get; set; }
+
+    public int? SelectedPetPackageId { get; set; }
+
     public int? VetId { get; set; }
 
     [Required(ErrorMessage = "Vui lòng chọn ngày hẹn.")]

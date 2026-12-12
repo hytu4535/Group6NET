@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using PetManagementSystem.Data;
 using PetManagementSystem.Models;
@@ -8,7 +9,8 @@ namespace PetManagementSystem.Services;
 public class AppointmentManagerService(
     AppDbContext dbContext,
     ILogger<AppointmentManagerService> logger,
-    IEmailService emailService) : IAppointmentManagerService
+    IEmailService emailService,
+    AppointmentLifecycleService lifecycleService) : IAppointmentManagerService
 {
     public async Task<ServiceResult<Appointment>> CreateAppointmentAsync(int userId, BookingInputModel model)
     {
@@ -21,31 +23,23 @@ public class AppointmentManagerService(
                 return ServiceResult<Appointment>.Fail("Thú cưng không tồn tại hoặc không thuộc sở hữu của bạn.", nameof(model.PetId));
             }
 
-            var serviceIds = model.ServiceIds ?? new List<int>();
+            var serviceIds = (model.ServiceIds ?? []).Distinct().ToList();
             model.ServiceIds = serviceIds;
 
-            // 1.5. Include package services if ServicePackageId is provided
-            var servicePackageId = model.ServicePackageId.GetValueOrDefault();
-            var packageServiceIds = new HashSet<int>();
-            if (servicePackageId > 0)
-            {
-                var activePackage = await dbContext.PetPackages
-                    .Include(pp => pp.ServicePackage)
-                        .ThenInclude(sp => sp!.ServicePackageServices)
-                    .FirstOrDefaultAsync(pp => pp.PetId == model.PetId && pp.PackageId == servicePackageId && pp.Status == 1 && pp.EndDate >= DateTime.Now);
+            // Combo benefits are checked for this pet and date. A package never adds services
+            // the customer did not select to the appointment.
+            var activePetPackages = await dbContext.PetPackages
+                .Include(pp => pp.ServicePackage)
+                    .ThenInclude(package => package!.ServicePackageServices)
+                .Where(pp => model.UseCombo && model.SelectedPetPackageId.HasValue
+                    && pp.Id == model.SelectedPetPackageId.Value && pp.PetId == model.PetId && pp.Status == 1
+                    && pp.StartDate <= model.AppointmentDate.Date && pp.EndDate >= model.AppointmentDate.Date)
+                .ToListAsync();
 
-                var packageServices = activePackage?.ServicePackage?.ServicePackageServices;
-                if (packageServices != null)
-                {
-                    foreach (var sps in packageServices)
-                    {
-                        packageServiceIds.Add(sps.ServiceId);
-                        if (!serviceIds.Contains(sps.ServiceId))
-                        {
-                            serviceIds.Add(sps.ServiceId);
-                        }
-                    }
-                }
+            if (model.UseCombo && (model.SelectedPetPackageId is null
+                || activePetPackages.All(package => package.Id != model.SelectedPetPackageId.Value)))
+            {
+                return ServiceResult<Appointment>.Fail("Combo đã chọn không còn hiệu lực. Vui lòng tải lại trang và chọn Combo khác.");
             }
 
             // 2. Validate Services
@@ -57,14 +51,34 @@ public class AppointmentManagerService(
             serviceIds = serviceIds.Distinct().ToList();
             model.ServiceIds = serviceIds;
             var services = await dbContext.Services
-                .Where(s => serviceIds.Contains(s.Id) && s.Status == 1)
+                .Where(s => serviceIds.Contains(s.Id) && !s.IsUnavailable)
                 .ToListAsync();
 
             if (services.Count != serviceIds.Count)
             {
-                return ServiceResult<Appointment>.Fail("Một hoặc nhiều dịch vụ đã chọn không khả dụng hoặc đã ngừng hoạt động.", nameof(model.ServiceIds));
+                return ServiceResult<Appointment>.Fail("Một hoặc nhiều dịch vụ hiện không thể cung cấp.", nameof(model.ServiceIds));
             }
 
+            // The customer explicitly chooses one package; only its covered services are free.
+            var packageByService = new Dictionary<int, int>();
+            var selectedPackage = model.UseCombo ? activePetPackages.SingleOrDefault() : null;
+            var coveredServiceIds = selectedPackage?.ServicePackage?.ServicePackageServices
+                .Select(item => item.ServiceId).ToHashSet() ?? [];
+            if (model.UseCombo && !serviceIds.Any(coveredServiceIds.Contains))
+            {
+                return ServiceResult<Appointment>.Fail("Combo đã chọn không bao gồm dịch vụ nào bạn đã chọn.");
+            }
+            if (selectedPackage is not null)
+            {
+                foreach (var service in services.Where(service => coveredServiceIds.Contains(service.Id)))
+                {
+                    packageByService[service.Id] = selectedPackage.Id;
+                }
+            }
+            if (services.Any(service => service.Status != 1 && !packageByService.ContainsKey(service.Id)))
+            {
+                return ServiceResult<Appointment>.Fail("Dịch vụ đã ngừng hoạt động và không thể đặt lẻ.");
+            }
             var duration = AppointmentTimeRules.TotalDuration(services);
             var needsVet = AppointmentServiceRules.RequiresVet(services);
             var vetId = model.VetId.GetValueOrDefault();
@@ -104,25 +118,27 @@ public class AppointmentManagerService(
                 return ServiceResult<Appointment>.Fail("Vui lòng chọn một khung giờ có sẵn.", nameof(model.AppointmentTime));
             }
 
-            if (!AppointmentTimeRules.FitsInShift(model.AppointmentTime, duration))
+            if (!AppointmentTimeRules.FitsWorkingHours(model.AppointmentTime, duration))
             {
-                return ServiceResult<Appointment>.Fail($"Các dịch vụ đã chọn kéo dài {duration} phút, vượt quá ca làm việc. Hãy chọn khung giờ sớm hơn hoặc giảm bớt dịch vụ.", nameof(model.AppointmentTime));
+                return ServiceResult<Appointment>.Fail($"Các dịch vụ đã chọn kéo dài {duration} phút: {AppointmentTimeRules.WorkingHoursError(model.AppointmentTime, duration)}. Hãy chọn khung giờ khác hoặc giảm bớt dịch vụ.", nameof(model.AppointmentTime));
             }
 
             var start = model.AppointmentTime;
             var end = start.Add(TimeSpan.FromMinutes(duration));
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var now = DateTime.Now;
             var dayAppointments = await dbContext.Appointments
                 .Where(a => a.AppointmentDate.Date == model.AppointmentDate.Date &&
                     (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed))
                 .ToListAsync();
 
-            if (needsVet && dayAppointments.Any(a => a.VetId == vetId && a.Status == AppointmentStatus.Confirmed &&
+            if (needsVet && dayAppointments.Any(a => a.VetId == vetId && AppointmentTimeRules.IsHoldingSlot(a, now) &&
                 AppointmentTimeRules.Overlaps(start, end, a.AppointmentTime, a.EndTime)))
             {
                 return ServiceResult<Appointment>.Fail($"Bác sĩ đã có lịch trong khoảng {start:hh\\:mm}-{end:hh\\:mm}. Vui lòng chọn giờ khác.", nameof(model.AppointmentTime));
             }
 
-            if (!needsVet && dayAppointments.Count(a => a.VetId == null &&
+            if (!needsVet && dayAppointments.Count(a => a.VetId == null && AppointmentTimeRules.IsHoldingSlot(a, now) &&
                 AppointmentTimeRules.Overlaps(start, end, a.AppointmentTime, a.EndTime)) >= AppointmentSlotCatalog.CareSlotCapacity)
             {
                 return ServiceResult<Appointment>.Fail("Kín lịch chăm sóc trong khoảng thời gian này.", nameof(model.AppointmentTime));
@@ -134,10 +150,11 @@ public class AppointmentManagerService(
             {
                 return ServiceResult<Appointment>.Fail("Thú cưng này đã có lịch hẹn trùng thời gian trong ngày.", nameof(model.AppointmentDate));
             }
-            // 6. Database Transaction for creating appointment and appointment services
-            using var transaction = await dbContext.Database.BeginTransactionAsync();
             try
             {
+                var depositAmount = AppointmentDeposit.Calculate(services
+                    .Where(service => !packageByService.ContainsKey(service.Id))
+                    .Select(service => service.Price));
                 var appointment = new Appointment
                 {
                     PetId = model.PetId,
@@ -147,11 +164,43 @@ public class AppointmentManagerService(
                     AppointmentTime = model.AppointmentTime,
                     DurationMinutes = duration,
                     Reason = model.Reason,
-                    Status = AppointmentStatus.Pending
+                    Status = AppointmentStatus.Pending,
+                    DepositAmount = depositAmount,
+                    DepositStatus = depositAmount > 0 ? DepositStatus.Pending : DepositStatus.NotRequired,
+                    DepositDueAt = depositAmount > 0 ? now.AddMinutes(AppointmentDeposit.PaymentWindowMinutes) : null
                 };
+
+                foreach (var petPackageId in packageByService.Values.Distinct())
+                {
+                    var eligible = dbContext.PetPackages
+                        .Where(pp => pp.Id == petPackageId && pp.PetId == model.PetId && pp.Status == 1
+                            && pp.StartDate <= model.AppointmentDate.Date && pp.EndDate >= model.AppointmentDate.Date);
+                    var serviceIdsForPackage = packageByService.Where(item => item.Value == petPackageId)
+                        .Select(item => item.Key).ToList();
+                    var currentCoverage = await dbContext.ServicePackageServices.CountAsync(item =>
+                        item.PackageId == selectedPackage!.PackageId && serviceIdsForPackage.Contains(item.ServiceId));
+                    if (!await eligible.AnyAsync() || currentCoverage != serviceIdsForPackage.Count)
+                    {
+                        await transaction.RollbackAsync();
+                        return ServiceResult<Appointment>.Fail("Combo đã hết hạn hoặc dịch vụ trong Combo đã thay đổi. Vui lòng tải lại.");
+                    }
+                }
 
                 dbContext.Appointments.Add(appointment);
                 await dbContext.SaveChangesAsync();
+
+                if (depositAmount > 0)
+                {
+                    dbContext.AppointmentDeposits.Add(new AppointmentDeposit
+                    {
+                        AppointmentId = appointment.Id,
+                        Amount = depositAmount,
+                        Method = "vnpay",
+                        Status = DepositTransactionStatus.Pending,
+                        TransactionCode = $"DEP{appointment.Id}T{now:yyyyMMddHHmmssfff}",
+                        CreatedAt = now
+                    });
+                }
 
                 foreach (var service in services)
                 {
@@ -159,7 +208,8 @@ public class AppointmentManagerService(
                     {
                         AppointmentId = appointment.Id,
                         ServiceId = service.Id,
-                        PriceAtBooking = packageServiceIds.Contains(service.Id) ? 0 : service.Price
+                        PetPackageId = packageByService.GetValueOrDefault(service.Id) is var packageId && packageId > 0 ? packageId : null,
+                        PriceAtBooking = packageByService.ContainsKey(service.Id) ? 0 : service.Price
                     });
                 }
 
@@ -187,93 +237,7 @@ public class AppointmentManagerService(
 
     public async Task<ServiceResult> CancelAppointmentAsync(int userId, int appointmentId, string cancelReason, string cancelledBy)
     {
-        try
-        {
-            var appointment = await dbContext.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId);
-            if (appointment == null)
-            {
-                return ServiceResult.Fail("Không tìm thấy lịch hẹn.");
-            }
-
-            // Check permissions (User can cancel own appointment, Admin can cancel any)
-            if (cancelledBy == "User" && appointment.UserId != userId)
-            {
-                return ServiceResult.Fail("Bạn không có quyền hủy lịch hẹn này.");
-            }
-
-            if (appointment.Status != AppointmentStatus.Pending)
-            {
-                return ServiceResult.Fail("Chỉ có thể hủy lịch hẹn đang chờ xác nhận.");
-            }
-
-            // Check time constraint for User cancellation (e.g., at least 24h before appointment time)
-            if (cancelledBy == "User")
-            {
-                var appointmentDateTime = appointment.AppointmentDate.Add(appointment.AppointmentTime);
-                if (appointmentDateTime.AddHours(-24) < DateTime.Now)
-                {
-                    return ServiceResult.Fail("Chỉ được phép hủy lịch hẹn trước giờ hẹn ít nhất 24 giờ.");
-                }
-            }
-
-            appointment.Status = AppointmentStatus.Cancelled;
-            appointment.CancelledBy = cancelledBy;
-            appointment.CancelReason = cancelReason;
-
-            dbContext.Appointments.Update(appointment);
-            await dbContext.SaveChangesAsync();
-            await emailService.SendAppointmentStatusChangedAsync(appointment.Id);
-
-            return ServiceResult.Ok();
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Lỗi khi hủy lịch hẹn ID: {AppointmentId}", appointmentId);
-            return ServiceResult.Fail("Không thể hủy lịch hẹn do lỗi hệ thống.");
-        }
-    }
-
-    public async Task<ServiceResult> UpdateAppointmentStatusAsync(int appointmentId, byte newStatus, int? vetId = null)
-    {
-        try
-        {
-            var appointment = await dbContext.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId);
-            if (appointment == null)
-            {
-                return ServiceResult.Fail("Không tìm thấy lịch hẹn.");
-            }
-
-            if (!AppointmentStatus.CanTransition(appointment.Status, newStatus))
-            {
-                return ServiceResult.Fail("Không thể chuyển trạng thái lịch hẹn lùi hoặc bỏ qua bước.");
-            }
-
-            if (newStatus == AppointmentStatus.Completed &&
-                !AppointmentStatus.IsAppointmentTimeReached(
-                    appointment.AppointmentDate,
-                    appointment.AppointmentTime,
-                    DateTime.Now))
-            {
-                return ServiceResult.Fail("Không thể hoàn thành lịch hẹn trước thời gian đã hẹn.");
-            }
-
-            appointment.Status = newStatus;
-            if (vetId.HasValue && vetId.Value > 0)
-            {
-                appointment.VetId = vetId.Value;
-            }
-
-            dbContext.Appointments.Update(appointment);
-            await dbContext.SaveChangesAsync();
-            await emailService.SendAppointmentStatusChangedAsync(appointment.Id);
-
-            return ServiceResult.Ok();
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Lỗi khi cập nhật trạng thái lịch hẹn ID: {AppointmentId}", appointmentId);
-            return ServiceResult.Fail("Không thể cập nhật trạng thái lịch hẹn.");
-        }
+        return await lifecycleService.CancelAsync(appointmentId, userId, cancelledBy, cancelReason, "customer");
     }
 
     public async Task<IEnumerable<Appointment>> GetAppointmentsByUserAsync(int userId)
@@ -317,8 +281,13 @@ public class AppointmentManagerService(
 
     public async Task<IEnumerable<Service>> GetActiveServicesAsync()
     {
+        var entitledServiceIds = await dbContext.ServicePackageServices
+            .Where(mapping => dbContext.PetPackages.Any(package => package.PackageId == mapping.PackageId
+                && package.Status == 1 && package.EndDate >= DateTime.Today))
+            .Select(mapping => mapping.ServiceId).Distinct().ToListAsync();
         return await dbContext.Services
-            .Where(s => s.Status == 1)
+            .Where(service => !service.IsUnavailable
+                && (service.Status == 1 || entitledServiceIds.Contains(service.Id)))
             .OrderBy(s => s.Name)
             .ToListAsync();
     }

@@ -4,6 +4,8 @@
     ViewData["Title"] = "Dịch vụ & Gói dịch vụ";
 }
 
+<link rel="stylesheet" href="~/css/shop.css" asp-append-version="true" />
+
 <style>
     .services-page {
         --pet-coral: #ff7b72;
@@ -177,6 +179,10 @@
                                             <span><i class="bi bi-clock me-1 service-accent"></i> Thời lượng:</span>
                                             <span class="fw-semibold text-dark">@pkg.DurationMinutes phút</span>
                                         </div>
+                                        <div class="d-flex justify-content-between text-muted small mt-1">
+                                            <span><i class="bi bi-arrow-repeat me-1 service-accent"></i> Lượt sử dụng:</span>
+                                            <span class="fw-semibold text-dark">Không giới hạn</span>
+                                        </div>
                                     </div>
 
                                     <div class="mb-3">
@@ -209,6 +215,7 @@
                                                     data-price="@pkg.Price"
                                                     data-duration="@pkg.DurationMinutes"
                                                     data-validity="@pkg.ValidityDays"
+                                                    data-usage-limit="Không giới hạn"
                                                     data-services='@Html.Raw(System.Text.Json.JsonSerializer.Serialize(serviceNames))'>
                                                 Chi tiết
                                             </button>
@@ -216,13 +223,13 @@
                                             {
                                                 <button type="button" class="btn btn-service-primary btn-sm rounded-pill px-3"
                                                         onclick="openBuyPackageModal(@pkg.Id, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(pkg.Name))', @pkg.Price)">
-                                                    Mua gói
+                                                    Thêm vào giỏ hàng
                                                 </button>
                                             }
                                             else
                                             {
                                                 <a asp-controller="Account" asp-action="Login" class="btn btn-service-primary btn-sm rounded-pill px-3">
-                                                    Mua gói
+                                                    Thêm vào giỏ hàng
                                                 </a>
                                             }
                                         </div>
@@ -315,12 +322,11 @@
                                                     data-name="@s.Name"
                                                     data-description="@s.Description"
                                                     data-price="@s.Price"
-                                                    data-duration="@s.DurationMinutes">
+                                                    data-duration="@s.DurationMinutes"
+                                                    data-book-url="@Url.Action("Book", "Appointment", new { serviceId = s.Id })">
                                                 Chi tiết
                                             </button>
-                                            <a asp-controller="Appointment" asp-action="Create" asp-route-serviceId="@s.Id" class="btn btn-service-primary btn-sm rounded-pill px-3">
-                                                Đặt lịch ngay
-                                            </a>
+                                            <a asp-controller="Appointment" asp-action="Book" asp-route-serviceId="@s.Id" class="btn btn-service-primary btn-sm rounded-pill px-3">Đặt lịch</a>
                                         </div>
                                     </div>
                                 </div>
@@ -352,6 +358,10 @@
                         <span class="text-muted"><i class="bi bi-clock me-1"></i> Thời lượng ước tính:</span>
                         <strong id="modalPkgDuration"></strong>
                     </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted"><i class="bi bi-arrow-repeat me-1"></i> Lượt sử dụng:</span>
+                        <strong id="modalPkgUsageLimit"></strong>
+                    </div>
                     <div class="d-flex justify-content-between">
                         <span class="text-muted"><i class="bi bi-tag me-1"></i> Giá gói:</span>
                         <strong class="service-price fs-5" id="modalPkgPrice"></strong>
@@ -365,7 +375,7 @@
                 <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
                 @if (User.Identity?.IsAuthenticated == true)
                 {
-                    <button type="button" class="btn btn-service-primary rounded-pill px-4" id="modalPkgBuyBtn" onclick="triggerBuyPackageFromModal()">Mua gói ngay</button>
+                    <button type="button" class="btn btn-service-primary rounded-pill px-4" id="modalPkgBuyBtn" onclick="triggerBuyPackageFromModal()">Thêm vào giỏ hàng</button>
                 }
                 else
                 {
@@ -399,7 +409,14 @@
             </div>
             <div class="modal-footer border-0">
                 <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                    <a id="modalServiceBookBtn" href="#" class="btn btn-service-primary rounded-pill px-4">Đặt lịch ngay</a>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <a id="modalServiceBookLink" href="#" class="btn btn-service-primary rounded-pill px-4">Đặt lịch ngay</a>
+                    }
+                    else
+                    {
+                        <a id="modalServiceLoginLink" asp-controller="Account" asp-action="Login" class="btn btn-service-primary rounded-pill px-4">Đặt lịch ngay</a>
+                    }
             </div>
         </div>
     </div>
@@ -409,11 +426,11 @@
 <div class="modal fade service-modal" id="buyPackageModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow">
-            <form asp-controller="Service" asp-action="BuyPackage" method="post">
+            <form asp-controller="Service" asp-action="AddPackageToCart" method="post" data-add-package-form>
                 @Html.AntiForgeryToken()
                 <input type="hidden" id="buyPackageId" name="packageId" />
                 <div class="modal-header text-white">
-                    <h5 class="modal-title fw-bold">Đăng ký Gói Dịch Vụ Combo</h5>
+                    <h5 class="modal-title fw-bold">Thêm gói Combo vào giỏ hàng</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4">
@@ -436,7 +453,12 @@
                             {
                                 foreach (var pet in pList)
                                 {
-                                    <option value="@pet.Id">@pet.Name (@pet.Species - @(pet.Breed ?? "Không rõ"))</option>
+                                    var petLabel = $"{pet.Name} ({pet.Species} - {pet.Breed ?? "Không rõ"})";
+                                    var packageEndDates = Model.ActivePackageEndDatesByPet.TryGetValue(pet.Id, out var endDates)
+                                        ? string.Join(',', endDates.Select(entry => $"{entry.Key}:{entry.Value:yyyy-MM-dd}"))
+                                        : string.Empty;
+                                    var unverifiedIds = Model.UnverifiedPackageIdsByPet.TryGetValue(pet.Id, out var ids) ? string.Join(',', ids) : string.Empty;
+                                    <option value="@pet.Id" data-base-label="@petLabel" data-package-end-dates="@packageEndDates" data-unverified-packages="@unverifiedIds">@petLabel</option>
                                 }
                             }
                         </select>
@@ -446,18 +468,10 @@
                         }
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Phương thức thanh toán <span class="text-danger">*</span></label>
-                        <select class="form-select" name="paymentMethod" required>
-                            <option value="Cash">Tiền mặt tại cửa hàng</option>
-                            <option value="Banking">Chuyển khoản ngân hàng (QR Code)</option>
-                            <option value="Momo">Ví điện tử MoMo</option>
-                        </select>
-                    </div>
                 </div>
                 <div class="modal-footer border-0">
                     <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
-                    <button type="submit" class="btn btn-service-primary rounded-pill px-4">Xác nhận đăng ký</button>
+                    <button type="submit" id="addPackageToCartButton" class="btn btn-service-primary rounded-pill px-4" disabled>Thêm vào giỏ hàng</button>
                 </div>
             </form>
         </div>
@@ -465,10 +479,38 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/shop.js" asp-append-version="true"></script>
     <script>
         let currentModalPkgId = 0;
         let currentModalPkgName = '';
         let currentModalPkgPrice = 0;
+
+        function updatePetOptionsForPackage() {
+            const select = $('#buyPackagePetId');
+            const selectedPetId = select.val();
+            let selectedPetHasPackage = false;
+
+            select.find('option').each(function () {
+                if (!this.value) return;
+
+                const baseLabel = $(this).attr('data-base-label') || this.textContent;
+                const packageDates = String($(this).attr('data-package-end-dates') || '');
+                const matching = packageDates.split(',').map(pair => pair.split(':'))
+                    .find(pair => Number(pair[0]) === Number(currentModalPkgId));
+                const endDate = matching?.[1];
+                this.disabled = Boolean(endDate);
+                this.textContent = endDate
+                    ? `${baseLabel} — Đang có Combo này (hết hạn ${endDate.split('-').reverse().join('/')})`
+                    : baseLabel;
+
+                if (endDate && String(this.value) === String(selectedPetId)) {
+                    selectedPetHasPackage = true;
+                }
+            });
+
+            if (selectedPetHasPackage) select.val('');
+            $('#addPackageToCartButton').prop('disabled', !select.val());
+        }
 
         function openBuyPackageModal(id, name, price) {
             currentModalPkgId = id;
@@ -478,6 +520,7 @@
             $('#buyPackageId').val(id);
             $('#buyPackageName').text(name);
             $('#buyPackagePriceText').text(price.toLocaleString('vi-VN') + ' đ');
+            updatePetOptionsForPackage();
             
             // Hide detail modal if open
             var detailModalEl = document.getElementById('packageDetailModal');
@@ -495,6 +538,10 @@
         }
 
         $(document).ready(function() {
+            $('#buyPackagePetId').on('change', function() {
+                $('#addPackageToCartButton').prop('disabled', !$(this).val());
+            });
+
             $('.btn-pkg-detail').on('click', function() {
                 let id = $(this).data('id');
                 let name = $(this).data('name');
@@ -502,6 +549,7 @@
                 let price = parseFloat($(this).data('price')) || 0;
                 let duration = $(this).data('duration');
                 let validity = $(this).data('validity');
+                let usageLimit = $(this).data('usage-limit');
                 
                 currentModalPkgId = id;
                 currentModalPkgName = name;
@@ -519,6 +567,7 @@
                 $('#modalPkgDesc').text(desc || 'Không có mô tả chi tiết.');
                 $('#modalPkgValidity').text(validity + ' ngày');
                 $('#modalPkgDuration').text(duration + ' phút');
+                $('#modalPkgUsageLimit').text(usageLimit || 'Không giới hạn');
                 $('#modalPkgPrice').text(price.toLocaleString('vi-VN') + ' đ');
                 
                 let listHtml = '';
@@ -546,7 +595,9 @@
                 $('#modalServiceDesc').text(desc || 'Không có mô tả chi tiết.');
                 $('#modalServiceDuration').text(duration + ' phút');
                 $('#modalServicePrice').text(price.toLocaleString('vi-VN') + ' đ');
-                $('#modalServiceBookBtn').attr('href', '/Appointment/Create?serviceId=' + id);
+                const bookUrl = $(this).data('book-url');
+                $('#modalServiceBookLink').attr('href', bookUrl);
+                $('#modalServiceLoginLink').attr('href', '@Url.Action("Login", "Account")' + '?returnUrl=' + encodeURIComponent(bookUrl));
 
                 var modal = new bootstrap.Modal(document.getElementById('serviceDetailModal'));
                 modal.show();

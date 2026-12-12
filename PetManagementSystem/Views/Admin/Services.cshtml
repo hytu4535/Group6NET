@@ -39,6 +39,7 @@
                     <option value="">Tất cả trạng thái</option>
                     <option value="1" selected="@(ViewBag.SelectedStatus is byte activeStatus && activeStatus == 1)">Hoạt động</option>
                     <option value="0" selected="@(ViewBag.SelectedStatus is byte inactiveStatus && inactiveStatus == 0)">Ngừng hoạt động</option>
+                    <option value="2" selected="@(ViewBag.SelectedStatus is byte pausedStatus && pausedStatus == 2)">Tạm ngừng dịch vụ</option>
                 </select>
             </div>
             <div class="col-md-3">
@@ -65,6 +66,10 @@
                 @success
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger" role="alert">@error</div>
         }
         <div class="table-responsive">
             <table class="table table-striped table-hover align-middle">
@@ -94,7 +99,16 @@
                                 <td>@item.DurationMinutes phút</td>
                                 <td><span class="badge @ServiceTypes.Badge(item.ServiceType)">@ServiceTypes.Label(item.ServiceType)</span></td>
                                 <td>
-                                    @if (item.Status == 1)
+                                    @if (item.IsUnavailable)
+                                    {
+                                        <span class="badge bg-warning text-dark">Tạm ngừng dịch vụ</span>
+                                        <div><small class="text-danger">@item.UnavailableReason</small></div>
+                                        @if (item.AvailabilityChanges.OrderByDescending(change => change.ChangedAt).FirstOrDefault() is { } availabilityChange)
+                                        {
+                                            <div class="small text-muted">Cập nhật @availabilityChange.ChangedAt.ToString("dd/MM/yyyy HH:mm") · @(availabilityChange.ChangedBy?.FullName ?? availabilityChange.ChangedBy?.Username ?? $"User #{availabilityChange.ChangedByUserId}")</div>
+                                        }
+                                    }
+                                    else if (item.Status == 1)
                                     {
                                         <span class="badge bg-success">Hoạt động</span>
                                     }
@@ -103,15 +117,26 @@
                                         <span class="badge bg-secondary">Ngừng hoạt động</span>
                                     }
                                 </td>
-                                <td class="text-end">
-                                    <div class="d-flex gap-1 justify-content-end">
-                                        <button class="btn btn-sm btn-outline-primary" title="Sửa" onclick="editService(@item.Id, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(item.Name))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(item.Description ?? ""))', @item.Price, @item.DurationMinutes, @item.Status, @item.ServiceType)">
+                                <td class="text-end service-actions">
+                                    <div class="d-flex flex-wrap gap-2 justify-content-end align-items-center">
+                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-circle action-icon" title="Sửa dịch vụ" aria-label="Sửa dịch vụ"
+                                                data-id="@item.Id" data-name="@item.Name" data-description="@item.Description"
+                                                data-price="@item.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-duration="@item.DurationMinutes" data-status="@(item.IsUnavailable ? 2 : item.Status)" data-service-type="@item.ServiceType"
+                                                data-unavailable-reason="@item.UnavailableReason"
+                                                onclick="editService(this)">
                                             <i class="bi bi-pencil-square"></i>
                                         </button>
                                         <form asp-action="DeleteService" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa dịch vụ này?');">
                                             @Html.AntiForgeryToken()
-                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa"><i class="bi bi-trash"></i></button>
+                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle action-icon" title="Xóa" aria-label="Xóa"><i class="bi bi-trash"></i></button>
                                         </form>
+                                        @if (item.IsUnavailable)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-warning text-nowrap" onclick="showAffectedPetPackages(@item.Id)">
+                                                <i class="bi bi-people me-1"></i>Khách bị ảnh hưởng
+                                            </button>
+                                        }
                                     </div>
                                 </td>
                             </tr>
@@ -182,7 +207,15 @@
                         <select class="form-select" id="ServiceStatus" name="Status">
                             <option value="1">Hoạt động</option>
                             <option value="0">Ngừng hoạt động</option>
+                            <option value="2">Tạm ngừng dịch vụ</option>
                         </select>
+                        <span class="text-danger small" data-valmsg-for="Status" data-valmsg-replace="true"></span>
+                    </div>
+                    <div class="mb-3 d-none" id="unavailableReasonGroup">
+                        <label class="form-label" for="ServiceUnavailableReason">Lý do tạm ngừng <span class="text-danger">*</span></label>
+                        <textarea class="form-control" id="ServiceUnavailableReason" name="UnavailableReason" rows="3" maxlength="1000"></textarea>
+                        <span class="text-danger small" data-valmsg-for="UnavailableReason" data-valmsg-replace="true"></span>
+                        <div class="form-text">Khách tạm thời không thể sử dụng dịch vụ; quyền lợi combo đã mua vẫn được giữ.</div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -213,27 +246,72 @@
             $('#serviceId').val(0);
             $('#serviceForm')[0].reset();
             $('#ServiceStatus').val('1');
+            $('#ServiceUnavailableReason').val('');
+            updateUnavailableReason();
             $('#ServiceType').val('');
             $('#serviceModalTitle').text('Tạo dịch vụ mới');
             resetServiceValidation();
         }
 
-        function editService(id, name, desc, price, duration, status, serviceType) {
+        function editService(button) {
+            const service = button.dataset;
             $('#serviceForm').attr('action', '/Admin/SaveService');
-            $('#serviceId').val(id);
-            $('#ServiceName').val(name);
-            $('#ServiceDescription').val(desc);
-            $('#ServicePrice').val(price);
-            $('#ServiceDuration').val(duration);
-            $('#ServiceStatus').val(status);
-            $('#ServiceType').val(serviceType);
+            $('#serviceId').val(service.id);
+            $('#ServiceName').val(service.name);
+            $('#ServiceDescription').val(service.description);
+            $('#ServicePrice').val(service.price);
+            $('#ServiceDuration').val(service.duration);
+            $('#ServiceStatus').val(service.status);
+            $('#ServiceUnavailableReason').val(service.unavailableReason);
+            updateUnavailableReason();
+            $('#ServiceType').val(service.serviceType);
             $('#serviceModalTitle').text('Cập nhật dịch vụ');
             resetServiceValidation();
             new bootstrap.Modal('#serviceModal').show();
         }
 
+        function updateUnavailableReason() {
+            const paused = $('#ServiceStatus').val() === '2';
+            $('#unavailableReasonGroup').toggleClass('d-none', !paused);
+            $('#ServiceUnavailableReason').prop('required', paused);
+        }
+
+        function showAffectedPetPackages(serviceId) {
+            var body = $('#affectedPetPackagesBody').empty();
+            $.get('/Admin/GetAffectedPetPackages', { serviceId: serviceId }, function (response) {
+                $('#affectedServiceName').text(response.service);
+                if (!response.affected.length) {
+                    body.append($('<p class="text-muted"></p>').text('Không có gói thú cưng đang hoạt động chứa dịch vụ này.'));
+                }
+                response.affected.forEach(function (item) {
+                    var card = $('<div class="border rounded p-3 mb-2"></div>');
+                    card.append($('<div class="fw-semibold"></div>').text(item.ownerName + ' · ' + item.petName + ' · ' + item.packageName));
+                    card.append($('<div class="small text-muted mb-2"></div>').text(
+                        'Không giới hạn lượt · ' + item.startDate + ' – ' + item.endDate));
+                    var form = $('<form method="post" action="/Admin/RecordPetPackageResolution" class="row g-2"></form>');
+                    form.append($('<input type="hidden" name="__RequestVerificationToken">').val($('input[name="__RequestVerificationToken"]').first().val()));
+                    form.append($('<input type="hidden" name="petPackageId">').val(item.petPackageId));
+                    form.append($('<input type="hidden" name="serviceId">').val(serviceId));
+                    var type = $('<select class="form-select form-select-sm col" name="resolutionType"></select>');
+                    [['replacement','Thay thế (khách cần đồng ý)'],['extension','Gia hạn'],['refund','Hoàn tiền'],['other','Khác']].forEach(function (option) {
+                        type.append($('<option>').val(option[0]).text(option[1]));
+                    });
+                    form.append(type);
+                    form.append($('<textarea class="form-control form-control-sm" name="details" maxlength="2000" placeholder="Nội dung phương án" required></textarea>'));
+                    form.append($('<button class="btn btn-sm btn-outline-primary" type="submit">Gửi khách xác nhận</button>'));
+                    card.append(form);
+                    body.append(card);
+                });
+                bootstrap.Modal.getOrCreateInstance('#affectedPetPackagesModal').show();
+            }).fail(function () {
+                body.append($('<div class="alert alert-danger"></div>').text('Không tải được danh sách khách bị ảnh hưởng.'));
+                bootstrap.Modal.getOrCreateInstance('#affectedPetPackagesModal').show();
+            });
+        }
+
         $(document).ready(function() {
             var serviceForm = $('#serviceForm');
+            $('#ServiceStatus').on('change', updateUnavailableReason);
             serviceForm.validate({
                 errorElement: 'span',
                 errorClass: 'text-danger',
@@ -241,7 +319,8 @@
                     Name: { required: true, maxlength: 255 },
                     Price: { required: true, number: true, min: 0, max: 1000000000, step: 1000 },
                     DurationMinutes: { required: true, digits: true, range: [1, 10000] },
-                    ServiceType: { required: true, range: [1, 2] }
+                    ServiceType: { required: true, range: [1, 2] },
+                    UnavailableReason: { required: function () { return $('#ServiceStatus').val() === '2'; }, maxlength: 1000 }
                 },
                 messages: {
                     Name: {
@@ -263,6 +342,10 @@
                     ServiceType: {
                         required: 'Vui lòng chọn loại dịch vụ.',
                         range: 'Vui lòng chọn loại dịch vụ hợp lệ.'
+                    },
+                    UnavailableReason: {
+                        required: 'Vui lòng nhập lý do tạm ngừng dịch vụ.',
+                        maxlength: 'Lý do không được vượt quá 1.000 ký tự.'
                     }
                 },
                 errorPlacement: function(error, element) {
@@ -332,3 +415,26 @@
         });
     </script>
 }
+
+<div class="modal fade" id="affectedPetPackagesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Quyền lợi bị ảnh hưởng · <span id="affectedServiceName"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body" id="affectedPetPackagesBody"></div>
+    </div></div>
+</div>
+
+<style>
+    .action-icon {
+        width: 32px;
+        height: 32px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+    }
+
+    .service-actions {
+        vertical-align: middle;
+    }
+
+</style>

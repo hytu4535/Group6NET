@@ -20,8 +20,8 @@
         <strong>@selectedPet.Name</strong> (@selectedPet.Species)
         @if (selectedPetHasActivePackage)
         {
-            <span> đã có gói dịch vụ đang hoạt động.</span>
-            <a asp-action="Appointments" asp-route-petId="@selectedPet.Id" class="alert-link ms-1">Đặt lịch hẹn cho gói này</a>
+            <span> đã có Combo đang hoạt động; vẫn có thể cấp thêm Combo khác.</span>
+            <a asp-action="Appointments" asp-route-petId="@selectedPet.Id" class="alert-link ms-1">Đặt lịch hẹn</a>
         }
         else
         {
@@ -47,7 +47,8 @@
                         <th>Tên Thú Cưng</th>
                         <th>Chủ Thú Cưng</th>
                         <th>Tên Gói</th>
-                        <th>Ngày Mua / Hạn</th>
+                        <th>Ngày mua / hiệu lực</th>
+                        <th>Lượt sử dụng</th>
                         <th>Trạng Thái</th>
                         <th class="text-end">Thao tác</th>
                     </tr>
@@ -64,10 +65,20 @@
                                 <td>@(item.Pet?.User?.FullName ?? item.Pet?.User?.Username ?? "N/A")</td>
                                 <td><span class="badge bg-secondary">@item.ServicePackage?.Name</span></td>
                                 <td>
+                                    <div>Mua: @(item.VerifiedPurchaseDate?.ToString("dd/MM/yyyy") ?? "Không có thông tin")</div>
                                     <div>@item.StartDate.ToString("dd/MM/yyyy") &rarr; @item.EndDate.ToString("dd/MM/yyyy")</div>
                                 </td>
+                                <td>Không giới hạn</td>
                                 <td>
-                                    @if (item.Status == 1)
+                                    @if (item.Status == 1 && item.EndDate.Date < DateTime.Today)
+                                    {
+                                        <span class="badge bg-secondary">Hết hạn</span>
+                                    }
+                                    else if (item.Status == 1 && item.StartDate.Date > DateTime.Today)
+                                    {
+                                        <span class="badge bg-warning text-dark">Chưa đến ngày bắt đầu</span>
+                                    }
+                                    else if (item.Status == 1)
                                     {
                                         <span class="badge bg-success">Hoạt động</span>
                                     }
@@ -75,21 +86,21 @@
                                     {
                                         <span class="badge bg-warning text-dark">Chờ xác nhận</span>
                                     }
-                                    else
+                                    else if (item.Status != 1)
                                     {
                                         <span class="badge bg-secondary">Hết hạn / Ngừng</span>
                                     }
                                 </td>
                                 <td class="text-end">
-                                    <div class="d-flex gap-1 justify-content-end">
+                                    <div class="d-flex flex-wrap gap-1 justify-content-end align-items-center">
                                         <button type="button" class="btn btn-sm btn-outline-info" title="Xem chi tiết gói" onclick="viewPetPackageDetails(@item.Id)">
                                             <i class="bi bi-eye"></i>
                                         </button>
-                                        @if (item.Status == 1)
+                                        @if (item.Status == 1 && item.StartDate.Date <= DateTime.Today && item.EndDate.Date >= DateTime.Today)
                                         {
                                             <a asp-controller="Admin" asp-action="Appointments" asp-route-petId="@item.PetId" asp-route-packageId="@item.PackageId"
-                                               class="btn btn-sm btn-outline-success" title="Đặt lịch hẹn cho gói này">
-                                                <i class="bi bi-calendar-plus"></i> Đặt lịch
+                                               class="btn btn-sm btn-outline-success" title="Đặt lịch hẹn cho gói này" aria-label="Đặt lịch hẹn cho gói này">
+                                                <i class="bi bi-calendar-plus" aria-hidden="true"></i>
                                             </a>
                                         }
                                         <button class="btn btn-sm btn-outline-primary" title="Sửa" onclick="editPetPackage(@item.Id, @item.PetId, @item.PackageId, '@item.StartDate.ToString("yyyy-MM-dd")', '@item.EndDate.ToString("yyyy-MM-dd")', @item.Status)">
@@ -107,12 +118,33 @@
                     else
                     {
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">Chưa có gói dịch vụ nào được gán cho thú cưng.</td>
+                            <td colspan="8" class="text-center text-muted py-4">Chưa có gói dịch vụ nào được gán cho thú cưng.</td>
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
+        <div id="unavailableResolutionPanel" class="mt-3 d-none">
+            <h6 class="fw-bold">Phương án xử lý quyền lợi không thể cung cấp</h6>
+            <div id="resolutionHistory" class="mb-3"></div>
+            <form asp-action="RecordPetPackageResolution" method="post" class="border rounded p-3">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="petPackageId" id="resolutionPetPackageId" />
+                <label class="form-label">Dịch vụ</label>
+                <select class="form-select mb-2" name="serviceId" id="resolutionServiceId" required></select>
+                <label class="form-label">Phương án</label>
+                <select class="form-select mb-2" name="resolutionType" required>
+                    <option value="replacement">Dịch vụ thay thế (cần khách đồng ý)</option>
+                    <option value="extension">Gia hạn thời hạn</option>
+                    <option value="refund">Hoàn tiền quyền lợi</option>
+                    <option value="other">Phương án khác</option>
+                </select>
+                <label class="form-label">Chi tiết và điều kiện</label>
+                <textarea class="form-control mb-2" name="details" maxlength="2000" required></textarea>
+                <button class="btn btn-sm btn-outline-primary" type="submit">Gửi phương án chờ khách xác nhận</button>
+            </form>
+        </div>
+
     </div>
 </div>
 
@@ -124,6 +156,7 @@
                 @Html.AntiForgeryToken()
                 <input type="hidden" id="petPackageId" name="Id" value="0" />
                 <input type="hidden" id="hiddenPetId" name="PetId" value="" />
+                <input type="hidden" id="hiddenPackageId" name="PackageId" disabled />
                 <div class="modal-header bg-light">
                     <h5 class="modal-title fw-bold" id="petPackageModalTitle">Tạo gói cho thú cưng</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -147,7 +180,7 @@
                             <option value="">-- Chọn gói dịch vụ --</option>
                             @foreach (var sp in servicePackages)
                             {
-                                <option value="@sp.Id">@sp.Name (@sp.Price.ToString("N0") đ)</option>
+                                <option value="@sp.Id" data-usage-limit="@(sp.UsageLimit?.ToString() ?? "")">@sp.Name (@sp.Price.ToString("N0") đ)</option>
                             }
                         </select>
                         <span class="text-danger small" data-valmsg-for="PackageId" data-valmsg-replace="true"></span>
@@ -172,6 +205,9 @@
                             <option value="2">Hết hạn / Ngừng</option>
                         </select>
                     </div>
+                    <div class="form-text d-none" id="petPackageEditNotice">
+                        Chỉ có thể cập nhật trạng thái. Thú cưng, gói dịch vụ, thời hạn và quyền lợi đã cấp được giữ nguyên.
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
@@ -193,14 +229,12 @@
             // Enable pet dropdown and set name
             $('#PetId').prop('disabled', false).attr('name', 'PetId');
             $('#hiddenPetId').val('');
+            $('#PackageId').prop('disabled', false);
+            $('#hiddenPackageId').prop('disabled', true).val('');
+            $('#StartDate, #EndDate').prop('readOnly', false);
+            $('#petPackageEditNotice').addClass('d-none');
 
-            $('#PetId option').each(function() {
-                if ($(this).data('active') == '1' && $(this).val() !== '') {
-                    $(this).hide();
-                } else {
-                    $(this).show();
-                }
-            });
+            $('#PetId option').show();
             $('#PetId').val('');
             $('#petPackageForm button[type="submit"]').prop('disabled', false);
             $('[data-valmsg-for="PetId"]').text('');
@@ -221,9 +255,11 @@
             $('#PetId').val(petId).removeAttr('name').prop('disabled', true);
             $('#hiddenPetId').val(petId);
 
-            $('#PackageId').val(packageId);
-            $('#StartDate').val(startDate);
-            $('#EndDate').val(endDate);
+            $('#PackageId').val(packageId).prop('disabled', true);
+            $('#hiddenPackageId').val(packageId).prop('disabled', false);
+            $('#StartDate').val(startDate).prop('readOnly', true);
+            $('#EndDate').val(endDate).prop('readOnly', true);
+            $('#petPackageEditNotice').removeClass('d-none');
             $('#PetPackageStatus').val(status);
             $('#petPackageForm button[type="submit"]').prop('disabled', false);
             $('[data-valmsg-for="PetId"]').text('');
@@ -236,8 +272,8 @@
                 var selectedOpt = $(this).find(':selected');
                 $('#hiddenPetId').val($(this).val());
                 if (selectedOpt.data('active') == '1') {
-                    $('[data-valmsg-for="PetId"]').text('Thú cưng này đã có gói dịch vụ đang hoạt động!');
-                    $('#petPackageForm button[type="submit"]').prop('disabled', true);
+                    $('[data-valmsg-for="PetId"]').text('Thú cưng đang có Combo còn hiệu lực; vẫn có thể cấp thêm Combo.');
+                    $('#petPackageForm button[type="submit"]').prop('disabled', false);
                 } else {
                     $('[data-valmsg-for="PetId"]').text('');
                     $('#petPackageForm button[type="submit"]').prop('disabled', false);
@@ -247,10 +283,6 @@
             $('#petPackageForm').on('submit', function (e) {
                 e.preventDefault();
                 var selectedOpt = $('#PetId').find(':selected');
-                if (!$('#PetId').prop('disabled') && selectedOpt.data('active') == '1') {
-                    $('[data-valmsg-for="PetId"]').text('Thú cưng này đã có gói dịch vụ đang hoạt động!');
-                    return false;
-                }
                 if (!$(this).valid()) {
                     return false;
                 }
@@ -306,24 +338,51 @@
                     $('#detailPetName').text(res.petName + ' (' + res.species + ')');
                     $('#detailOwnerName').text(res.ownerName);
                     $('#detailPackageName').text(res.packageName);
-                    $('#detailStatus').html(res.status === 'Hoạt động' ? '<span class="badge bg-success">Hoạt động</span>' : '<span class="badge bg-secondary">' + res.status + '</span>');
-                    $('#detailDateRange').text(res.startDate + ' -> ' + res.endDate);
+                    var detailStatus = $('#detailStatus').empty();
+                    detailStatus.append($('<span class="badge"></span>').addClass(res.status === 'Hoạt động' ? 'bg-success' : 'bg-secondary').text(res.status));
+                    $('#detailDateRange').text('Mua ' + res.purchasedAt + ' · ' + res.startDate + ' -> ' + res.endDate);
+                    $('#detailTotalUses').text('Không giới hạn');
+                    $('#detailUsedUses').text('Không áp dụng');
+                    $('#detailRemainingUses').text('Không giới hạn');
+                    $('#unavailableResolutionPanel').toggleClass('d-none', !res.unavailableServiceIds || !res.unavailableServiceIds.length);
+                    $('#resolutionPetPackageId').val(id);
+                    var resolutionServices = $('#resolutionServiceId').empty();
+                    (res.services || []).filter(function(service) {
+                        return (res.unavailableServiceIds || []).includes(service.serviceId);
+                    }).forEach(function(service) {
+                        resolutionServices.append($('<option>', { value: service.serviceId, text: service.name }));
+                    });
+                    var resolutionHistory = $('#resolutionHistory').empty();
+                    (res.resolutions || []).forEach(function(item) {
+                        var statusLabel = item.status === 0 ? 'Chờ khách xác nhận' :
+                            item.status === 1 ? 'Khách đã đồng ý, chờ Admin xác nhận' :
+                            item.status === 2 ? 'Đã được Admin xác nhận' : 'Khách chưa đồng ý';
+                        var row = $('<div class="border rounded p-2 mb-2"></div>');
+                        row.append($('<div class="fw-semibold"></div>').text(statusLabel + ' · ' + item.resolutionType));
+                        row.append($('<div class="small"></div>').text(item.details));
+                        if (item.status === 1) {
+                            var confirmForm = $('<form method="post" action="/Admin/ConfirmPetPackageResolution" class="mt-2"></form>');
+                            confirmForm.append($('<input type="hidden" name="__RequestVerificationToken">').val($('input[name="__RequestVerificationToken"]').first().val()));
+                            confirmForm.append($('<input type="hidden" name="id">').val(item.id));
+                            confirmForm.append($('<button class="btn btn-sm btn-success" type="submit">Xác nhận phương án đã được khách đồng ý</button>'));
+                            row.append(confirmForm);
+                        }
+                        resolutionHistory.append(row);
+                    });
 
                     var tbody = $('#detailServicesTableBody');
                     tbody.empty();
                     if (res.services && res.services.length > 0) {
                         res.services.forEach(function(s, idx) {
-                            tbody.append(
-                                '<tr>' +
-                                '<td>' + (idx + 1) + '</td>' +
-                                '<td><strong>' + s.name + '</strong></td>' +
-                                '<td>' + s.duration + ' phút</td>' +
-                                '<td class="text-success fw-bold">' + Number(s.price || 0).toLocaleString('vi-VN') + ' đ</td>' +
-                                '</tr>'
-                            );
+                            var row = $('<tr></tr>');
+                            row.append($('<td></td>').text(idx + 1));
+                            row.append($('<td></td>').append($('<strong></strong>').text(s.name)));
+                            row.append($('<td></td>').text(s.duration > 0 ? s.duration + ' phút' : 'Chưa xác minh'));
+                            row.append($('<td class="text-success fw-bold"></td>').text(Number(s.price || 0).toLocaleString('vi-VN') + ' đ'));
+                            tbody.append(row);
                         });
                     } else {
-                        tbody.append('<tr><td colspan="4" class="text-center text-muted">Không có dịch vụ thành phần nào trong gói này.</td></tr>');
+                        tbody.append('<tr><td colspan="4" class="text-center text-muted">Không có thông tin quyền lợi đã lưu để hiển thị.</td></tr>');
                     }
 
                     bootstrap.Modal.getOrCreateInstance('#petPackageDetailModal').show();
@@ -355,9 +414,12 @@
                         <p><strong>Tên gói:</strong> <span id="detailPackageName" class="badge bg-secondary"></span></p>
                         <p><strong>Trạng thái:</strong> <span id="detailStatus"></span></p>
                         <p><strong>Thời hạn:</strong> <span id="detailDateRange"></span></p>
+                        <p><strong>Tổng lượt:</strong> <span id="detailTotalUses"></span></p>
+                        <p><strong>Đã sử dụng:</strong> <span id="detailUsedUses"></span></p>
+                        <p><strong>Còn lại:</strong> <span id="detailRemainingUses"></span></p>
                     </div>
                 </div>
-                <h6 class="fw-bold text-success border-bottom pb-2">Danh sách dịch vụ thành phần trong gói</h6>
+                <h6 class="fw-bold text-success border-bottom pb-2">Dịch vụ trong Combo hiện tại</h6>
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered align-middle">
                         <thead class="table-light">

@@ -18,8 +18,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ServicePackage> ServicePackages => Set<ServicePackage>();
     public DbSet<ServicePackageService> ServicePackageServices => Set<ServicePackageService>();
     public DbSet<PetPackage> PetPackages => Set<PetPackage>();
+    public DbSet<LegacyEntitlementVerification> LegacyEntitlementVerifications => Set<LegacyEntitlementVerification>();
+    public DbSet<LegacyPurchaseReview> LegacyPurchaseReviews => Set<LegacyPurchaseReview>();
+    public DbSet<ServiceAvailabilityChange> ServiceAvailabilityChanges => Set<ServiceAvailabilityChange>();
+    public DbSet<PetPackageEntitlementResolution> PetPackageEntitlementResolutions => Set<PetPackageEntitlementResolution>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AppointmentService> AppointmentServices => Set<AppointmentService>();
+    public DbSet<AppointmentDeposit> AppointmentDeposits => Set<AppointmentDeposit>();
     public DbSet<PetHealthRecord> PetHealthRecords => Set<PetHealthRecord>();
     public DbSet<VaccinationRecord> VaccinationRecords => Set<VaccinationRecord>();
     public DbSet<MedicalPrescription> MedicalPrescriptions => Set<MedicalPrescription>();
@@ -184,6 +189,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.ImageUrl).HasColumnName("image_url");
             entity.Property(e => e.Status).HasColumnName("status");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.IsUnavailable).HasColumnName("is_unavailable").HasDefaultValue(false);
+            entity.Property(e => e.UnavailableReason).HasColumnName("unavailable_reason").HasMaxLength(1000);
+            entity.Property(e => e.UnavailableAt).HasColumnName("unavailable_at");
+            entity.Property(e => e.UnavailableByUserId).HasColumnName("unavailable_by_user_id");
         });
 
         modelBuilder.Entity<ServicePackage>(entity =>
@@ -198,6 +207,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Status).HasColumnName("status");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.ValidityDays).HasColumnName("validity_days");
+            entity.Property(e => e.UsageLimit).HasColumnName("usage_limit");
         });
 
         modelBuilder.Entity<ServicePackageService>(entity =>
@@ -220,14 +230,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<PetPackage>(entity =>
         {
-            entity.ToTable("pet_packages");
+            entity.ToTable("pet_packages", table => table.HasTrigger("TR_pet_packages_entitlement_immutable"));
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.PetId).HasColumnName("pet_id");
             entity.Property(e => e.PackageId).HasColumnName("package_id");
+            entity.Property(e => e.PurchasedAt).HasColumnName("purchased_at");
+            entity.Property(e => e.VerifiedPurchaseDate).HasColumnName("verified_purchase_date").HasColumnType("date");
             entity.Property(e => e.StartDate).HasColumnName("start_date").HasColumnType("date");
             entity.Property(e => e.EndDate).HasColumnName("end_date").HasColumnType("date");
             entity.Property(e => e.Status).HasColumnName("status");
+            entity.Property(e => e.TotalUses).HasColumnName("total_uses");
+            entity.Property(e => e.UsedUses).HasColumnName("used_uses").HasDefaultValue(0);
+            entity.Property(e => e.OrderItemId).HasColumnName("order_item_id");
+            entity.Property(e => e.EntitlementSnapshotJson).HasColumnName("entitlement_snapshot_json");
+            entity.Property(e => e.EntitlementStatus).HasColumnName("entitlement_status").HasDefaultValue((byte)0);
+            entity.Property(e => e.EntitlementVerificationNote).HasColumnName("entitlement_verification_note").HasMaxLength(1000);
+            entity.Property(e => e.EntitlementVerifiedAt).HasColumnName("entitlement_verified_at");
+            entity.Property(e => e.EntitlementVerifiedByUserId).HasColumnName("entitlement_verified_by_user_id");
+            entity.HasIndex(e => e.OrderItemId).IsUnique();
 
             entity.HasOne(e => e.Pet)
                 .WithMany(p => p.PetPackages)
@@ -238,6 +259,86 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany(sp => sp.PetPackages)
                 .HasForeignKey(e => e.PackageId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.OrderItem)
+                .WithOne(e => e.PetPackage)
+                .HasForeignKey<PetPackage>(e => e.OrderItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<LegacyEntitlementVerification>(entity =>
+        {
+            entity.ToTable("legacy_entitlement_verifications", table => table.HasTrigger("TR_legacy_entitlement_verifications_immutable"));
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.PetPackageId).HasColumnName("pet_package_id");
+            entity.Property(e => e.PreviousTotalUses).HasColumnName("previous_total_uses");
+            entity.Property(e => e.PreviousUsedUses).HasColumnName("previous_used_uses");
+            entity.Property(e => e.VerifiedTotalUses).HasColumnName("verified_total_uses");
+            entity.Property(e => e.VerifiedUsedUses).HasColumnName("verified_used_uses");
+            entity.Property(e => e.VerifiedPurchaseDate).HasColumnName("verified_purchase_date").HasColumnType("date");
+            entity.Property(e => e.EvidenceNote).HasColumnName("evidence_note").HasMaxLength(1000).IsRequired();
+            entity.Property(e => e.VerifiedByUserId).HasColumnName("verified_by_user_id");
+            entity.Property(e => e.VerifiedAt).HasColumnName("verified_at");
+            entity.HasIndex(e => e.PetPackageId).IsUnique();
+            entity.HasOne(e => e.PetPackage).WithMany().HasForeignKey(e => e.PetPackageId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<LegacyPurchaseReview>(entity =>
+        {
+            entity.ToTable("legacy_purchase_reviews", table => table.HasTrigger("TR_legacy_purchase_reviews_immutable"));
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.OrderItemId).HasColumnName("order_item_id");
+            entity.Property(e => e.PetPackageId).HasColumnName("pet_package_id");
+            entity.Property(e => e.SamePurchase).HasColumnName("same_purchase");
+            entity.Property(e => e.EvidenceNote).HasColumnName("evidence_note").HasMaxLength(1000).IsRequired();
+            entity.Property(e => e.ReviewedByUserId).HasColumnName("reviewed_by_user_id");
+            entity.Property(e => e.ReviewedAt).HasColumnName("reviewed_at");
+            entity.HasIndex(e => new { e.OrderItemId, e.PetPackageId }).IsUnique();
+            entity.HasOne(e => e.OrderItem).WithMany().HasForeignKey(e => e.OrderItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.PetPackage).WithMany().HasForeignKey(e => e.PetPackageId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ServiceAvailabilityChange>(entity =>
+        {
+            entity.ToTable("service_availability_changes");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.ServiceId).HasColumnName("service_id");
+            entity.Property(e => e.IsUnavailable).HasColumnName("is_unavailable");
+            entity.Property(e => e.Reason).HasColumnName("reason").HasMaxLength(1000);
+            entity.Property(e => e.ChangedAt).HasColumnName("changed_at");
+            entity.Property(e => e.ChangedByUserId).HasColumnName("changed_by_user_id");
+            entity.HasOne(e => e.Service).WithMany(s => s.AvailabilityChanges)
+                .HasForeignKey(e => e.ServiceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.ChangedBy).WithMany()
+                .HasForeignKey(e => e.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PetPackageEntitlementResolution>(entity =>
+        {
+            entity.ToTable("pet_package_entitlement_resolutions");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.PetPackageId).HasColumnName("pet_package_id");
+            entity.Property(e => e.ServiceId).HasColumnName("service_id");
+            entity.Property(e => e.ResolutionType).HasColumnName("resolution_type").HasMaxLength(40).IsUnicode(false);
+            entity.Property(e => e.Details).HasColumnName("details").HasMaxLength(2000);
+            entity.Property(e => e.Status).HasColumnName("status").HasDefaultValue((byte)0);
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.CreatedByUserId).HasColumnName("created_by_user_id");
+            entity.Property(e => e.ConfirmedAt).HasColumnName("confirmed_at");
+            entity.Property(e => e.ConfirmedByUserId).HasColumnName("confirmed_by_user_id");
+            entity.Property(e => e.CustomerConsentedAt).HasColumnName("customer_consented_at");
+            entity.Property(e => e.CustomerConsentedByUserId).HasColumnName("customer_consented_by_user_id");
+            entity.HasOne(e => e.PetPackage).WithMany()
+                .HasForeignKey(e => e.PetPackageId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Service).WithMany()
+                .HasForeignKey(e => e.ServiceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(e => new { e.PetPackageId, e.ServiceId })
+                .IsUnique()
+                .HasFilter("[status] IN (0, 1, 2)");
         });
 
         modelBuilder.Entity<Appointment>(entity =>
@@ -253,6 +354,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.DurationMinutes).HasColumnName("duration_minutes").HasDefaultValue(60);
             entity.Property(e => e.Reason).HasColumnName("reason");
             entity.Property(e => e.Status).HasColumnName("status");
+            entity.Property(e => e.DepositAmount).HasColumnName("deposit_amount").HasColumnType("decimal(18,2)").HasDefaultValue(0m);
+            entity.Property(e => e.DepositStatus).HasColumnName("deposit_status").HasDefaultValue((byte)0);
+            entity.Property(e => e.DepositDueAt).HasColumnName("deposit_due_at");
+            entity.Property(e => e.DepositRefundAmount).HasColumnName("deposit_refund_amount").HasColumnType("decimal(18,2)").HasDefaultValue(0m);
+            entity.Property(e => e.ServiceTotal).HasColumnName("service_total").HasColumnType("decimal(18,2)");
+            entity.Property(e => e.RemainingAmount).HasColumnName("remaining_amount").HasColumnType("decimal(18,2)");
+            entity.Property(e => e.SettlementMethod).HasColumnName("settlement_method").HasMaxLength(30);
+            entity.Property(e => e.SettledBy).HasColumnName("settled_by");
+            entity.Property(e => e.SettledAt).HasColumnName("settled_at");
+            entity.Property(e => e.CancelledBy).HasColumnName("cancelled_by").HasMaxLength(100);
+            entity.Property(e => e.CancelReason).HasColumnName("cancel_reason").HasMaxLength(1000);
+            entity.Property(e => e.CancelReasonType).HasColumnName("cancel_reason_type").HasMaxLength(30);
 
             entity.HasOne(e => e.Pet)
                 .WithMany()
@@ -270,6 +383,32 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
+        modelBuilder.Entity<AppointmentDeposit>(entity =>
+        {
+            entity.ToTable("appointment_deposits");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.AppointmentId).HasColumnName("appointment_id");
+            entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("decimal(18,2)");
+            entity.Property(e => e.Method).HasColumnName("method").HasMaxLength(20).IsRequired();
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+            entity.Property(e => e.Kind).HasColumnName("kind").HasMaxLength(20).IsRequired();
+            entity.Property(e => e.TransactionCode).HasColumnName("transaction_code").HasMaxLength(100);
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.UrlIssuedAt).HasColumnName("url_issued_at");
+            entity.Property(e => e.PaidAt).HasColumnName("paid_at");
+            entity.Property(e => e.ReceivedBy).HasColumnName("received_by");
+            entity.Property(e => e.Note).HasColumnName("note").HasMaxLength(1000);
+            entity.Property(e => e.RefundStatus).HasColumnName("refund_status").HasMaxLength(20).IsRequired();
+            entity.Property(e => e.RefundAmount).HasColumnName("refund_amount").HasColumnType("decimal(18,2)").HasDefaultValue(0m);
+            entity.Property(e => e.RefundedBy).HasColumnName("refunded_by");
+            entity.Property(e => e.RefundedAt).HasColumnName("refunded_at");
+            entity.Property(e => e.RefundReference).HasColumnName("refund_reference").HasMaxLength(255);
+            entity.HasIndex(e => e.TransactionCode).IsUnique().HasFilter("[transaction_code] IS NOT NULL");
+            entity.HasOne(e => e.Appointment).WithMany(e => e.Deposits)
+                .HasForeignKey(e => e.AppointmentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<AppointmentService>(entity =>
         {
             entity.ToTable("appointments_services");
@@ -277,6 +416,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.AppointmentId).HasColumnName("appointment_id");
             entity.Property(e => e.ServiceId).HasColumnName("service_id");
             entity.Property(e => e.PriceAtBooking).HasColumnName("price_at_booking").HasColumnType("decimal(10,2)");
+            entity.Property(e => e.PetPackageId).HasColumnName("pet_package_id");
 
             entity.HasOne(es => es.Appointment)
                 .WithMany(a => a.AppointmentServices)
@@ -286,6 +426,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasOne(es => es.Service)
                 .WithMany()
                 .HasForeignKey(es => es.ServiceId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(es => es.PetPackage)
+                .WithMany()
+                .HasForeignKey(es => es.PetPackageId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -439,7 +584,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Quantity).HasColumnName("quantity");
             entity.Property(e => e.ImportPrice).HasColumnName("import_price").HasPrecision(12, 2);
             entity.Property(e => e.Subtotal).HasColumnName("subtotal").HasPrecision(14, 2);
-
             entity.HasOne(e => e.Receipt)
                 .WithMany(r => r.Details)
                 .HasForeignKey(e => e.ReceiptId)
@@ -449,6 +593,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(e => e.ProductId)
                 .OnDelete(DeleteBehavior.Restrict);
+
         });
 
         modelBuilder.Entity<Cart>(entity =>
@@ -476,8 +621,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.CartId).HasColumnName("cart_id");
             entity.Property(e => e.ProductId).HasColumnName("product_id");
+            entity.Property(e => e.ServiceId).HasColumnName("service_id");
+            entity.Property(e => e.ServicePackageId).HasColumnName("service_package_id");
+            entity.Property(e => e.PetId).HasColumnName("pet_id");
             entity.Property(e => e.Quantity).HasColumnName("quantity");
             entity.Property(e => e.Price).HasColumnName("price").HasPrecision(12, 2);
+            entity.HasIndex(e => new { e.CartId, e.ProductId })
+                .IsUnique()
+                .HasFilter("[product_id] IS NOT NULL");
 
             entity.HasOne(e => e.Cart)
                 .WithMany(c => c.Items)
@@ -488,6 +639,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(e => e.ProductId)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Service).WithMany().HasForeignKey(e => e.ServiceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.ServicePackage).WithMany().HasForeignKey(e => e.ServicePackageId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Pet).WithMany().HasForeignKey(e => e.PetId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Order>(entity =>
@@ -514,15 +668,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<OrderItem>(entity =>
         {
-            entity.ToTable("order_items");
+            entity.ToTable("order_items", table => table.HasTrigger("TR_order_items_entitlement_immutable"));
             entity.HasKey(e => e.Id);
 
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.OrderId).HasColumnName("order_id");
             entity.Property(e => e.ProductId).HasColumnName("product_id");
+            entity.Property(e => e.ServiceId).HasColumnName("service_id");
+            entity.Property(e => e.ServicePackageId).HasColumnName("service_package_id");
+            entity.Property(e => e.PetId).HasColumnName("pet_id");
+            entity.Property(e => e.ItemName).HasColumnName("item_name").HasMaxLength(255).IsRequired();
             entity.Property(e => e.Quantity).HasColumnName("quantity");
             entity.Property(e => e.Price).HasColumnName("price").HasPrecision(12, 2);
             entity.Property(e => e.Subtotal).HasColumnName("subtotal").HasPrecision(14, 2);
+            entity.Property(e => e.EntitlementSnapshotJson).HasColumnName("entitlement_snapshot_json");
+            entity.Property(e => e.EntitlementVerificationNote).HasColumnName("entitlement_verification_note").HasMaxLength(1000);
+            entity.Property(e => e.EntitlementVerifiedAt).HasColumnName("entitlement_verified_at");
+            entity.Property(e => e.EntitlementVerifiedByUserId).HasColumnName("entitlement_verified_by_user_id");
+            entity.HasIndex(e => new { e.OrderId, e.ProductId })
+                .IsUnique()
+                .HasFilter("[product_id] IS NOT NULL");
+            entity.HasIndex(e => e.OrderId);
 
             entity.HasOne(e => e.Order)
                 .WithMany(o => o.Items)
@@ -533,6 +699,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(e => e.ProductId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.Service).WithMany().HasForeignKey(e => e.ServiceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.ServicePackage).WithMany().HasForeignKey(e => e.ServicePackageId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Pet).WithMany().HasForeignKey(e => e.PetId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Payment>(entity =>

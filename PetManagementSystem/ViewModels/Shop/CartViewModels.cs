@@ -5,7 +5,12 @@ namespace PetManagementSystem.ViewModels.Shop;
 public class CartLineViewModel
 {
     public int ItemId { get; set; }
-    public int ProductId { get; set; }
+    public int? ProductId { get; set; }
+    public int? ServiceId { get; set; }
+    public int? ServicePackageId { get; set; }
+    public int? PetId { get; set; }
+    public string? PetName { get; set; }
+    public string Kind { get; set; } = "Product";
     public string ProductName { get; set; } = string.Empty;
     public string? ImageUrl { get; set; }
     public string? Unit { get; set; }
@@ -27,6 +32,8 @@ public class CartViewModel
     public decimal TotalAmount => Items.Sum(x => x.LineTotal);
     public int TotalQuantity => Items.Sum(x => x.Quantity);
     public bool HasIssues => Items.Any(x => x.Issue is not null);
+    public bool HasNonProductItems => Items.Any(x => x.ServiceId.HasValue || x.ServicePackageId.HasValue);
+    public bool HasProductItems => Items.Any(x => x.ProductId.HasValue);
 }
 
 /// <summary>Kết quả sau mỗi thay đổi giỏ hàng, dùng để cập nhật giao diện.</summary>
@@ -47,6 +54,15 @@ public class AddToCartRequest
 
     [Range(1, 9999, ErrorMessage = "Số lượng phải từ 1 đến 9.999")]
     public int Quantity { get; set; } = 1;
+}
+
+public class AddPackageToCartRequest
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Combo không hợp lệ")]
+    public int PackageId { get; set; }
+
+    [Range(1, int.MaxValue, ErrorMessage = "Thú cưng không hợp lệ")]
+    public int PetId { get; set; }
 }
 
 public class UpdateCartItemRequest

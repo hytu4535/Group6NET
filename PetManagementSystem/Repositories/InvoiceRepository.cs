@@ -5,7 +5,7 @@ using PetManagementSystem.Models;
 
 namespace PetManagementSystem.Repositories;
 
-public class InvoiceRepository(AppDbContext dbContext) : IInvoiceRepository
+public class InvoiceRepository(AppDbContext dbContext, ILogger<InvoiceRepository> logger) : IInvoiceRepository
 {
     public async Task<PetManagementSystem.Models.PagedResult<Invoice>> SearchAsync(string? search, DateTime? from, DateTime? to, int page, int pageSize)
     {
@@ -83,10 +83,10 @@ public class InvoiceRepository(AppDbContext dbContext) : IInvoiceRepository
             await dbContext.SaveChangesAsync();
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex)
         {
-            // Hai yêu cầu cùng lập hóa đơn cho một đơn (order_id là duy nhất): bỏ bản ghi vừa thêm, giữ bản đã có.
             dbContext.Entry(invoice).State = EntityState.Detached;
+            logger.LogError(ex, "Không thể lưu hóa đơn cho đơn hàng {OrderId}; cần kiểm tra hoặc thử lại", invoice.OrderId);
             return false;
         }
     }

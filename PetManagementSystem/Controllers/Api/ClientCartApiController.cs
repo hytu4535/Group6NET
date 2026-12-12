@@ -33,6 +33,23 @@ public class ClientCartApiController(IClientCartService cartService) : Controlle
         return ToResponse(result, "Đã thêm sản phẩm vào giỏ hàng.");
     }
 
+    [HttpPost("packages")]
+    public async Task<ActionResult<ApiResponse<CartChangeResult>>> AddPackage([FromBody] AddPackageToCartRequest? request)
+    {
+        if (request is null || !ModelState.IsValid)
+        {
+            return InvalidRequest();
+        }
+
+        if (User.GetUserId() is not int userId)
+        {
+            return Unauthorized();
+        }
+
+        var result = await cartService.AddCatalogItemAsync(userId, "package", request.PackageId, request.PetId);
+        return ToResponse(result, "Đã thêm gói Combo vào giỏ hàng.");
+    }
+
     [HttpPut("items/{itemId:int}")]
     public async Task<ActionResult<ApiResponse<CartChangeResult>>> UpdateQuantity(int itemId, [FromBody] UpdateCartItemRequest? request)
     {

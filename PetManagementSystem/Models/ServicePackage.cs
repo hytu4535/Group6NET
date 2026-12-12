@@ -27,6 +27,10 @@ public class ServicePackage
     [Range(1, 3650, ErrorMessage = "Thời hạn gói phải từ 1 ngày trở lên.")]
     public int ValidityDays { get; set; }
 
+    /// <summary>Null nghĩa là không giới hạn số lượt; giá trị được chụp vào PetPackage khi bán.</summary>
+    [Range(1, 10000, ErrorMessage = "Số lượt sử dụng phải lớn hơn 0.")]
+    public int? UsageLimit { get; set; }
+
     public ICollection<ServicePackageService> ServicePackageServices { get; set; } = new List<ServicePackageService>();
     public ICollection<PetPackage> PetPackages { get; set; } = new List<PetPackage>();
 }

@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using PetManagementSystem.Data;
 using PetManagementSystem.Models;
 using PetManagementSystem.Repositories;
 using PetManagementSystem.Services;
 using PetManagementSystem.ViewModels;
+using PetManagementSystem.ViewModels.Appointment;
 using PetManagementSystem.ViewModels.Pets;
 using System.Security.Claims;
 using System.Linq;
@@ -586,12 +588,10 @@ namespace PetManagementSystem.Controllers
 
         [Authorize(Roles = "member")]
         [HttpGet("/Account/MyAppointments")]
-        public async Task<IActionResult> MyAppointments(int? kind)
+        public async Task<IActionResult> MyAppointments(int? kind, byte? status, DateTime? fromDate, DateTime? toDate, int? petId, int? vetId)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-            kind = kind == AppointmentKinds.Medical || kind == AppointmentKinds.Care ? kind : null;
-
-            var query = _dbContext.Appointments
+            var allAppointments = await _dbContext.Appointments
                 .AsNoTracking()
                 .Where(a => a.UserId == userId)
                 .Include(a => a.Pet)
@@ -599,37 +599,33 @@ namespace PetManagementSystem.Controllers
                     .ThenInclude(v => v!.User)
                 .Include(a => a.AppointmentServices)
                     .ThenInclude(appointmentService => appointmentService.Service)
-                .AsQueryable();
-
-            if (kind == AppointmentKinds.Medical)
-            {
-                query = query.Where(a =>
-                    !a.AppointmentServices.Any(appointmentService =>
-                        appointmentService.Service != null &&
-                        appointmentService.Service.ServiceType == ServiceTypes.Care) ||
-                    a.AppointmentServices.Any(appointmentService =>
-                        appointmentService.Service != null &&
-                        appointmentService.Service.ServiceType != ServiceTypes.Care));
-            }
-            else if (kind == AppointmentKinds.Care)
-            {
-                query = query.Where(a =>
-                    a.AppointmentServices.Any(appointmentService =>
-                        appointmentService.Service != null &&
-                        appointmentService.Service.ServiceType == ServiceTypes.Care) &&
-                    !a.AppointmentServices.Any(appointmentService =>
-                        appointmentService.Service != null &&
-                        appointmentService.Service.ServiceType != ServiceTypes.Care));
-            }
-
-            var appointments = await query
                 .OrderByDescending(a => a.AppointmentDate)
                 .ThenByDescending(a => a.AppointmentTime)
                 .ToListAsync();
 
-            ViewBag.SelectedKind = kind;
+            if (kind.HasValue && kind is not (AppointmentKinds.Medical or AppointmentKinds.Care or AppointmentKinds.Mixed))
+                ModelState.AddModelError(nameof(kind), "Loại lịch hẹn không hợp lệ.");
+            if (status.HasValue && status is not (AppointmentStatus.Pending or AppointmentStatus.Confirmed or AppointmentStatus.Completed or AppointmentStatus.Cancelled))
+                ModelState.AddModelError(nameof(status), "Trạng thái lịch hẹn không hợp lệ.");
+            if (fromDate.HasValue && toDate.HasValue && fromDate.Value.Date > toDate.Value.Date)
+                ModelState.AddModelError(nameof(fromDate), "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+            if (petId <= 0 || vetId <= 0)
+                ModelState.AddModelError(string.Empty, "Thú cưng hoặc bác sĩ không hợp lệ.");
+
+            var appointments = ModelState.IsValid
+                ? allAppointments.Where(appointment =>
+                    (!kind.HasValue || appointment.GetKind() == kind) &&
+                    (!status.HasValue || appointment.Status == status) &&
+                    (!fromDate.HasValue || appointment.AppointmentDate.Date >= fromDate.Value.Date) &&
+                    (!toDate.HasValue || appointment.AppointmentDate.Date <= toDate.Value.Date) &&
+                    (!petId.HasValue || appointment.PetId == petId) &&
+                    (!vetId.HasValue || appointment.VetId == vetId)).ToList()
+                : [];
+
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
+                if (!ModelState.IsValid)
+                    return BadRequest(new { success = false, errors = GetModelStateErrors() });
                 var appointmentData = appointments.Select(appointment => new
                 {
                     appointment.Id,
@@ -651,7 +647,23 @@ namespace PetManagementSystem.Controllers
                 });
                 return JsonResponse(true, "Danh sách lịch hẹn lấy thành công.", appointmentData);
             }
-            return View(appointments);
+            return View(new MyAppointmentsViewModel
+            {
+                Kind = kind,
+                Status = status,
+                FromDate = fromDate,
+                ToDate = toDate,
+                PetId = petId,
+                VetId = vetId,
+                TotalCount = allAppointments.Count,
+                Appointments = appointments,
+                Pets = allAppointments.Where(a => a.Pet != null).Select(a => a.Pet!)
+                    .DistinctBy(pet => pet.Id).OrderBy(pet => pet.Name)
+                    .Select(pet => new SelectListItem(pet.Name, pet.Id.ToString())).ToList(),
+                Veterinarians = allAppointments.Where(a => a.Veterinarian != null).Select(a => a.Veterinarian!)
+                    .DistinctBy(vet => vet.Id).OrderBy(vet => vet.User?.FullName ?? vet.User?.Username)
+                    .Select(vet => new SelectListItem(vet.User?.FullName ?? vet.User?.Username ?? $"Bác sĩ #{vet.Id}", vet.Id.ToString())).ToList()
+            });
         }
 
         [Authorize(Roles = "member")]

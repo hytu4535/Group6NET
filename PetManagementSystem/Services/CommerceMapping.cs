@@ -41,7 +41,14 @@ internal static class CommerceMapping
         CustomerName = CommerceFormat.DisplayName(item.Order?.User),
         OrderStatus = item.Order?.Status ?? string.Empty,
         ProductId = item.ProductId,
-        ProductName = item.Product?.ProductName ?? $"#{item.ProductId}",
+        ServicePackageId = item.ServicePackageId,
+        EntitlementVerified = !item.ServicePackageId.HasValue
+            || PackageEntitlementSnapshots.IsComplete(
+                PackageEntitlementSnapshots.Deserialize(item.EntitlementSnapshotJson),
+                item.ServicePackageId.Value,
+                item.Price),
+        EntitlementVerificationNote = item.EntitlementVerificationNote,
+        ProductName = item.ItemName,
         Unit = item.Product?.Unit,
         Quantity = item.Quantity,
         Price = item.Price,

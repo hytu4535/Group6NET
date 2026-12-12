@@ -12,4 +12,6 @@ public class ServiceIndexViewModel
     public int? MinDuration { get; set; }
     public int? MaxDuration { get; set; }
     public bool ServicesTabActive { get; set; }
+    public Dictionary<int, Dictionary<int, DateTime>> ActivePackageEndDatesByPet { get; set; } = [];
+    public Dictionary<int, HashSet<int>> UnverifiedPackageIdsByPet { get; set; } = [];
 }
