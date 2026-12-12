@@ -70,8 +70,7 @@ public class ServiceController : Controller
             .ToListAsync();
 
         List<Pet> userPets = new();
-        var petIdsWithActivePackages = new HashSet<int>();
-        var activePackageIdsByPet = new Dictionary<int, HashSet<int>>();
+        var activePackageEndDatesByPet = new Dictionary<int, Dictionary<int, DateTime>>();
         if (User.Identity?.IsAuthenticated == true)
         {
             var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -80,13 +79,15 @@ public class ServiceController : Controller
                 userPets = await _dbContext.Pets.Where(p => p.UserId == userId).AsNoTracking().ToListAsync();
                 var activePackages = await _dbContext.PetPackages
                     .Where(pp => userPets.Select(p => p.Id).Contains(pp.PetId)
-                        && pp.Status == 1 && pp.StartDate <= DateTime.Today && pp.EndDate >= DateTime.Today)
-                    .Select(pp => new { pp.PetId, pp.PackageId })
+                        && pp.Status == 1 && pp.EndDate >= DateTime.Today
+                        && (pp.TotalUses == null || pp.UsedUses < pp.TotalUses))
+                    .Select(pp => new { pp.PetId, pp.PackageId, pp.EndDate })
                     .ToListAsync();
-                petIdsWithActivePackages = activePackages.Select(pp => pp.PetId).ToHashSet();
-                activePackageIdsByPet = activePackages
+                activePackageEndDatesByPet = activePackages
                     .GroupBy(pp => pp.PetId)
-                    .ToDictionary(group => group.Key, group => group.Select(pp => pp.PackageId).ToHashSet());
+                    .ToDictionary(group => group.Key, group => group
+                        .GroupBy(pp => pp.PackageId)
+                        .ToDictionary(packageGroup => packageGroup.Key, packageGroup => packageGroup.Max(pp => pp.EndDate)));
             }
         }
         ViewBag.UserPets = userPets;
@@ -101,8 +102,7 @@ public class ServiceController : Controller
             MinDuration = minDuration,
             MaxDuration = maxDuration,
             ServicesTabActive = string.Equals(tab, "services", StringComparison.OrdinalIgnoreCase),
-            PetIdsWithActivePackages = petIdsWithActivePackages,
-            ActivePackageIdsByPet = activePackageIdsByPet
+            ActivePackageEndDatesByPet = activePackageEndDatesByPet
         };
 
         return View(viewModel);

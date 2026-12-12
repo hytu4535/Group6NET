@@ -81,6 +81,33 @@
         if (result.success && result.data) { updateHeaderCart(result.data.cartQuantity); }
     });
 
+    var packageForm = document.querySelector('[data-add-package-form]');
+    if (packageForm) {
+        packageForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (!packageForm.reportValidity()) { return; }
+
+            var button = packageForm.querySelector('[type="submit"]');
+            if (button && button.disabled) { return; }
+            setBusy(button, true);
+            var result = await callApi('POST', '/api/client/cart/packages', {
+                packageId: Number(packageForm.elements.packageId.value),
+                petId: Number(packageForm.elements.petId.value)
+            });
+            setBusy(button, false);
+            if (button) { button.disabled = !packageForm.elements.petId.value; }
+
+            if (result === null) { return; }
+            var message = result.success ? result.message : (result.errors && result.errors[0]) || result.message;
+            showToast(message, result.success ? 'success' : 'danger');
+            if (result.success && result.data) {
+                updateHeaderCart(result.data.cartQuantity);
+                var modal = bootstrap.Modal.getInstance(packageForm.closest('.modal'));
+                if (modal) { modal.hide(); }
+            }
+        });
+    }
+
     // ---- Trang giỏ hàng ----
     var cartTable = document.getElementById('cart-table');
     if (cartTable) {

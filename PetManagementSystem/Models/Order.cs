@@ -2,6 +2,8 @@ namespace PetManagementSystem.Models;
 
 public class Order
 {
+    public const string LegacyNonShippingAddress = "Dịch vụ/Combo";
+
     public int Id { get; set; }
     public int UserId { get; set; }
     public DateTime OrderDate { get; set; }

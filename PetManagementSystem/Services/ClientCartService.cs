@@ -7,7 +7,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace PetManagementSystem.Services;
 
-public class ClientCartService(IClientCartRepository cartRepository, AppDbContext dbContext) : IClientCartService
+public class ClientCartService(
+    IClientCartRepository cartRepository,
+    AppDbContext dbContext,
+    PetPackageRules petPackageRules) : IClientCartService
 {
     private const string SaveFailedMessage = "Không thể cập nhật giỏ hàng lúc này, vui lòng thử lại.";
 
@@ -77,16 +80,11 @@ public class ClientCartService(IClientCartRepository cartRepository, AppDbContex
 
     public async Task<ServiceResult<CartChangeResult>> AddCatalogItemAsync(int userId, string kind, int itemId, int? petId = null)
     {
-        var cart = await cartRepository.GetActiveCartAsync(userId, includeItems: true)
-                   ?? await cartRepository.CreateActiveCartAsync(userId);
-        var item = new CartItem { CartId = cart.Id, Quantity = 1 };
+        var item = new CartItem { Quantity = 1 };
         decimal price;
         if (string.Equals(kind, "service", StringComparison.OrdinalIgnoreCase))
         {
-            var service = await dbContext.Services.AsNoTracking().FirstOrDefaultAsync(x => x.Id == itemId && x.Status == 1);
-            if (service is null) return ServiceResult<CartChangeResult>.Fail("Dịch vụ không còn khả dụng.");
-            item.ServiceId = service.Id;
-            item.Price = price = service.Price;
+            return ServiceResult<CartChangeResult>.Fail("Dịch vụ lẻ được thanh toán khi đặt lịch hẹn, vui lòng chọn Đặt lịch.");
         }
         else if (string.Equals(kind, "package", StringComparison.OrdinalIgnoreCase))
         {
@@ -94,15 +92,21 @@ public class ClientCartService(IClientCartRepository cartRepository, AppDbContex
                 return ServiceResult<CartChangeResult>.Fail("Vui lòng chọn thú cưng thuộc tài khoản của bạn.");
             var package = await dbContext.ServicePackages.AsNoTracking().FirstOrDefaultAsync(x => x.Id == itemId && x.Status == 1);
             if (package is null) return ServiceResult<CartChangeResult>.Fail("Gói dịch vụ không còn khả dụng.");
+            var conflictMessage = await petPackageRules.GetSamePackageConflictMessageAsync(petId.Value, package.Id);
+            if (conflictMessage is not null) return ServiceResult<CartChangeResult>.Fail(conflictMessage);
             item.ServicePackageId = package.Id;
             item.PetId = petId;
             item.Price = price = package.Price;
         }
         else return ServiceResult<CartChangeResult>.Fail("Loại dịch vụ không hợp lệ.");
 
-        var duplicate = cart.Items.FirstOrDefault(x => x.ServiceId == item.ServiceId &&
+        var cart = await cartRepository.GetActiveCartAsync(userId, includeItems: true);
+        var duplicate = cart?.Items.FirstOrDefault(x => x.ServiceId == item.ServiceId &&
             x.ServicePackageId == item.ServicePackageId && x.PetId == item.PetId);
         if (duplicate is not null) return ServiceResult<CartChangeResult>.Fail("Mặt hàng này đã có trong giỏ.");
+
+        cart ??= await cartRepository.CreateActiveCartAsync(userId);
+        item.CartId = cart.Id;
 
         cartRepository.AddItem(item);
         cart.UpdatedAt = DateTime.Now;
@@ -223,9 +227,9 @@ public class ClientCartService(IClientCartRepository cartRepository, AppDbContex
             {
                 line.Issue = "Sản phẩm đã ngừng bán";
             }
-            else if (item.ServiceId.HasValue && (item.Service is null || item.Service.Status != 1))
+            else if (item.ServiceId.HasValue)
             {
-                line.Issue = "Service is no longer available";
+                line.Issue = "Vui lòng xóa dịch vụ lẻ khỏi giỏ hàng và đặt lịch hẹn.";
             }
             else if (item.ServicePackageId.HasValue && (item.ServicePackage is null || item.ServicePackage.Status != 1))
             {

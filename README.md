@@ -133,6 +133,8 @@ dotnet ef database update --project PetManagementSystem
 
 Nếu `dotnet-ef` đã cài, bỏ qua lệnh cài đặt. Solution có migration `InitialCreate`.
 
+Lịch hẹn có dịch vụ tính phí ngoài Combo cần cọc 30%, làm tròn lên 1.000 đồng; lịch chờ cọc giữ chỗ tối đa 30 phút. Khách online thanh toán qua VNPay, nhân viên có thể ghi nhận cọc tiền mặt. Các khoản VNPay cần hoàn được nhân viên hoàn thủ công trên cổng VNPay trước khi xác nhận trong hệ thống; thao tác xác nhận cần quyền `appointments.refund-deposit`.
+
 `PetManagementSystem/Database/PetsManager.sql` là bản dump SQL mẫu. **Không chạy mù quáng trên database đang có dữ liệu**: kiểm tra nội dung trước khi import vì script dump có các thao tác xóa/tạo lại database. Ưu tiên EF Core migrations cho cài đặt mới.
 
 ## Bước 3: Chạy ứng dụng Web ASP.NET Core

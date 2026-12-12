@@ -11,7 +11,8 @@ namespace PetManagementSystem.Controllers;
 [Authorize]
 public class AppointmentController(
     IAppointmentManagerService appointmentService,
-    AppDbContext dbContext) : Controller
+    AppDbContext dbContext,
+    IVnPayService vnPayService) : Controller
 {
     private int GetCurrentUserId() => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
@@ -59,14 +60,15 @@ public class AppointmentController(
                 (a.Status == Models.AppointmentStatus.Pending || a.Status == Models.AppointmentStatus.Confirmed))
             .ToListAsync();
 
+        var now = DateTime.Now;
         return Json(AppointmentSlotCatalog.All.Select(slot =>
         {
             var fits = AppointmentTimeRules.FitsInShift(slot.Start, durationMinutes);
             var end = slot.Start.Add(TimeSpan.FromMinutes(durationMinutes));
             var overlaps = appointments.Where(a => AppointmentTimeRules.Overlaps(slot.Start, end, a.AppointmentTime, a.EndTime)).ToList();
             var reason = !fits ? "Vượt ca làm việc" : careOnly
-                ? overlaps.Count(a => a.VetId == null) >= AppointmentSlotCatalog.CareSlotCapacity ? "Kín lịch chăm sóc" : null
-                : overlaps.Any(a => a.VetId == vetId && a.Status == Models.AppointmentStatus.Confirmed) ? "Bác sĩ đã có lịch" : null;
+                ? overlaps.Count(a => a.VetId == null && AppointmentTimeRules.IsHoldingSlot(a, now)) >= AppointmentSlotCatalog.CareSlotCapacity ? "Kín lịch chăm sóc" : null
+                : overlaps.Any(a => a.VetId == vetId && AppointmentTimeRules.IsHoldingSlot(a, now)) ? "Bác sĩ đã có lịch" : null;
             return new { value = slot.Start.ToString(@"hh\:mm"), label = slot.Label, available = reason == null, reason };
         }));
     }
@@ -105,6 +107,17 @@ public class AppointmentController(
             return View(model);
         }
 
+        if (result.Data!.DepositStatus == Models.DepositStatus.Pending)
+        {
+            var returnUrl = Url.Action("Return", "VnPay", null, Request.Scheme)!;
+            var ip = HttpContext.Connection.RemoteIpAddress;
+            var clientIp = ip is null || System.Net.IPAddress.IsLoopback(ip)
+                ? "127.0.0.1" : (ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4().ToString() : ip.ToString());
+            var payment = await vnPayService.CreateDepositPaymentUrlAsync(userId, result.Data.Id, returnUrl, clientIp);
+            if (payment.Success) return Redirect(payment.Data!);
+            TempData["ErrorMessage"] = $"Đã tạo lịch hẹn nhưng chưa thể chuyển sang VNPay: {payment.Error}. Bạn có thể thanh toán lại trong thời hạn giữ chỗ.";
+            return RedirectToAction(nameof(MyAppointments));
+        }
         TempData["SuccessMessage"] = "Đặt lịch hẹn thành công! Đang chờ cửa hàng xác nhận.";
         return RedirectToAction(nameof(MyAppointments));
     }
@@ -121,7 +134,7 @@ public class AppointmentController(
             .Include(pp => pp.ServicePackage)
                 .ThenInclude(sp => sp!.ServicePackageServices)
                     .ThenInclude(sps => sps!.Service)
-            .Where(pp => pp.PetId == petId && pp.Status == 1 && pp.StartDate <= serviceDate && pp.EndDate >= serviceDate)
+            .Where(pp => pp.PetId == petId && pp.Status == 1)
             .ToListAsync();
 
         if (!activePps.Any())
@@ -137,42 +150,23 @@ public class AppointmentController(
             totalUses = pp.TotalUses,
             usedUses = pp.UsedUses,
             remainingUses = pp.TotalUses.HasValue ? Math.Max(0, pp.TotalUses.Value - pp.UsedUses) : (int?)null,
-            canUse = !pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value,
+            hasRemainingUses = !pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value,
+            isWithinDateRange = pp.StartDate.Date <= serviceDate && pp.EndDate.Date >= serviceDate,
+            canUse = pp.StartDate.Date <= serviceDate && pp.EndDate.Date >= serviceDate
+                && (!pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value),
             endDateValue = pp.EndDate.ToString("yyyy-MM-dd"),
             startDateValue = pp.StartDate.ToString("yyyy-MM-dd"),
             serviceIds = pp.ServicePackage?.ServicePackageServices?.Select(sps => sps.ServiceId).ToList() ?? new List<int>(),
+            serviceNames = pp.ServicePackage?.ServicePackageServices?.Where(sps => sps.Service != null).Select(sps => sps.Service!.Name).ToList() ?? new List<string>(),
             serviceTypes = pp.ServicePackage?.ServicePackageServices?
                 .Where(sps => sps.Service != null)
                 .Select(sps => new { serviceId = sps.ServiceId, serviceType = sps.Service!.ServiceType, durationMinutes = sps.Service.DurationMinutes })
                 .ToList()
         }).ToList();
 
-        var serviceCoverage = activePps
-            .Where(pp => !pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value)
-            .Where(pp => pp.ServicePackage is not null)
-            .SelectMany(pp => pp.ServicePackage!.ServicePackageServices.Select(sps => new
-            {
-                serviceId = sps.ServiceId,
-                petPackageId = pp.Id,
-                packageName = pp.ServicePackage!.Name,
-                endDate = pp.EndDate,
-                remainingUses = pp.TotalUses.HasValue ? (int?)(pp.TotalUses.Value - pp.UsedUses) : null
-            }))
-            .GroupBy(coverage => coverage.serviceId)
-            .Select(group => group.OrderBy(item => item.endDate).First())
-            .ToList();
-
         return Json(new {
             hasPackage = true,
-            packages,
-            serviceCoverage = serviceCoverage.Select(coverage => new
-            {
-                serviceId = coverage.serviceId,
-                petPackageId = coverage.petPackageId,
-                packageName = coverage.packageName,
-                endDate = coverage.endDate.ToString("dd/MM/yyyy"),
-                remainingUses = coverage.remainingUses
-            })
+            packages
         });
     }
 

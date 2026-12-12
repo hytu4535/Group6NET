@@ -26,11 +26,18 @@
                     <input asp-for="Phone" class="form-control" />
                     <span asp-validation-for="Phone" class="text-danger"></span>
                 </div>
-                <div class="col-12">
-                    <label asp-for="ShippingAddress" class="form-label">Địa chỉ giao hàng</label>
-                    <input asp-for="ShippingAddress" class="form-control" />
-                    <span asp-validation-for="ShippingAddress" class="text-danger"></span>
-                </div>
+                @if (Model.RequiresShipping)
+                {
+                    <div class="col-12">
+                        <label asp-for="ShippingAddress" class="form-label">Địa chỉ giao hàng</label>
+                        <input asp-for="ShippingAddress" class="form-control" required />
+                        <span asp-validation-for="ShippingAddress" class="text-danger"></span>
+                    </div>
+                }
+                else
+                {
+                    <div class="col-12 text-muted">Đơn Combo không cần địa chỉ giao hàng.</div>
+                }
                 <div class="col-12">
                     <label asp-for="Note" class="form-label">Ghi chú</label>
                     <input asp-for="Note" class="form-control" />

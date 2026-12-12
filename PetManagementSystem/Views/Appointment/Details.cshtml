@@ -65,6 +65,17 @@
                         }
                     </p>
                     <p><strong>Lý do khám:</strong> @(Model.Reason ?? "Không có")</p>
+                    <partial name="_AppointmentDeposit" model="Model" />
+                    @if (Model.Status == AppointmentStatus.Pending)
+                    {
+                        <form asp-controller="Appointment" asp-action="Cancel" method="post" class="mt-3">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <label for="cancelReason" class="form-label">Lý do hủy</label>
+                            <textarea id="cancelReason" name="cancelReason" class="form-control" maxlength="1000" required></textarea>
+                            <button type="submit" class="btn btn-outline-danger mt-2">Hủy lịch hẹn</button>
+                        </form>
+                    }
 
                     <h6 class="fw-bold mt-3">Dịch vụ đăng ký:</h6>
                     @if (Model.AppointmentServices != null && Model.AppointmentServices.Any())

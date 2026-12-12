@@ -49,17 +49,11 @@
                     <!-- Combo / Package Selection Container -->
                     <div class="col-md-6" id="petPackageContainer" style="display: none;">
                         <label class="form-label fw-semibold"><i class="bi bi-box-seam text-success me-1"></i>Quyền lợi Combo</label>
-                        <div class="d-flex flex-wrap gap-3">
-                            <div class="form-check">
-                                <input class="form-check-input combo-use-option" type="radio" name="UseCombo" id="UseComboNo" value="false" checked="@(Model.UseCombo ? null : "checked")" />
-                                <label class="form-check-label" for="UseComboNo">Không dùng Combo</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input combo-use-option" type="radio" name="UseCombo" id="UseComboYes" value="true" checked="@(Model.UseCombo ? "checked" : null)" />
-                                <label class="form-check-label" for="UseComboYes">Dùng Combo</label>
-                            </div>
+                        <div id="petPackagesList" class="d-flex flex-column gap-2 mt-2"></div>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input combo-use-option" type="radio" name="UseCombo" id="UseComboNo" value="false" checked="checked" />
+                            <label class="form-check-label" for="UseComboNo">Không dùng Combo (trả giá lẻ)</label>
                         </div>
-                        <div class="small text-muted mt-2" id="petPackagesList">Nếu chọn dùng, hệ thống tự áp dụng Combo còn lượt sắp hết hạn nhất.</div>
                         <div class="small text-success mt-1" id="selectedPackageUsage"></div>
                     </div>
 
@@ -92,6 +86,7 @@
                         }
                         <span asp-validation-for="ServiceIds" class="text-danger small"></span>
                         <div id="additionalServiceTotal" class="fw-semibold text-success mt-2">Phí dịch vụ chọn thêm: 0 VNĐ</div>
+                        <div id="depositTotal" class="fw-semibold mt-2">Tiền cọc: 0 VNĐ</div>
                     </div>
 
                     <div class="col-md-6">
@@ -217,50 +212,69 @@
                 $('#appointmentDuration').text(`Tổng thời lượng: ${duration} phút (kết thúc dự kiến lúc ${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')})`);
             }
 
-            function updatePackageServices() {
-                const selectedIds = $('.service-checkbox:checked').toArray().map(service => Number(service.value));
-                const wantsCombo = $('#UseComboYes').is(':checked');
-                const selectedPackage = (wantsCombo ? (window.activePetPackages || []) : [])
-                    .filter(pkg => pkg.canUse && Number(pkg.petPackageId) === Number($('#SelectedPetPackageId').val()))
-                    .sort((a, b) => a.endDateValue.localeCompare(b.endDateValue) || a.startDateValue.localeCompare(b.startDateValue) || a.petPackageId - b.petPackageId)[0];
-                const coverage = {};
-                if (selectedPackage) {
-                    (selectedPackage.serviceIds || []).forEach(function(serviceId) {
-                        if (selectedIds.includes(Number(serviceId))) coverage[serviceId] = selectedPackage;
-                    });
-                }
-                const nextIncluded = new Set(Object.keys(coverage).map(Number));
-                $('#selectedPackageUsage').text(selectedPackage
-                    ? 'Lịch này dùng một lượt của ' + selectedPackage.packageName + ' (hết hạn ' + selectedPackage.endDate + '). Dịch vụ trong gói đã được chọn và khóa.'
-                    : (selectedIds.length && wantsCombo ? 'Combo hiện có không bao gồm dịch vụ đã chọn; các dịch vụ sẽ tính giá riêng.'
-                        : (selectedIds.length ? 'Bạn chưa chọn dùng Combo; các dịch vụ sẽ tính giá riêng.' : '')));
+            let comboAutoSelectedServiceIds = new Set();
+            let manuallySelectedServiceIds = new Set($('.service-checkbox:checked').toArray().map(input => Number(input.value)));
 
-                $('.service-checkbox').each(function() {
-                    const serviceId = Number(this.value);
-                    const includedAndSelected = nextIncluded.has(serviceId) && $(this).is(':checked');
-                    const isLockedInCombo = !!selectedPackage && (selectedPackage.serviceIds || []).map(Number).includes(serviceId);
-                    $(this).prop('disabled', isLockedInCombo);
-                    $(this).closest('.form-check').toggleClass('opacity-75', isLockedInCombo);
-                    const price = $(this).closest('.form-check').find('.service-price');
-                    const entitlement = coverage[serviceId];
-                    price.text(includedAndSelected
-                        ? '0 VNĐ (Combo: ' + entitlement.packageName + ', hết hạn ' + entitlement.endDate + ')'
-                        : Number(price.data('price') || 0).toLocaleString('vi-VN') + ' VNĐ');
-                });
-
-                window.packageIncludedServiceIds = nextIncluded;
-                updateAdditionalServiceTotal();
+            function getSelectedPackage() {
+                if (!$('input[name="UseCombo"][value="true"]:checked').length) return null;
+                return (window.activePetPackages || []).find(pkg => pkg.canUse && Number(pkg.petPackageId) === Number($('#SelectedPetPackageId').val())) || null;
             }
 
-            function updateAdditionalServiceTotal() {
-                const included = window.packageIncludedServiceIds || new Set();
-                let total = 0;
-                $('.service-checkbox:checked').each(function() {
-                    if (!included.has(Number(this.value))) {
-                        total += Number($(this).closest('.form-check').find('.service-price').data('price')) || 0;
+            function updatePackageServices() {
+                const selectedIds = $('.service-checkbox:checked').toArray().map(service => Number(service.value));
+                const selectedPackage = getSelectedPackage();
+                const includedIds = new Set((selectedPackage?.serviceIds || []).map(Number));
+                let retailTotal = 0;
+                const coveredNames = [];
+                const retailNames = [];
+
+                $('.service-checkbox').each(function() {
+                    const id = Number(this.value);
+                    const isCovered = includedIds.has(id);
+                    const checked = $(this).is(':checked');
+                    $(this).prop('disabled', isCovered).closest('.form-check').toggleClass('opacity-75', isCovered);
+                    const price = $(this).closest('.form-check').find('.service-price');
+                    if (isCovered) price.text('0 VNĐ (Combo)');
+                    else price.text(Number(price.data('price') || 0).toLocaleString('vi-VN') + ' VNĐ');
+                    if (checked) {
+                        const name = $(this).next('label').find('span').first().text().replace(/\s*\(\d+ phút\)$/, '');
+                        if (isCovered) coveredNames.push(name);
+                        else {
+                            retailNames.push(name);
+                            retailTotal += Number(price.data('price')) || 0;
+                        }
                     }
                 });
-                $('#additionalServiceTotal').text('Phí dịch vụ chọn thêm: ' + total.toLocaleString('vi-VN') + ' VNĐ');
+                $('#selectedPackageUsage').text(selectedPackage ? 'Lịch này dùng một lượt của ' + selectedPackage.packageName + ' (hết hạn ' + selectedPackage.endDate + ').' : '');
+                $('#additionalServiceTotal').html('Miễn phí theo Combo: ' + (coveredNames.length ? coveredNames.join(', ') : 'Không có') + '<br>Dịch vụ tính phí: ' + (retailNames.length ? retailNames.join(', ') : 'Không có') + ' (tổng ' + retailTotal.toLocaleString('vi-VN') + ' đ)');
+                const retailCents = $('.service-checkbox:checked').toArray().reduce(function(total, checkbox) {
+                    if (includedIds.has(Number(checkbox.value))) return total;
+                    const price = Number($(checkbox).closest('.form-check').find('.service-price').data('price')) || 0;
+                    return total + Math.max(0, Math.round(price * 100));
+                }, 0);
+                const deposit = Math.ceil(retailCents * @((int)(PetManagementSystem.Models.AppointmentDeposit.Rate * 100)) / (100 * @PetManagementSystem.Models.AppointmentDeposit.RoundTo * 100)) * @PetManagementSystem.Models.AppointmentDeposit.RoundTo;
+                $('#depositTotal').text('Tiền cọc: ' + deposit.toLocaleString('vi-VN') + ' VNĐ');
+                window.packageIncludedServiceIds = new Set(selectedIds.filter(id => includedIds.has(id)));
+            }
+
+            function activateComboPackage(id) {
+                const pkg = (window.activePetPackages || []).find(item => Number(item.petPackageId) === Number(id) && item.canUse);
+                if (!pkg) return;
+                comboAutoSelectedServiceIds.forEach(serviceId => {
+                    if (!manuallySelectedServiceIds.has(serviceId)) $('#service_' + serviceId).prop('checked', false);
+                });
+                comboAutoSelectedServiceIds = new Set();
+                $('.combo-package-option').prop('checked', false).filter(function() { return Number($(this).data('pet-package-id')) === Number(id); }).prop('checked', true);
+                $('#SelectedPetPackageId').val(pkg.petPackageId);
+                (pkg.serviceIds || []).forEach(serviceId => {
+                    const checkbox = $('#service_' + serviceId);
+                    if (!checkbox.length) return;
+                    if (!checkbox.is(':checked')) comboAutoSelectedServiceIds.add(Number(serviceId));
+                    checkbox.prop('checked', true);
+                });
+                updatePackageServices();
+                updateServiceRequirements();
+                loadAvailableSlots();
             }
 
             function loadAvailableSlots() {
@@ -304,9 +318,15 @@
             }
 
             function loadPetPackageBenefits(petId) {
-                $('#petPackageContainer').hide();
-                $('#petPackagesList').text('Nếu chọn dùng, hệ thống tự áp dụng Combo còn lượt sắp hết hạn nhất.');
+                comboAutoSelectedServiceIds.forEach(function(serviceId) {
+                    if (!manuallySelectedServiceIds.has(serviceId)) $('#service_' + serviceId).prop('checked', false);
+                });
+                comboAutoSelectedServiceIds = new Set();
+                $('#petPackageContainer').toggle(!!petId);
+                $('#petPackagesList').empty();
                 window.activePetPackages = [];
+                $('#UseComboNo').prop('checked', true);
+                $('#SelectedPetPackageId').val('');
                 if (!petId) {
                     updatePackageServices();
                     return;
@@ -316,59 +336,28 @@
                     appointmentDate: $('#AppointmentDate').val()
                 }, function(res) {
                     window.activePetPackages = res.packages || [];
-                    const usablePackages = window.activePetPackages.filter(pkg => pkg.canUse)
-                        .sort((a, b) => a.endDateValue.localeCompare(b.endDateValue) || a.startDateValue.localeCompare(b.startDateValue) || a.petPackageId - b.petPackageId);
-                    $('#UseComboYes').prop('disabled', usablePackages.length === 0);
-                    $('#petPackagesList').text(usablePackages.length
-                        ? 'Nếu chọn dùng, hệ thống tự áp dụng Combo còn lượt sắp hết hạn nhất.'
-                        : 'Thú cưng không có Combo còn lượt sử dụng vào ngày hẹn này.');
-                    $('#petPackageContainer').show();
-                    if ($('#UseComboYes').is(':checked')) {
-                        const selectedId = Number($('#SelectedPetPackageId').val());
-                        const selectedPackage = usablePackages.find(pkg => Number(pkg.petPackageId) === selectedId) || usablePackages[0];
-                        if (selectedPackage) activateComboPackage(selectedPackage.petPackageId);
-                        else $('#UseComboNo').prop('checked', true).trigger('change');
-                    }
+                    if (!window.activePetPackages.length) $('#petPackagesList').append($('<div class="small text-muted">').text('Thú cưng chưa có Combo.'));
+                    window.activePetPackages.forEach(function(pkg) {
+                        const remainingText = pkg.remainingUses == null ? 'Lượt còn lại: Không giới hạn' : 'Lượt còn lại: ' + pkg.remainingUses;
+                        const reason = !pkg.isWithinDateRange ? 'Ngoài thời hạn sử dụng' : (!pkg.hasRemainingUses ? 'Đã hết lượt' : '');
+                        const card = $('<label class="border rounded p-2 d-block">');
+                        const input = $('<input type="radio" name="UseCombo" class="form-check-input combo-package-option me-2">')
+                            .val('true').attr('data-pet-package-id', pkg.petPackageId).prop('disabled', !pkg.canUse).on('change', function() { activateComboPackage(pkg.petPackageId); });
+                        card.append(input, $('<strong>').text(pkg.packageName + ' (hết hạn ' + pkg.endDate + ')'));
+                        card.append($('<div class="small text-muted ms-4">').text(remainingText));
+                        card.append($('<div class="small ms-4">').text('Dịch vụ: ' + ((pkg.serviceNames || []).join(', ') || 'Không có')));
+                        if (reason) card.append($('<div class="small text-danger ms-4">').text(reason));
+                        $('#petPackagesList').append(card);
+                    });
                     updatePackageServices();
                 });
             }
 
-            let comboPreexistingServiceIds = new Set();
-            let comboAutoSelectedServiceIds = new Set();
-            function activateComboPackage(petPackageId) {
-                const nextPackage = (window.activePetPackages || []).find(pkg => Number(pkg.petPackageId) === Number(petPackageId) && pkg.canUse);
-                if (!nextPackage) return;
-                comboAutoSelectedServiceIds.forEach(function(serviceId) {
-                    if (!comboPreexistingServiceIds.has(serviceId)) $('#service_' + serviceId).prop('checked', false);
-                });
-                comboAutoSelectedServiceIds = new Set();
-                $('#SelectedPetPackageId').val(nextPackage.petPackageId);
-                if ($('#UseComboYes').is(':checked')) {
-                    (nextPackage.serviceIds || []).forEach(function(serviceId) {
-                        const checkbox = $('#service_' + serviceId);
-                        if (!checkbox.length) return;
-                        if (!checkbox.is(':checked')) comboAutoSelectedServiceIds.add(Number(serviceId));
-                        checkbox.prop('checked', true);
-                    });
-                }
-                updatePackageServices();
-                updateServiceRequirements();
-                loadAvailableSlots();
-            }
-
             $('.combo-use-option').on('change', function() {
-                if ($('#UseComboYes').is(':checked')) {
-                    comboPreexistingServiceIds = new Set($('.service-checkbox:checked').toArray().map(input => Number(input.value)));
-                    let selectedId = Number($('#SelectedPetPackageId').val());
-                    let selected = (window.activePetPackages || []).find(pkg => pkg.canUse && Number(pkg.petPackageId) === selectedId);
-                    if (!selected) selected = (window.activePetPackages || []).filter(pkg => pkg.canUse)
-                        .sort((a, b) => a.endDateValue.localeCompare(b.endDateValue) || a.startDateValue.localeCompare(b.startDateValue) || a.petPackageId - b.petPackageId)[0];
-                    if (selected) {
-                        activateComboPackage(selected.petPackageId);
-                    }
-                } else {
+                if (this.id === 'UseComboNo') {
+                    $('#SelectedPetPackageId').val('');
                     comboAutoSelectedServiceIds.forEach(function(serviceId) {
-                        if (!comboPreexistingServiceIds.has(serviceId)) $('#service_' + serviceId).prop('checked', false);
+                        if (!manuallySelectedServiceIds.has(serviceId)) $('#service_' + serviceId).prop('checked', false);
                     });
                     comboAutoSelectedServiceIds = new Set();
                     updatePackageServices();
@@ -379,7 +368,7 @@
 
             $('#appointmentForm').on('submit', function() {
                 const hiddenServices = $('#lockedServiceIds').empty();
-                if (!$('#UseComboYes').is(':checked')) return;
+                if (!getSelectedPackage()) return;
                 $('.service-checkbox:checked:disabled').each(function() {
                     $('<input>', { type: 'hidden', name: 'ServiceIds', value: this.value }).appendTo(hiddenServices);
                 });
@@ -392,11 +381,12 @@
             });
             timeSelect.on('change', renderDuration);
             $('.service-checkbox').on('change', function() {
+                if (this.checked) manuallySelectedServiceIds.add(Number(this.value));
+                else manuallySelectedServiceIds.delete(Number(this.value));
                 updatePackageServices();
-                updateAdditionalServiceTotal();
+                updateServiceRequirements();
                 loadAvailableSlots();
             });
-            $('.combo-use-option').on('change', updatePackageServices);
 
             let currentPetId = $('#PetId').val();
             $('#PetId').on('change', function() {
@@ -405,7 +395,6 @@
                     currentPetId = petId;
                     $('#UseComboNo').prop('checked', true);
                     $('#SelectedPetPackageId').val('');
-                    comboPreexistingServiceIds = new Set();
                     comboAutoSelectedServiceIds = new Set();
                 }
                 window.packageIncludedServiceIds = new Set();
@@ -418,10 +407,12 @@
                 });
                 
                 // Preserve initial pre-selected service IDs (e.g. passed via query string)
+                manuallySelectedServiceIds = new Set();
                 $('.service-checkbox').prop('checked', false);
                 if (initialServiceIds && initialServiceIds.length > 0) {
                     initialServiceIds.forEach(function(sId) {
                         $('#service_' + sId).prop('checked', true);
+                        manuallySelectedServiceIds.add(Number(sId));
                     });
                 }
                 updateServiceRequirements();
@@ -430,7 +421,7 @@
                 loadPetPackageBenefits(petId);
             });
 
-            updateAdditionalServiceTotal();
+            updatePackageServices();
             updateServiceRequirements();
             loadAvailableSlots();
             if ($('#PetId').val()) {

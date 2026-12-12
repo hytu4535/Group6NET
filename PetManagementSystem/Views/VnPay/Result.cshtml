@@ -20,10 +20,17 @@
                 <div class="display-4 @(Model.Success ? "text-success" : "text-danger") mb-2">
                     <i class="bi @(Model.Success ? "bi-check-circle-fill" : "bi-x-circle-fill")"></i>
                 </div>
-                <h3 class="fw-bold">@(Model.Success ? "Thanh toán thành công" : "Thanh toán thất bại")</h3>
+                <h3 class="fw-bold">@(Model.Success ? (Model.AppointmentId.HasValue ? Model.Message : "Thanh toán thành công") : "Thanh toán thất bại")</h3>
                 <p class="text-muted">@Model.Message</p>
                 <dl class="row text-start mt-3 mb-0">
-                    <dt class="col-5">Đơn hàng</dt><dd class="col-7">#@Model.OrderId</dd>
+                    @if (Model.AppointmentId.HasValue)
+                    {
+                        <dt class="col-5">Lịch hẹn</dt><dd class="col-7">#@Model.AppointmentId</dd>
+                    }
+                    else
+                    {
+                        <dt class="col-5">Đơn hàng</dt><dd class="col-7">#@Model.OrderId</dd>
+                    }
                     <dt class="col-5">Số tiền</dt><dd class="col-7">@CommerceFormat.Money(Model.Amount)</dd>
                     <dt class="col-5">Mã giao dịch</dt><dd class="col-7 small">@Model.TxnRef</dd>
                     @if (!string.IsNullOrEmpty(Model.TransactionNo) && Model.TransactionNo != "0")
@@ -41,7 +48,14 @@
                 {
                     <a asp-controller="Order" asp-action="Details" asp-route-id="@Model.OrderId" class="btn btn-shop">Xem đơn hàng</a>
                 }
-                <a asp-controller="Order" asp-action="Index" class="btn btn-outline-secondary">Đơn hàng của tôi</a>
+                @if (Model.AppointmentId.HasValue)
+                {
+                    <a asp-controller="Account" asp-action="MyAppointments" class="btn btn-outline-secondary">Lịch hẹn của tôi</a>
+                }
+                else
+                {
+                    <a asp-controller="Order" asp-action="Index" class="btn btn-outline-secondary">Đơn hàng của tôi</a>
+                }
             </div>
         </div>
     </div>

@@ -107,6 +107,7 @@ public class VnPayResultViewModel
 {
     public bool Success { get; set; }
     public int OrderId { get; set; }
+    public int? AppointmentId { get; set; }
     public decimal Amount { get; set; }
     public string? TxnRef { get; set; }
     public string? TransactionNo { get; set; }

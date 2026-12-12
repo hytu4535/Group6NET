@@ -70,7 +70,7 @@
                     }
                     else
                     {
-                        <input type="hidden" asp-for="Input.ShippingAddress" />
+                        <div class="col-12 small text-muted">Combo không cần địa chỉ giao hàng.</div>
                     }
                     <div class="col-12">
                     <label asp-for="Input.Note" class="form-label">Ghi chú (không bắt buộc)</label>
@@ -104,7 +104,13 @@
                 @foreach (var item in Model.Cart.Items)
                 {
                     <div class="d-flex justify-content-between small mb-2">
-                        <span>@item.ProductName <span class="text-muted">x @item.Quantity</span></span>
+                        <span>
+                            @item.ProductName <span class="text-muted">x @item.Quantity</span>
+                            @if (item.ServicePackageId.HasValue)
+                            {
+                                <span class="d-block text-muted">Combo@(string.IsNullOrWhiteSpace(item.PetName) ? "" : $" · Thú cưng: {item.PetName}")</span>
+                            }
+                        </span>
                         <span>@CommerceFormat.Money(item.LineTotal)</span>
                     </div>
                 }

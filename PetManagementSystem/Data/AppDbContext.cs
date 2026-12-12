@@ -20,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PetPackage> PetPackages => Set<PetPackage>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AppointmentService> AppointmentServices => Set<AppointmentService>();
+    public DbSet<AppointmentDeposit> AppointmentDeposits => Set<AppointmentDeposit>();
     public DbSet<PetHealthRecord> PetHealthRecords => Set<PetHealthRecord>();
     public DbSet<VaccinationRecord> VaccinationRecords => Set<VaccinationRecord>();
     public DbSet<MedicalPrescription> MedicalPrescriptions => Set<MedicalPrescription>();
@@ -264,6 +265,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.DurationMinutes).HasColumnName("duration_minutes").HasDefaultValue(60);
             entity.Property(e => e.Reason).HasColumnName("reason");
             entity.Property(e => e.Status).HasColumnName("status");
+            entity.Property(e => e.DepositAmount).HasColumnName("deposit_amount").HasColumnType("decimal(18,2)").HasDefaultValue(0m);
+            entity.Property(e => e.DepositStatus).HasColumnName("deposit_status").HasDefaultValue((byte)0);
+            entity.Property(e => e.DepositDueAt).HasColumnName("deposit_due_at");
+            entity.Property(e => e.DepositRefundAmount).HasColumnName("deposit_refund_amount").HasColumnType("decimal(18,2)").HasDefaultValue(0m);
+            entity.Property(e => e.ServiceTotal).HasColumnName("service_total").HasColumnType("decimal(18,2)");
+            entity.Property(e => e.RemainingAmount).HasColumnName("remaining_amount").HasColumnType("decimal(18,2)");
+            entity.Property(e => e.SettlementMethod).HasColumnName("settlement_method").HasMaxLength(30);
+            entity.Property(e => e.SettledBy).HasColumnName("settled_by");
+            entity.Property(e => e.SettledAt).HasColumnName("settled_at");
+            entity.Property(e => e.CancelledBy).HasColumnName("cancelled_by").HasMaxLength(100);
+            entity.Property(e => e.CancelReason).HasColumnName("cancel_reason").HasMaxLength(1000);
+            entity.Property(e => e.CancelReasonType).HasColumnName("cancel_reason_type").HasMaxLength(30);
 
             entity.HasOne(e => e.Pet)
                 .WithMany()
@@ -279,6 +292,32 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(e => e.VetId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<AppointmentDeposit>(entity =>
+        {
+            entity.ToTable("appointment_deposits");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.AppointmentId).HasColumnName("appointment_id");
+            entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("decimal(18,2)");
+            entity.Property(e => e.Method).HasColumnName("method").HasMaxLength(20).IsRequired();
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+            entity.Property(e => e.Kind).HasColumnName("kind").HasMaxLength(20).IsRequired();
+            entity.Property(e => e.TransactionCode).HasColumnName("transaction_code").HasMaxLength(100);
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.UrlIssuedAt).HasColumnName("url_issued_at");
+            entity.Property(e => e.PaidAt).HasColumnName("paid_at");
+            entity.Property(e => e.ReceivedBy).HasColumnName("received_by");
+            entity.Property(e => e.Note).HasColumnName("note").HasMaxLength(1000);
+            entity.Property(e => e.RefundStatus).HasColumnName("refund_status").HasMaxLength(20).IsRequired();
+            entity.Property(e => e.RefundAmount).HasColumnName("refund_amount").HasColumnType("decimal(18,2)").HasDefaultValue(0m);
+            entity.Property(e => e.RefundedBy).HasColumnName("refunded_by");
+            entity.Property(e => e.RefundedAt).HasColumnName("refunded_at");
+            entity.Property(e => e.RefundReference).HasColumnName("refund_reference").HasMaxLength(255);
+            entity.HasIndex(e => e.TransactionCode).IsUnique().HasFilter("[transaction_code] IS NOT NULL");
+            entity.HasOne(e => e.Appointment).WithMany(e => e.Deposits)
+                .HasForeignKey(e => e.AppointmentId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<AppointmentService>(entity =>
@@ -554,6 +593,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Quantity).HasColumnName("quantity");
             entity.Property(e => e.Price).HasColumnName("price").HasPrecision(12, 2);
             entity.Property(e => e.Subtotal).HasColumnName("subtotal").HasPrecision(14, 2);
+            entity.HasIndex(e => new { e.OrderId, e.ProductId })
+                .IsUnique()
+                .HasFilter("[product_id] IS NOT NULL");
+            entity.HasIndex(e => e.OrderId);
 
             entity.HasOne(e => e.Order)
                 .WithMany(o => o.Items)

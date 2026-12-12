@@ -1,15 +1,14 @@
-@model IEnumerable<PetManagementSystem.Models.Appointment>
+@model PetManagementSystem.ViewModels.Appointment.MyAppointmentsViewModel
 @using PetManagementSystem.Models
 @{
     ViewData["Title"] = "Lịch hẹn của tôi";
-    var selectedKind = ViewBag.SelectedKind is int kind ? kind : (int?)null;
 }
 
 <div class="d-flex align-items-center justify-content-between mb-4">
     <h2 class="fw-bold mb-0" style="color: #4a2c2a;">
         <i class="bi bi-calendar-check text-danger me-2"></i>Lịch hẹn của tôi
     </h2>
-    @if (Model.Any())
+    @if (Model.TotalCount > 0)
     {
         <a asp-controller="Appointment" asp-action="Book" class="btn btn-custom-primary">
             <i class="bi bi-calendar-plus me-1"></i> Đặt lịch mới
@@ -32,19 +31,60 @@
     </div>
 }
 
-<nav class="nav nav-pills mb-3" aria-label="Lọc loại lịch hẹn">
-    <a asp-controller="Account" asp-action="MyAppointments"
-       class="nav-link @(selectedKind == null ? "active" : "")"
-       aria-current="@(selectedKind == null ? "page" : null)">Tất cả</a>
-    <a asp-controller="Account" asp-action="MyAppointments" asp-route-kind="@AppointmentKinds.Medical"
-       class="nav-link @(selectedKind == AppointmentKinds.Medical ? "active" : "")"
-       aria-current="@(selectedKind == AppointmentKinds.Medical ? "page" : null)">@AppointmentKinds.Label(AppointmentKinds.Medical)</a>
-    <a asp-controller="Account" asp-action="MyAppointments" asp-route-kind="@AppointmentKinds.Care"
-       class="nav-link @(selectedKind == AppointmentKinds.Care ? "active" : "")"
-       aria-current="@(selectedKind == AppointmentKinds.Care ? "page" : null)">@AppointmentKinds.Label(AppointmentKinds.Care)</a>
-</nav>
+<form asp-controller="Account" asp-action="MyAppointments" method="get" class="card border-0 shadow-sm rounded-4 p-3 mb-3">
+    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+    <div class="row g-3 align-items-end">
+        <div class="col-12 col-md-4 col-lg-2">
+            <label asp-for="Kind" class="form-label">Loại lịch</label>
+            <select asp-for="Kind" class="form-select">
+                <option value="">Tất cả</option>
+                <option value="@AppointmentKinds.Medical">@AppointmentKinds.Label(AppointmentKinds.Medical)</option>
+                <option value="@AppointmentKinds.Care">@AppointmentKinds.Label(AppointmentKinds.Care)</option>
+                <option value="@AppointmentKinds.Mixed">@AppointmentKinds.Label(AppointmentKinds.Mixed)</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-4 col-lg-2">
+            <label asp-for="Status" class="form-label">Trạng thái</label>
+            <select asp-for="Status" class="form-select">
+                <option value="">Tất cả</option>
+                <option value="@AppointmentStatus.Pending">Chờ xác nhận</option>
+                <option value="@AppointmentStatus.Confirmed">Đã xác nhận</option>
+                <option value="@AppointmentStatus.Completed">Đã hoàn thành</option>
+                <option value="@AppointmentStatus.Cancelled">Đã hủy</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <label asp-for="FromDate" class="form-label">Từ ngày</label>
+            <input asp-for="FromDate" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <label asp-for="ToDate" class="form-label">Đến ngày</label>
+            <input asp-for="ToDate" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
+        </div>
+        <div class="col-12 col-md-4 col-lg-2">
+            <label asp-for="PetId" class="form-label">Thú cưng</label>
+            <select asp-for="PetId" asp-items="Model.Pets" class="form-select">
+                <option value="">Tất cả</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-4 col-lg-2">
+            <label asp-for="VetId" class="form-label">Bác sĩ</label>
+            <select asp-for="VetId" asp-items="Model.Veterinarians" class="form-select">
+                <option value="">Tất cả</option>
+            </select>
+        </div>
+        <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-custom-primary"><i class="bi bi-funnel me-1"></i>Lọc</button>
+            <a asp-controller="Account" asp-action="MyAppointments" class="btn btn-outline-secondary">Xóa bộ lọc</a>
+        </div>
+    </div>
+</form>
 
-@if (!Model.Any())
+@if (ViewData.ModelState.IsValid && !Model.Appointments.Any() && Model.TotalCount > 0)
+{
+    <div class="alert alert-light border" role="status">Không có lịch hẹn phù hợp với bộ lọc.</div>
+}
+else if (ViewData.ModelState.IsValid && Model.TotalCount == 0)
 {
     <div class="card border-0 shadow-sm rounded-4 text-center py-5 px-4 my-4 bg-white">
         <div class="card-body py-4">
@@ -53,9 +93,7 @@
             </div>
             <h4 class="fw-bold mb-2 text-dark">Bạn chưa có lịch hẹn nào</h4>
             <p class="text-muted mb-4 mx-auto" style="max-width: 480px;">
-                @(selectedKind.HasValue
-                    ? $"Không có lịch hẹn thuộc loại {AppointmentKinds.Label(selectedKind.Value)}."
-                    : "Hãy đặt lịch khám, tiêm phòng hoặc chăm sóc sức khỏe cho thú cưng của bạn ngay hôm nay để nhận được sự tư vấn và chăm sóc tận tâm từ đội ngũ bác sĩ thú y chuyên nghiệp.")
+                Hãy đặt lịch khám, tiêm phòng hoặc chăm sóc sức khỏe cho thú cưng của bạn ngay hôm nay để nhận được sự tư vấn và chăm sóc tận tâm từ đội ngũ bác sĩ thú y chuyên nghiệp.
             </p>
             <div class="d-flex justify-content-center gap-3 flex-wrap">
                 <a asp-controller="Appointment" asp-action="Book" class="btn btn-custom-primary btn-lg rounded-pill px-4 shadow-sm">
@@ -68,7 +106,7 @@
         </div>
     </div>
 }
-else
+else if (ViewData.ModelState.IsValid)
 {
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="table-responsive mb-0">
@@ -82,11 +120,12 @@ else
                         <th class="py-3">Bác sĩ</th>
                         <th class="py-3">Lý do</th>
                         <th class="py-3">Trạng thái</th>
+                        <th class="py-3">Tiền cọc</th>
                         <th class="py-3 text-end pe-4">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var appt in Model)
+                    @foreach (var appt in Model.Appointments)
                     {
                         var appointmentKind = appt.GetKind();
                         <tr>
@@ -152,6 +191,7 @@ else
                                         break;
                                 }
                             </td>
+                            <td><partial name="_AppointmentDeposit" model="appt" /></td>
                             <td class="text-end pe-4">
                                 <div class="d-flex justify-content-end gap-2">
                                     <a asp-controller="Appointment" asp-action="Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-primary rounded-pill px-3">
@@ -187,7 +227,7 @@ else
             </div>
             <div class="modal-body">
                 <label for="cancelAppointmentReason" class="form-label fw-semibold">Lý do hủy lịch hẹn <span class="text-danger">*</span></label>
-                <textarea id="cancelAppointmentReason" name="cancelReason" class="form-control" rows="3" required
+                <textarea id="cancelAppointmentReason" name="cancelReason" class="form-control" rows="3" maxlength="1000" required
                           placeholder="Nhập lý do bạn muốn hủy lịch..."></textarea>
                 <div class="form-text">Chỉ lịch hẹn đang chờ xác nhận mới có thể hủy.</div>
             </div>

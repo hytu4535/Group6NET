@@ -555,6 +555,13 @@ public class CommerceController(
     public async Task<IActionResult> EditOrder(OrderEditViewModel model)
     {
         SetNav("Cập nhật đơn hàng", "Orders", "Commerce");
+        var current = model.Id.HasValue ? await orderService.GetForEditAsync(model.Id.Value) : null;
+        if (current is null)
+        {
+            return NotFound();
+        }
+        model.RequiresShipping = current.RequiresShipping;
+        model.CustomerName = current.CustomerName;
         if (!ModelState.IsValid)
         {
             return View(model);
@@ -675,7 +682,7 @@ public class CommerceController(
             return View(model);
         }
 
-        TempData["Success"] = "Cập nhật giao dịch thanh toán thành công";
+        TempData["Success"] = result.SuccessMessage ?? "Cập nhật giao dịch thanh toán thành công";
         return RedirectToAction(nameof(Payments));
     }
 

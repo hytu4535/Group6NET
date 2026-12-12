@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using PetManagementSystem.Helpers;
 using PetManagementSystem.Models;
 using PetManagementSystem.Repositories;
@@ -13,7 +15,8 @@ public class CheckoutService(
     IClientOrderRepository orderRepository,
     IUserRepository userRepository,
     ILogger<CheckoutService> logger,
-    IEmailService emailService) : ICheckoutService
+    IEmailService emailService,
+    PetPackageRules petPackageRules) : ICheckoutService
 {
     private static readonly Regex PhoneRegex = new(CheckoutInputModel.PhonePattern, RegexOptions.Compiled);
     private static readonly EmailAddressAttribute EmailValidator = new();
@@ -25,12 +28,14 @@ public class CheckoutService(
         // Lần đầu vào trang: tự điền sẵn họ tên, email, số điện thoại, địa chỉ từ hồ sơ cá nhân để khách không phải gõ lại.
         if (input is null)
         {
+            var profileAddress = user?.Address.TrimToNull();
             input = new CheckoutInputModel
             {
                 FullName = user?.FullName?.Trim() ?? string.Empty,
                 Email = user?.Email?.Trim() ?? string.Empty,
                 Phone = user?.PhoneNumber ?? string.Empty,
-                ShippingAddress = user?.Address?.Trim() ?? string.Empty
+                ShippingAddress = string.Equals(profileAddress, Order.LegacyNonShippingAddress, StringComparison.OrdinalIgnoreCase)
+                    ? null : profileAddress
             };
         }
 
@@ -41,11 +46,6 @@ public class CheckoutService(
 
         var cart = await cartService.GetCartAsync(userId);
         var paymentMethods = ClientPaymentMethods.Supported;
-        if (!cart.HasProductItems)
-        {
-            input.ShippingAddress = "Dịch vụ/Combo";
-        }
-
         return new CheckoutViewModel
         {
             Cart = cart,
@@ -68,7 +68,7 @@ public class CheckoutService(
         var result = new List<SavedAddressViewModel>();
 
         var profile = profileAddress.TrimToNull();
-        if (profile is not null)
+        if (profile is not null && !string.Equals(profile, Order.LegacyNonShippingAddress, StringComparison.OrdinalIgnoreCase))
         {
             result.Add(new SavedAddressViewModel { Address = profile, Source = "Hồ sơ" });
         }
@@ -80,7 +80,8 @@ public class CheckoutService(
                 break;
             }
 
-            if (!result.Any(x => string.Equals(x.Address, address, StringComparison.OrdinalIgnoreCase)))
+            if (!string.Equals(address.Trim(), Order.LegacyNonShippingAddress, StringComparison.OrdinalIgnoreCase)
+                && !result.Any(x => string.Equals(x.Address, address, StringComparison.OrdinalIgnoreCase)))
             {
                 result.Add(new SavedAddressViewModel { Address = address, Source = "Đã dùng" });
             }
@@ -110,11 +111,6 @@ public class CheckoutService(
         }
 
         var address = input.ShippingAddress.TrimToNull();
-        if (address is null || address.Length > 255)
-        {
-            return ServiceResult<int>.Fail("Địa chỉ nhận hàng là bắt buộc (tối đa 255 ký tự)", nameof(input.ShippingAddress));
-        }
-
         var note = input.Note.TrimToNull();
         if (note is not null && note.Length > 255)
         {
@@ -127,6 +123,7 @@ public class CheckoutService(
             return ServiceResult<int>.Fail("Tài khoản không tồn tại hoặc đã bị khóa");
         }
 
+        var multipleCombos = false;
         try
         {
             await using var transaction = await orderRepository.BeginTransactionAsync();
@@ -144,6 +141,43 @@ public class CheckoutService(
             }
 
             var lines = cart.Items.OrderBy(i => i.Id).ToList();
+            if (lines.Any(item => item.ServiceId.HasValue))
+            {
+                return ServiceResult<int>.Fail("Vui lòng xóa dịch vụ lẻ khỏi giỏ hàng và đặt lịch hẹn.");
+            }
+
+            var hasProducts = lines.Any(item => item.ProductId.HasValue);
+            if (hasProducts && (address is null || address.Length > 255 ||
+                string.Equals(address, Order.LegacyNonShippingAddress, StringComparison.OrdinalIgnoreCase)))
+            {
+                return ServiceResult<int>.Fail("Vui lòng nhập địa chỉ nhận hàng hợp lệ (tối đa 255 ký tự).", nameof(input.ShippingAddress));
+            }
+
+            var comboLines = lines.Where(item => item.ServicePackageId.HasValue).ToList();
+            multipleCombos = comboLines.Count > 1;
+            if (comboLines
+                .GroupBy(item => new { item.PetId, item.ServicePackageId })
+                .Any(group => group.Count() > 1))
+            {
+                return ServiceResult<int>.Fail("Giỏ hàng không thể có hai dòng cùng Combo cho cùng một thú cưng.");
+            }
+
+            foreach (var comboLine in comboLines)
+            {
+                if (!comboLine.PetId.HasValue || !comboLine.ServicePackageId.HasValue)
+                {
+                    continue;
+                }
+
+                var conflictMessage = await petPackageRules.GetSamePackageConflictMessageAsync(
+                    comboLine.PetId.Value,
+                    comboLine.ServicePackageId.Value);
+                if (conflictMessage is not null)
+                {
+                    return ServiceResult<int>.Fail(conflictMessage);
+                }
+            }
+
             foreach (var item in lines)
             {
                 if (item.Quantity < 1)
@@ -161,11 +195,6 @@ public class CheckoutService(
                     return ServiceResult<int>.Fail($"Sản phẩm \"{item.Product.ProductName}\" chỉ còn {item.Product.StockQuantity} trong kho");
                 }
 
-                if (item.ServiceId.HasValue && (item.Service is null || item.Service.Status != 1))
-                {
-                    return ServiceResult<int>.Fail("Dịch vụ trong giỏ đã ngừng hoạt động.");
-                }
-
                 if (item.ServicePackageId.HasValue && (item.ServicePackage is null || item.ServicePackage.Status != 1
                     || item.Pet is null || item.Pet.UserId != userId))
                 {
@@ -180,7 +209,7 @@ public class CheckoutService(
                 OrderDate = DateTime.Now,
                 ReceiverName = fullName,
                 ReceiverEmail = email,
-                ShippingAddress = address,
+                ShippingAddress = hasProducts ? address! : string.Empty,
                 Phone = phone,
                 Status = OrderStatuses.Pending,
                 Note = note
@@ -242,11 +271,21 @@ public class CheckoutService(
                 item.Price = item.Product?.SellPrice ?? item.Service?.Price ?? item.ServicePackage?.Price ?? 0m;
             }
 
-            await cartRepository.TrySaveAsync();
+            if (!await cartRepository.TrySaveAsync())
+            {
+                return ServiceResult<int>.Fail("Không thể lưu giỏ hàng, vui lòng thử lại.");
+            }
 
             await transaction.CommitAsync();
             await emailService.SendOrderCreatedAsync(order.Id);
             return ServiceResult<int>.Ok(order.Id);
+        }
+        catch (DbUpdateException ex) when (multipleCombos && ex.InnerException is SqlException sqlException &&
+            sqlException.Number is 2601 or 2627 &&
+            sqlException.Message.Contains("order_items", StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogError(ex, "Không thể lưu nhiều Combo cho user {UserId}; kiểm tra ràng buộc dòng đơn hàng", userId);
+            return ServiceResult<int>.Fail("Chưa thể đặt nhiều Combo trong cùng một đơn do cấu hình dữ liệu. Vui lòng liên hệ cửa hàng.");
         }
         catch (Exception ex)
         {

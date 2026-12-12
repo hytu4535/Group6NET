@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using PetManagementSystem.Data;
 using PetManagementSystem.Helpers;
 using PetManagementSystem.Models;
 using PetManagementSystem.Repositories;
@@ -6,6 +8,7 @@ using PetManagementSystem.ViewModels.Commerce;
 namespace PetManagementSystem.Services;
 
 public class OrderService(
+    AppDbContext dbContext,
     IOrderRepository orderRepository,
     IProductRepository productRepository,
     IUserRepository userRepository,
@@ -208,6 +211,7 @@ public class OrderService(
             CustomerName = CommerceFormat.DisplayName(order.User),
             ReceiverName = order.ReceiverName ?? CommerceFormat.DisplayName(order.User),
             ShippingAddress = order.ShippingAddress,
+            RequiresShipping = order.Items.Any(item => item.ProductId.HasValue),
             Phone = order.Phone,
             Note = order.Note
         };
@@ -237,8 +241,15 @@ public class OrderService(
             return ServiceResult.Fail("Chỉ được sửa thông tin giao hàng khi đơn đang chờ xác nhận hoặc đã xác nhận");
         }
 
+        var requiresShipping = order.Items.Any(item => item.ProductId.HasValue);
+        var address = model.ShippingAddress.TrimToNull();
+        if (requiresShipping && (address is null || address.Length > 255 ||
+            string.Equals(address, Order.LegacyNonShippingAddress, StringComparison.OrdinalIgnoreCase)))
+            return ServiceResult.Fail("Vui lòng nhập địa chỉ giao hàng hợp lệ.", nameof(model.ShippingAddress));
+
         order.ReceiverName = model.ReceiverName.Trim();
-        order.ShippingAddress = model.ShippingAddress.Trim();
+        if (requiresShipping)
+            order.ShippingAddress = address!;
         order.Phone = model.Phone.Trim();
         order.Note = model.Note.TrimToNull();
 
@@ -293,6 +304,22 @@ public class OrderService(
             foreach (var payment in order.Payments.Where(p => p.Status == PaymentStatuses.Pending))
             {
                 payment.Status = PaymentStatuses.Failed;
+            }
+
+            var comboOrderItemIds = order.Items
+                .Where(item => item.ServicePackageId.HasValue)
+                .Select(item => item.Id)
+                .ToList();
+            if (comboOrderItemIds.Count > 0)
+            {
+                var activatedPackages = await dbContext.PetPackages
+                    .Where(package => package.OrderItemId.HasValue
+                        && comboOrderItemIds.Contains(package.OrderItemId.Value))
+                    .ToListAsync();
+                foreach (var package in activatedPackages)
+                {
+                    package.Status = 0;
+                }
             }
         }
 

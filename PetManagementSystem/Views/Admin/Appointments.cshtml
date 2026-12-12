@@ -89,6 +89,7 @@
                         <th>Dịch vụ đi kèm</th>
                         <th>Thời gian hẹn</th>
                         <th>Trạng thái</th>
+                        <th>Tiền cọc</th>
                         <th class="text-end">Thao tác</th>
                     </tr>
                 </thead>
@@ -150,6 +151,38 @@
                                     {
                                         <span class="badge bg-secondary">Khác</span>
                                     }
+                                    @if (item.Status == AppointmentStatus.Pending && item.DepositStatus == DepositStatus.Pending && item.DepositDueAt > DateTime.Now)
+                                    {
+                                        <div class="small">Đang giữ chỗ đến @item.DepositDueAt.Value.ToString("HH:mm")</div>
+                                    }
+                                </td>
+                                <td>
+                                    <div>@item.DepositAmount.ToString("N0") đ</div>
+                                    <span class="badge bg-secondary">@DepositStatus.Label(item.DepositStatus)</span>
+                                    @{
+                                        var extraRefunds = item.Deposits.Where(d => d.RefundStatus == DepositRefundStatus.Pending && d.Kind != DepositKind.Main).ToList();
+                                    }
+                                    @if (extraRefunds.Count > 0)
+                                    {
+                                        <div class="badge bg-warning text-dark">Có khoản nhận thừa cần hoàn (tổng @extraRefunds.Sum(d => d.RefundAmount).ToString("N0") đ)</div>
+                                    }
+                                    @foreach (var deposit in item.Deposits.Where(d => d.RefundStatus == DepositRefundStatus.Pending))
+                                    {
+                                        <div class="small">@(deposit.Kind == DepositKind.Late ? "Cọc nhận muộn, cần hoàn" : deposit.Kind == DepositKind.Excess ? "Cọc nhận thừa" : "Hoàn cọc chính"): @deposit.RefundAmount.ToString("N0") đ (@deposit.Method)</div>
+                                        @if (ViewBag.CanRefundDeposit == true)
+                                        {
+                                            <form asp-action="ConfirmAppointmentRefund" method="post" class="my-1">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="depositId" value="@deposit.Id" />
+                                                <input class="form-control form-control-sm" name="reference" maxlength="255" placeholder="Mã hoàn / ghi chú" required="@(deposit.Method == "vnpay" ? "required" : null)" />
+                                                <button class="btn btn-sm btn-outline-warning" type="submit">Xác nhận đã hoàn</button>
+                                            </form>
+                                        }
+                                    }
+                                    @if (item.Deposits.Any(d => d.Method == "vnpay" && d.RefundStatus == DepositRefundStatus.Pending))
+                                    {
+                                        <div class="small text-muted">Hoàn thủ công trên cổng VNPay trước khi xác nhận.</div>
+                                    }
                                 </td>
                                 <td class="text-end">
                                     <div class="d-flex gap-1 justify-content-end align-items-center">
@@ -159,27 +192,63 @@
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@item.Id" />
                                                 <input type="hidden" name="status" value="@AppointmentStatus.Confirmed" />
-                                                <button type="submit" class="btn btn-sm btn-outline-success" title="Xác nhận"><i class="bi bi-check-lg"></i></button>
+                                                <button type="submit" class="btn btn-sm btn-outline-success" title="Xác nhận" disabled="@(item.DepositAmount > 0 && item.DepositStatus != DepositStatus.Paid ? "disabled" : null)"><i class="bi bi-check-lg"></i></button>
                                             </form>
+                                            @if (item.DepositStatus == DepositStatus.Pending && item.DepositDueAt > DateTime.Now)
+                                            {
+                                                <form asp-action="ReceiveAppointmentDeposit" method="post" class="d-inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="id" value="@item.Id" />
+                                                    <button type="submit" class="btn btn-sm btn-outline-success">Xác nhận nhận cọc tiền mặt</button>
+                                                </form>
+                                            }
                                             <form asp-action="ChangeAppointmentStatus" method="post" class="d-inline"
                                                   onsubmit="return confirm('Bạn có chắc chắn muốn hủy lịch hẹn đang chờ xác nhận này?');">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@item.Id" />
                                                 <input type="hidden" name="status" value="@AppointmentStatus.Cancelled" />
+                                                <input type="hidden" name="reasonType" value="clinic" />
                                                 <button type="submit" class="btn btn-sm btn-outline-danger" title="Hủy"><i class="bi bi-x-lg"></i></button>
                                             </form>
                                         }
-                                        @if (item.Status == AppointmentStatus.Confirmed &&
-                                            (appointmentKind == AppointmentKinds.Care || item.VetId.HasValue))
+                                        @if (item.Status == AppointmentStatus.Confirmed)
                                         {
+                                            @if (appointmentKind == AppointmentKinds.Care || item.VetId.HasValue)
+                                            {
                                             <form asp-action="ChangeAppointmentStatus" method="post"
                                                   class="d-inline complete-appointment-form"
                                                   data-appointment-timestamp="@(new DateTimeOffset(item.AppointmentDate.Date.Add(item.AppointmentTime)).ToUnixTimeMilliseconds())">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@item.Id" />
                                                 <input type="hidden" name="status" value="@AppointmentStatus.Completed" />
-                                                <button type="submit" class="btn btn-sm btn-outline-info" title="Hoàn thành"><i class="bi bi-check2-all"></i></button>
+                                                <select name="settlementMethod" class="form-select form-select-sm" aria-label="Phương thức thu tiền">
+                                                    <option value="">-- Phương thức thu --</option>
+                                                    <option value="cash">Tiền mặt</option>
+                                                    <option value="transfer">Chuyển khoản</option>
+                                                </select>
+                                                <div class="small">Còn thu: @Math.Max(0, (item.AppointmentServices?.Sum(s => s.PriceAtBooking) ?? 0) - (item.DepositStatus == DepositStatus.Paid ? item.DepositAmount : 0)).ToString("N0") đ</div>
+                                                <button type="submit" class="btn btn-sm btn-outline-info" title="Hoàn thành">Hoàn thành</button>
                                             </form>
+                                            }
+                                            <form asp-action="ChangeAppointmentStatus" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@item.Id" />
+                                                <input type="hidden" name="status" value="@AppointmentStatus.Cancelled" />
+                                                <select name="reasonType" class="form-select form-select-sm" required>
+                                                    <option value="">-- Lý do hủy --</option>
+                                                    <option value="clinic">Phòng khám hủy</option>
+                                                    <option value="customer">Khách yêu cầu hủy</option>
+                                                </select>
+                                                <button class="btn btn-sm btn-outline-danger">Hủy</button>
+                                            </form>
+                                            @if (item.AppointmentDate.Date.Add(item.AppointmentTime) <= DateTime.Now)
+                                            {
+                                                <form asp-action="AppointmentNoShow" method="post" class="d-inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="id" value="@item.Id" />
+                                                    <button class="btn btn-sm btn-outline-danger" type="submit">Khách không đến</button>
+                                                </form>
+                                            }
                                         }
                                         <button class="btn btn-sm btn-outline-primary btn-edit-appointment" data-id="@item.Id" title="Sửa"><i class="bi bi-pencil-square"></i></button>
                                         @if (item.Status == AppointmentStatus.Cancelled)
@@ -197,7 +266,7 @@
                     else
                     {
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-4">Chưa có lịch hẹn nào trong hệ thống.</td>
+                            <td colspan="9" class="text-center text-muted py-4">Chưa có lịch hẹn nào trong hệ thống.</td>
                         </tr>
                     }
                 </tbody>
@@ -258,8 +327,14 @@
                             </section>
                         }
                         <div id="adminAdditionalTotal" class="fw-semibold text-success">Phí dịch vụ chọn thêm: 0 VNĐ</div>
+                        <div id="adminDepositSummary" class="fw-semibold"></div>
+                        <div id="paidServicesPermissionNote" class="small text-muted d-none">Bạn không có quyền sửa dịch vụ của lịch đã cọc.</div>
+                        <div class="form-check mt-2" id="cashDepositOption">
+                            <input class="form-check-input" type="checkbox" id="cashDeposit" name="cashDeposit" value="true" checked />
+                            <label class="form-check-label" for="cashDeposit">Khách trả cọc tiền mặt tại quầy</label>
+                        </div>
                     </div>
-                    <div class="mb-3">
+                    <div class="mb-3" id="adminVetContainer">
                         <label class="form-label">Bác sĩ / Nhân viên phụ trách <span id="appointmentVetRequirementLabel">(Bắt buộc)</span></label>
                         <select class="form-select" id="AppointmentVetId" name="VetId" required>
                             <option value="">-- Chọn bác sĩ --</option>
@@ -288,6 +363,7 @@
                             </select>
                             <span class="text-danger small" data-valmsg-for="AppointmentTime" data-valmsg-replace="true"></span>
                             <div id="adminAppointmentDuration" class="form-text"></div>
+                            <div id="adminSlotAvailabilityError" class="text-danger small"></div>
                         </div>
                     </div>
                     <div class="mb-3">
@@ -311,6 +387,10 @@
         window.adminIncludedServiceIds = new Set();
         window.adminPackageCoverageByService = {};
         window.adminActivePetPackages = [];
+        window.adminAvailableSlots = [];
+        window.adminPreferredVet = null;
+        let adminSlotRequest = 0;
+        const canEditPaidServices = @(ViewBag.CanEditPaidServices == true ? "true" : "false");
 
         function updateAdminCoveredServicePrices() {
             const selectedIds = $('.service-checkbox:checked').toArray().map(service => Number(service.value));
@@ -342,10 +422,15 @@
             const included = window.adminIncludedServiceIds;
             let duration = 0;
             let extraPrice = 0;
+            let extraCents = 0;
             $('.service-checkbox:checked').each(function() {
                 const id = Number(this.value);
                 duration += Number($(this).data('duration')) || 0;
-                if (!included.has(id)) extraPrice += Number($(this).data('price')) || 0;
+                if (!included.has(id)) {
+                    const price = Math.max(0, Number($(this).data('price')) || 0);
+                    extraPrice += price;
+                    extraCents += Math.round(price * 100);
+                }
             });
             const selectedTime = $('#AppointmentTime').val();
             if (selectedTime) {
@@ -356,37 +441,50 @@
             $('#adminAppointmentDuration').text(`Tổng thời lượng: ${duration} phút`);
             }
         $('#adminAdditionalTotal').text('Phí dịch vụ chọn thêm: ' + extraPrice.toLocaleString('vi-VN') + ' VNĐ');
+        const deposit = Math.ceil(extraCents * @((int)(AppointmentDeposit.Rate * 100)) / (100 * @AppointmentDeposit.RoundTo * 100)) * @AppointmentDeposit.RoundTo;
+        $('#adminDepositSummary').text('Tổng: ' + extraPrice.toLocaleString('vi-VN') + ' đ · Cọc: ' + deposit.toLocaleString('vi-VN') + ' đ · Còn lại: ' + Math.max(0, extraPrice - deposit).toLocaleString('vi-VN') + ' đ');
         }
 
         function loadAdminAvailableSlots() {
             const date = $('#AppointmentDate').val();
             const duration = $('.service-checkbox:checked').toArray().reduce((sum, input) => sum + (Number($(input).data('duration')) || 0), 0) || 60;
             const needsVet = $('#AppointmentVetId').prop('required');
-            const vetId = $('#AppointmentVetId').val();
             const careOnly = !needsVet && $('.service-checkbox:checked').length > 0;
             updateAdminAppointmentSummary();
             $('#adminSlotAvailabilityError').text('');
-            if (!date || (needsVet && !vetId)) return;
+            if (!date || !$('.service-checkbox:checked').length) return;
             const selectedTime = $('#AppointmentTime').val();
-            const request = { date, durationMinutes: duration };
-            if (careOnly) request.careOnly = true;
-            else request.vetId = vetId;
-            $.get('/Appointment/AvailableSlots', request).done(function(slots) {
-            const timeSelect = $('#AppointmentTime').empty().append('<option value="">-- Chọn khung giờ --</option>');
+            const selectedVet = $('#AppointmentVetId').val() || window.adminPreferredVet;
+            const requestId = ++adminSlotRequest;
+            const request = { date, durationMinutes: duration, careOnly, excludeAppointmentId: $('#appointmentId').val() };
+            $.get('/Admin/AvailableAppointmentSlots', request).done(function(slots) {
+                if (requestId !== adminSlotRequest) return;
+                window.adminAvailableSlots = slots;
+                const timeSelect = $('#AppointmentTime').empty().append('<option value="">-- Chọn khung giờ --</option>');
                 slots.forEach(function(slot) {
                     timeSelect.append($('<option>', {
                         value: slot.value,
-                    text: slot.available ? slot.label : slot.label + ' - ' + (slot.reason || 'Không khả dụng'),
+                        text: slot.available ? slot.label : slot.label + ' - Không khả dụng',
                         disabled: !slot.available,
                         selected: slot.available && slot.value === selectedTime
                     }));
                 });
                 if (selectedTime && !slots.some(slot => slot.value === selectedTime && slot.available)) {
                     timeSelect.val('');
-                $('#adminSlotAvailabilityError').text('Khung giờ đã chọn không còn phù hợp với thời lượng. Vui lòng chọn giờ khác.');
+                    $('#adminSlotAvailabilityError').text('Khung giờ đã chọn không còn phù hợp với thời lượng. Vui lòng chọn giờ khác.');
                 }
+                updateAdminAvailableVets(selectedVet);
                 updateAdminAppointmentSummary();
+            }).fail(function() {
+                if (requestId === adminSlotRequest) $('#adminSlotAvailabilityError').text('Không thể tải khung giờ, vui lòng thử lại.');
             });
+        }
+
+        function updateAdminAvailableVets(selectedVet) {
+            const slot = window.adminAvailableSlots.find(item => item.value === $('#AppointmentTime').val());
+            const vetSelect = $('#AppointmentVetId').empty().append('<option value="">-- Chọn bác sĩ --</option>');
+            (slot?.vets || []).forEach(vet => vetSelect.append($('<option>', { value: vet.id, text: vet.name })));
+            if (selectedVet) vetSelect.val(String(selectedVet));
         }
 
         function updateAppointmentVetRequirement(clearCareVet) {
@@ -409,6 +507,7 @@
             }
             $('#appointmentVetRequirementLabel').text(needsVet ? '(Bắt buộc)' : '(Tùy chọn)');
             $('#appointmentCareStaffNote').toggleClass('d-none', needsVet || checkedServices.length === 0);
+            $('#adminVetContainer').toggleClass('d-none', !needsVet);
             if (!needsVet && clearCareVet) {
                 $('#AppointmentVetId').val('');
                 $('[data-valmsg-for="VetId"]').text('');
@@ -416,6 +515,8 @@
         }
 
         function resetAppointmentForm() {
+            adminSlotRequest++;
+            window.adminPreferredVet = null;
             $('#appointmentForm').attr('action', '/Admin/CreateAppointment');
             $('#appointmentForm')[0].reset();
             $('#appointmentId').val(0);
@@ -428,6 +529,11 @@
             $('#adminPetPackagesSummary').text('Chọn thú cưng để xem quyền lợi Combo.');
             $('#adminChosenPackageSummary').empty();
             $('.service-checkbox').prop('checked', false).prop('disabled', false);
+            $('#cashDepositOption').removeClass('d-none');
+            $('#cashDeposit').prop('checked', true);
+            $('#paidServicesPermissionNote').addClass('d-none');
+            $('#AppointmentReason').prop('readonly', false);
+            $('#appointmentForm').data('services-locked', false);
             $('.appt-service-price').each(function() { $(this).text($(this).closest('.form-check').find('.service-checkbox').data('price')); });
             $('#adminAppointmentDuration').text('');
             $('#adminSlotAvailabilityError').text('');
@@ -457,12 +563,16 @@
                 updateAdminAppointmentSummary();
                 loadAdminAvailableSlots();
             });
-            $('#AppointmentVetId').on('change', loadAdminAvailableSlots);
             $('#AppointmentDate').on('change', function() {
                 loadAdminAvailableSlots();
                 loadAdminPetPackages($('#AppointmentPetId').val());
             });
-            $('#AppointmentTime').on('change', updateAdminAppointmentSummary);
+            $('#AppointmentTime').on('change', function() {
+                window.adminPreferredVet = null;
+                updateAdminAvailableVets('');
+                updateAdminAppointmentSummary();
+            });
+            $('#AppointmentVetId').on('change', function() { window.adminPreferredVet = null; });
 
             function loadAdminPetPackages(petId) {
                 window.adminActivePetPackages = [];
@@ -539,14 +649,16 @@
                 var id = $(this).data('id');
                 $.get('/Admin/GetAppointmentById/' + id, function(res) {
                     if (res.success) {
+                        resetAppointmentForm();
                         $('#appointmentForm').attr('action', '/Admin/EditAppointment');
                         $('#appointmentId').val(res.id);
                         $('#AppointmentPetId').val(res.petId).prop('disabled', true);
                         $('#appointmentPetId').val(res.petId);
-                        $('#AppointmentPetId').trigger('change');
-                        $('#AppointmentVetId').val(res.vetId);
                         $('#AppointmentDate').val(res.appointmentDate);
+                        if (!$('#AppointmentTime option').filter(function() { return this.value === res.appointmentTime; }).length)
+                            $('#AppointmentTime').append($('<option>', { value: res.appointmentTime, text: res.appointmentTime }));
                         $('#AppointmentTime').val(res.appointmentTime);
+                        window.adminPreferredVet = res.vetId;
                         $('#AppointmentReason').val(res.reason);
                         $('#ServicePackageId').val('');
                         $('.service-checkbox').prop('disabled', false);
@@ -556,7 +668,15 @@
                                 $('#appt_service_' + sId).prop('checked', true);
                             });
                         }
+                        const locked = res.depositStatus === @DepositStatus.Paid && !canEditPaidServices;
+                        $('#appointmentForm').data('services-locked', locked);
+                        $('.service-checkbox').prop('disabled', locked);
+                        $('#paidServicesPermissionNote').toggleClass('d-none', !locked);
+                        $('#AppointmentReason').prop('readonly', locked);
+                        $('#cashDepositOption').addClass('d-none');
                         updateAppointmentVetRequirement(false);
+                        loadAdminPetPackages(res.petId);
+                        loadAdminAvailableSlots();
                         $('#appointmentModalTitle').text('Cập nhật lịch hẹn');
                         $('.text-danger').text('');
                         new bootstrap.Modal('#appointmentModal').show();
@@ -594,14 +714,17 @@
                     return false;
                 }
 
-                // Enable service checkboxes so they serialize properly
-                $('.service-checkbox').prop('disabled', false);
-
                 var form = $(this);
+                var data = form.serializeArray();
+                if (form.data('services-locked')) {
+                    $('.service-checkbox:checked:disabled').each(function() {
+                        data.push({ name: 'serviceIds', value: this.value });
+                    });
+                }
                 $.ajax({
                     type: 'POST',
                     url: form.attr('action'),
-                    data: form.serialize(),
+                    data: $.param(data),
                     success: function (res) {
                         if (res && res.success === false) {
                             alert(res.message);

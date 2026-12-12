@@ -10,7 +10,8 @@ public class OrderBillingService(
     AppDbContext dbContext,
     IOrderRepository orderRepository,
     IInvoiceRepository invoiceRepository,
-    ILogger<OrderBillingService> logger) : IOrderBillingService
+    ILogger<OrderBillingService> logger,
+    PetPackageRules petPackageRules) : IOrderBillingService
 {
     public async Task<bool> EnsurePaidOrderFinalizedAsync(int orderId)
     {
@@ -59,6 +60,29 @@ public class OrderBillingService(
             var alreadyActivated = await dbContext.PetPackages.AnyAsync(package => package.OrderItemId == line.Id);
             if (alreadyActivated)
             {
+                continue;
+            }
+
+            if (await petPackageRules.HasActiveSamePackageAsync(petId, servicePackage.Id))
+            {
+                var marker = $"[Combo chờ xử lý #{line.Id}]";
+                logger.LogWarning(
+                    "Paid order {OrderId} Combo line {OrderItemId} conflicts with an active package for pet {PetId}, package {PackageId}",
+                    order.Id, line.Id, petId, servicePackage.Id);
+                if (!(order.Note?.Contains(marker, StringComparison.Ordinal) ?? false))
+                {
+                    var detail = $"{marker} Thú cưng {petId} đã có Combo {servicePackage.Id} còn hiệu lực; cần admin xử lý.";
+                    var existingNote = order.Note?.Trim();
+                    var separator = string.IsNullOrEmpty(existingNote) ? string.Empty : " | ";
+                    var maxExistingLength = Math.Max(0, 255 - separator.Length - detail.Length);
+                    if (existingNote?.Length > maxExistingLength)
+                    {
+                        existingNote = existingNote[..maxExistingLength];
+                    }
+
+                    order.Note = $"{existingNote}{separator}{detail}";
+                }
+
                 continue;
             }
 

@@ -16,6 +16,7 @@ public static class AuthorizationExtensions
             "pets.view", "pets.create", "pets.update", "pets.delete",
             "pet_images.view", "pet_images.create", "pet_images.update", "pet_images.delete",
             "appointments.view", "appointments.create", "appointments.update", "appointments.delete",
+            "appointments.refund-deposit", "appointments.edit-paid-services",
             "services.view", "services.create", "services.update", "services.delete",
             "service_packages.view", "service_packages.create", "service_packages.update", "service_packages.delete",
             "pet_packages.view", "pet_packages.create", "pet_packages.update", "pet_packages.delete",

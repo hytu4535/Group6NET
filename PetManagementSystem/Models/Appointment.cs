@@ -32,11 +32,18 @@ public class Appointment
 
     public byte Status { get; set; } = AppointmentStatus.Pending;
 
-    [NotMapped]
+    public decimal DepositAmount { get; set; }
+    public byte DepositStatus { get; set; }
+    public DateTime? DepositDueAt { get; set; }
+    public decimal DepositRefundAmount { get; set; }
+    public decimal? ServiceTotal { get; set; }
+    public decimal? RemainingAmount { get; set; }
+    public string? SettlementMethod { get; set; }
+    public int? SettledBy { get; set; }
+    public DateTime? SettledAt { get; set; }
     public string? CancelledBy { get; set; }
-
-    [NotMapped]
     public string? CancelReason { get; set; }
+    public string? CancelReasonType { get; set; }
 
     public Pet? Pet { get; set; }
     public User? User { get; set; }
@@ -46,6 +53,7 @@ public class Appointment
     public Veterinarian? Vet { get => Veterinarian; set => Veterinarian = value; }
 
     public ICollection<AppointmentService> AppointmentServices { get; set; } = new List<AppointmentService>();
+    public ICollection<AppointmentDeposit> Deposits { get; set; } = new List<AppointmentDeposit>();
 }
 
 public static class AppointmentStatus
@@ -57,7 +65,7 @@ public static class AppointmentStatus
 
     public static bool CanTransition(byte currentStatus, byte newStatus) =>
         currentStatus == Pending && (newStatus == Confirmed || newStatus == Cancelled) ||
-        currentStatus == Confirmed && newStatus == Completed;
+        currentStatus == Confirmed && (newStatus == Completed || newStatus == Cancelled);
 
     public static bool IsAppointmentTimeReached(DateTime appointmentDate, TimeSpan appointmentTime, DateTime now)
     {

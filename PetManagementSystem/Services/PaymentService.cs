@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using PetManagementSystem.Helpers;
 using PetManagementSystem.Data;
 using PetManagementSystem.Models;
@@ -178,6 +179,38 @@ public class PaymentService(
         }
 
         var containsCombo = order.Items.Any(item => item.ServicePackageId.HasValue);
+        var revokingCombo = containsCombo
+            && payment.Status == PaymentStatuses.Completed
+            && model.Status == PaymentStatuses.Refunded;
+        var comboPackagesToRevoke = new List<PetPackage>();
+        var usedUsesInRevokedPackages = 0;
+        if (revokingCombo)
+        {
+            var comboOrderItemIds = order.Items
+                .Where(item => item.ServicePackageId.HasValue)
+                .Select(item => item.Id)
+                .ToList();
+            comboPackagesToRevoke = await dbContext.PetPackages
+                .Where(package => package.OrderItemId.HasValue
+                    && comboOrderItemIds.Contains(package.OrderItemId.Value))
+                .ToListAsync();
+            var packageIds = comboPackagesToRevoke.Select(package => package.Id).ToList();
+            if (packageIds.Count > 0 && await dbContext.AppointmentServices.AnyAsync(appointmentService =>
+                    appointmentService.PetPackageId.HasValue
+                    && packageIds.Contains(appointmentService.PetPackageId.Value)
+                    && (appointmentService.Appointment.Status == AppointmentStatus.Pending
+                        || appointmentService.Appointment.Status == AppointmentStatus.Confirmed)))
+            {
+                return ServiceResult.Fail("Hãy hủy các lịch hẹn dùng Combo này trước.", nameof(model.Status));
+            }
+
+            usedUsesInRevokedPackages = comboPackagesToRevoke.Sum(package => package.UsedUses);
+            foreach (var package in comboPackagesToRevoke)
+            {
+                package.Status = 0;
+            }
+        }
+
         if (containsCombo && model.Status == PaymentStatuses.Completed
             && (payment.Status != PaymentStatuses.Pending
                 || payment.PaymentMethod != PaymentMethods.Cash
@@ -225,7 +258,9 @@ public class PaymentService(
         }
 
 
-        return ServiceResult.Ok();
+        return ServiceResult.Ok(revokingCombo && usedUsesInRevokedPackages > 0
+            ? $"Đã hoàn tiền; Combo đã có tổng cộng {usedUsesInRevokedPackages} lượt sử dụng và đã được vô hiệu hóa."
+            : null);
     }
 
     public async Task<ServiceResult> DeleteAsync(int id)

@@ -30,9 +30,8 @@ public class CheckoutInputModel
         set => _phone = value.NormalizePhone();
     }
 
-    [Required(ErrorMessage = "Địa chỉ nhận hàng là bắt buộc")]
     [StringLength(255, ErrorMessage = "Địa chỉ nhận hàng tối đa 255 ký tự")]
-    public string ShippingAddress { get; set; } = string.Empty;
+    public string? ShippingAddress { get; set; }
 
     [StringLength(255, ErrorMessage = "Ghi chú tối đa 255 ký tự")]
     public string? Note { get; set; }

@@ -18,4 +18,10 @@ public static class AppointmentTimeRules
 
     public static bool Overlaps(Appointment first, Appointment second) =>
         Overlaps(first.AppointmentTime, first.EndTime, second.AppointmentTime, second.EndTime);
+
+    public static bool IsHoldingSlot(Appointment appointment, DateTime now) =>
+        appointment.Status == AppointmentStatus.Confirmed ||
+        appointment.Status == AppointmentStatus.Pending &&
+        (appointment.DepositStatus == DepositStatus.Paid ||
+         appointment.DepositStatus == DepositStatus.Pending && appointment.DepositDueAt > now);
 }

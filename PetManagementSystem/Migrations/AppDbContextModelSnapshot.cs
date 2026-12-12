@@ -39,6 +39,43 @@ namespace PetManagementSystem.Migrations
                         .HasColumnType("time")
                         .HasColumnName("appointment_time");
 
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<string>("CancelReasonType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("cancel_reason_type");
+
+                    b.Property<string>("CancelledBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("cancelled_by");
+
+                    b.Property<decimal>("DepositAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("deposit_amount");
+
+                    b.Property<DateTime?>("DepositDueAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("deposit_due_at");
+
+                    b.Property<decimal>("DepositRefundAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("deposit_refund_amount");
+
+                    b.Property<byte>("DepositStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)0)
+                        .HasColumnName("deposit_status");
+
                     b.Property<int>("DurationMinutes")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -52,6 +89,27 @@ namespace PetManagementSystem.Migrations
                     b.Property<string>("Reason")
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("reason");
+
+                    b.Property<decimal?>("RemainingAmount")
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("remaining_amount");
+
+                    b.Property<decimal?>("ServiceTotal")
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("service_total");
+
+                    b.Property<DateTime?>("SettledAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("settled_at");
+
+                    b.Property<int?>("SettledBy")
+                        .HasColumnType("int")
+                        .HasColumnName("settled_by");
+
+                    b.Property<string>("SettlementMethod")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("settlement_method");
 
                     b.Property<byte>("Status")
                         .HasColumnType("tinyint")
@@ -74,6 +132,103 @@ namespace PetManagementSystem.Migrations
                     b.HasIndex("VetId");
 
                     b.ToTable("appointments", (string)null);
+                });
+
+            modelBuilder.Entity("PetManagementSystem.Models.AppointmentDeposit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<int>("AppointmentId")
+                        .HasColumnType("int")
+                        .HasColumnName("appointment_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("method");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("paid_at");
+
+                    b.Property<int?>("ReceivedBy")
+                        .HasColumnType("int")
+                        .HasColumnName("received_by");
+
+                    b.Property<decimal>("RefundAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("refund_amount");
+
+                    b.Property<string>("RefundReference")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)")
+                        .HasColumnName("refund_reference");
+
+                    b.Property<string>("RefundStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("refund_status");
+
+                    b.Property<DateTime?>("RefundedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("refunded_at");
+
+                    b.Property<int?>("RefundedBy")
+                        .HasColumnType("int")
+                        .HasColumnName("refunded_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TransactionCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("transaction_code");
+
+                    b.Property<DateTime?>("UrlIssuedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("url_issued_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppointmentId");
+
+                    b.HasIndex("TransactionCode")
+                        .IsUnique()
+                        .HasFilter("[transaction_code] IS NOT NULL");
+
+                    b.ToTable("appointment_deposits", (string)null);
                 });
 
             modelBuilder.Entity("PetManagementSystem.Models.AppointmentService", b =>
@@ -178,12 +333,6 @@ namespace PetManagementSystem.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CartId");
-
-                    b.HasIndex("CartId", "ProductId")
-                        .IsUnique()
-                        .HasFilter("[product_id] IS NOT NULL");
-
                     b.HasIndex("PetId");
 
                     b.HasIndex("ProductId");
@@ -191,6 +340,10 @@ namespace PetManagementSystem.Migrations
                     b.HasIndex("ServiceId");
 
                     b.HasIndex("ServicePackageId");
+
+                    b.HasIndex("CartId", "ProductId")
+                        .IsUnique()
+                        .HasFilter("[product_id] IS NOT NULL");
 
                     b.ToTable("cart_items", (string)null);
                 });
@@ -650,8 +803,6 @@ namespace PetManagementSystem.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrderId");
-
                     b.HasIndex("PetId");
 
                     b.HasIndex("ProductId");
@@ -659,6 +810,12 @@ namespace PetManagementSystem.Migrations
                     b.HasIndex("ServiceId");
 
                     b.HasIndex("ServicePackageId");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("OrderId", "ProductId")
+                        .IsUnique()
+                        .HasFilter("[product_id] IS NOT NULL");
 
                     b.ToTable("order_items", (string)null);
                 });
@@ -1575,6 +1732,17 @@ namespace PetManagementSystem.Migrations
                     b.Navigation("Veterinarian");
                 });
 
+            modelBuilder.Entity("PetManagementSystem.Models.AppointmentDeposit", b =>
+                {
+                    b.HasOne("PetManagementSystem.Models.Appointment", "Appointment")
+                        .WithMany("Deposits")
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Appointment");
+                });
+
             modelBuilder.Entity("PetManagementSystem.Models.AppointmentService", b =>
                 {
                     b.HasOne("PetManagementSystem.Models.Appointment", "Appointment")
@@ -1854,7 +2022,7 @@ namespace PetManagementSystem.Migrations
             modelBuilder.Entity("PetManagementSystem.Models.PetPackage", b =>
                 {
                     b.HasOne("PetManagementSystem.Models.OrderItem", "OrderItem")
-                        .WithOne()
+                        .WithOne("PetPackage")
                         .HasForeignKey("PetManagementSystem.Models.PetPackage", "OrderItemId")
                         .OnDelete(DeleteBehavior.Restrict);
 
@@ -2005,6 +2173,8 @@ namespace PetManagementSystem.Migrations
             modelBuilder.Entity("PetManagementSystem.Models.Appointment", b =>
                 {
                     b.Navigation("AppointmentServices");
+
+                    b.Navigation("Deposits");
                 });
 
             modelBuilder.Entity("PetManagementSystem.Models.Cart", b =>
@@ -2029,6 +2199,11 @@ namespace PetManagementSystem.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("Payments");
+                });
+
+            modelBuilder.Entity("PetManagementSystem.Models.OrderItem", b =>
+                {
+                    b.Navigation("PetPackage");
                 });
 
             modelBuilder.Entity("PetManagementSystem.Models.Permission", b =>

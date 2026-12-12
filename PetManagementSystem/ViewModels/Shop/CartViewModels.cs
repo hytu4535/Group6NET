@@ -56,6 +56,15 @@ public class AddToCartRequest
     public int Quantity { get; set; } = 1;
 }
 
+public class AddPackageToCartRequest
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Combo không hợp lệ")]
+    public int PackageId { get; set; }
+
+    [Range(1, int.MaxValue, ErrorMessage = "Thú cưng không hợp lệ")]
+    public int PetId { get; set; }
+}
+
 public class UpdateCartItemRequest
 {
     [Range(1, 9999, ErrorMessage = "Số lượng phải từ 1 đến 9.999")]

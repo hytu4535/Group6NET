@@ -29,7 +29,10 @@
             <div>@Model.CustomerName</div>
             @if (!string.IsNullOrEmpty(Model.Email)) { <div class="text-muted">@Model.Email</div> }
             <div class="text-muted">@Model.Phone</div>
-            <div class="text-muted">@Model.ShippingAddress</div>
+            @if (Model.Items.Any(item => item.ProductId.HasValue))
+            {
+                <div class="text-muted">@(string.IsNullOrWhiteSpace(Model.ShippingAddress) || string.Equals(Model.ShippingAddress.Trim(), PetManagementSystem.Models.Order.LegacyNonShippingAddress, StringComparison.OrdinalIgnoreCase) ? "Chưa có địa chỉ giao hàng" : Model.ShippingAddress)</div>
+            }
         </div>
     </div>
 

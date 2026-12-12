@@ -1,4 +1,5 @@
 @using PetManagementSystem.Helpers
+@using PetManagementSystem.Models
 @model PetManagementSystem.ViewModels.Shop.MyOrderDetailsViewModel
 @inject IConfiguration Configuration
 @{
@@ -274,7 +275,7 @@
 
     <div class="col-lg-4">
         <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
-            <h5 class="fw-bold mb-3">Thông tin giao hàng</h5>
+            <h5 class="fw-bold mb-3">@(Model.IsComboOnly ? "Thông tin liên hệ" : "Thông tin giao hàng")</h5>
             <dl class="mb-0">
                 <dt>Ngày đặt</dt>
                 <dd>@CommerceFormat.DateTimeText(Model.OrderDate)</dd>
@@ -284,8 +285,11 @@
                 <dd>@Model.Phone</dd>
                 <dt>Email</dt>
                 <dd>@(string.IsNullOrWhiteSpace(Model.ReceiverEmail) ? "-" : Model.ReceiverEmail)</dd>
-                <dt>Địa chỉ</dt>
-                <dd>@Model.ShippingAddress</dd>
+                @if (!Model.IsComboOnly)
+                {
+                    <dt>Địa chỉ</dt>
+                    <dd>@(string.IsNullOrWhiteSpace(Model.ShippingAddress) || string.Equals(Model.ShippingAddress.Trim(), Order.LegacyNonShippingAddress, StringComparison.OrdinalIgnoreCase) ? "Chưa có địa chỉ giao hàng" : Model.ShippingAddress)</dd>
+                }
                 <dt>Số điện thoại</dt>
                 <dd>@Model.Phone</dd>
                 <dt>Ghi chú</dt>

@@ -64,11 +64,14 @@ builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IPetService, PetService>();
 builder.Services.AddScoped<PetGalleryImageStorage>();
 builder.Services.AddScoped<IAppointmentManagerService, AppointmentManagerService>();
+builder.Services.AddScoped<AppointmentLifecycleService>();
+builder.Services.AddHostedService<AppointmentExpiryWorker>();
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IChatConversationService, ChatConversationService>();
 builder.Services.AddScoped<IPersonalAiContextService, PersonalAiContextService>();
 builder.Services.AddScoped<IClientCartService, ClientCartService>();
+builder.Services.AddScoped<PetPackageRules>();
 builder.Services.AddScoped<IClientOrderService, ClientOrderService>();
 builder.Services.AddScoped<IStorefrontService, StorefrontService>();
 builder.Services.AddScoped<RecognitionImageStorage>();
@@ -248,13 +251,28 @@ using (var scope = app.Services.CreateScope())
     }
 
     var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
-    var adminUser = dbContext.Users.FirstOrDefault(x => x.Username == "admin01");
-    if (adminUser != null)
+    var depositPermissionCodes = new[] { "appointments.refund-deposit", "appointments.edit-paid-services" };
+    var existingDepositPermissionCodes = dbContext.Permissions
+        .Where(permission => depositPermissionCodes.Contains(permission.Code))
+        .Select(permission => permission.Code)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var permissionsCreatedAt = DateTime.UtcNow;
+    foreach (var code in depositPermissionCodes.Where(code => !existingDepositPermissionCodes.Contains(code)))
     {
-        adminUser.PasswordHash = passwordHasher.HashPassword(adminUser, "Huy123456");
-        dbContext.SaveChanges();
-        Console.WriteLine("[SETUP] Updated admin01 password hash for Huy123456 successfully.");
+        dbContext.Permissions.Add(new Permission
+        {
+            Code = code,
+            Name = code == "appointments.refund-deposit" ? "Xác nhận hoàn cọc lịch hẹn" : "Sửa dịch vụ của lịch đã cọc",
+            Description = code == "appointments.refund-deposit"
+                ? "Xác nhận đã hoàn tiền cọc lịch hẹn cho khách hàng."
+                : "Thay đổi danh sách dịch vụ của lịch hẹn đã nhận cọc.",
+            Module = "appointments",
+            IsActive = true,
+            CreatedAt = permissionsCreatedAt,
+            UpdatedAt = permissionsCreatedAt
+        });
     }
+    dbContext.SaveChanges();
 
     var adminRole = dbContext.Roles
         .Include(role => role.RolePermissions)

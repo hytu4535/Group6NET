@@ -4,6 +4,8 @@
     ViewData["Title"] = "Dịch vụ & Gói dịch vụ";
 }
 
+<link rel="stylesheet" href="~/css/shop.css" asp-append-version="true" />
+
 <style>
     .services-page {
         --pet-coral: #ff7b72;
@@ -324,14 +326,7 @@
                                                     data-book-url="@Url.Action("Book", "Appointment", new { serviceId = s.Id })">
                                                 Chi tiết
                                             </button>
-                                            @if (User.Identity?.IsAuthenticated == true)
-                                            {
-                                                <a asp-controller="Appointment" asp-action="Book" asp-route-serviceId="@s.Id" class="btn btn-service-primary btn-sm rounded-pill px-3">Đặt lịch ngay</a>
-                                            }
-                                            else
-                                            {
-                                                <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Book", "Appointment", new { serviceId = s.Id })" class="btn btn-service-primary btn-sm rounded-pill px-3">Đặt lịch ngay</a>
-                                            }
+                                            <a asp-controller="Appointment" asp-action="Book" asp-route-serviceId="@s.Id" class="btn btn-service-primary btn-sm rounded-pill px-3">Đặt lịch</a>
                                         </div>
                                     </div>
                                 </div>
@@ -431,7 +426,7 @@
 <div class="modal fade service-modal" id="buyPackageModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow">
-            <form asp-controller="Service" asp-action="AddPackageToCart" method="post">
+            <form asp-controller="Service" asp-action="AddPackageToCart" method="post" data-add-package-form>
                 @Html.AntiForgeryToken()
                 <input type="hidden" id="buyPackageId" name="packageId" />
                 <div class="modal-header text-white">
@@ -452,16 +447,17 @@
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Chọn thú cưng nhận gói <span class="text-danger">*</span></label>
-                        <div class="alert alert-warning py-2 small mb-2 d-none" id="similarComboWarning">Thú cưng đang có Combo cùng loại còn hiệu lực. Bạn vẫn có thể mua thêm; khi đặt lịch, hệ thống ưu tiên gói sắp hết hạn nhất có quyền lợi phù hợp.</div>
                         <select class="form-select" id="buyPackagePetId" name="petId" required>
                             <option value="">-- Chọn thú cưng của bạn --</option>
                             @if (ViewBag.UserPets is List<PetManagementSystem.Models.Pet> pList && pList.Any())
                             {
                                 foreach (var pet in pList)
                                 {
-                                    var hasActivePackage = Model.PetIdsWithActivePackages.Contains(pet.Id);
-                                    var activePackageIds = Model.ActivePackageIdsByPet.TryGetValue(pet.Id, out var packageIds) ? string.Join(',', packageIds) : string.Empty;
-                                    <option value="@pet.Id" data-active-package-ids="@activePackageIds">@pet.Name (@pet.Species - @(pet.Breed ?? "Không rõ"))@(hasActivePackage ? " — đang có Combo còn hiệu lực" : "")</option>
+                                    var petLabel = $"{pet.Name} ({pet.Species} - {pet.Breed ?? "Không rõ"})";
+                                    var packageEndDates = Model.ActivePackageEndDatesByPet.TryGetValue(pet.Id, out var endDates)
+                                        ? string.Join(',', endDates.Select(entry => $"{entry.Key}:{entry.Value:yyyy-MM-dd}"))
+                                        : string.Empty;
+                                    <option value="@pet.Id" data-base-label="@petLabel" data-package-end-dates="@packageEndDates">@petLabel</option>
                                 }
                             }
                         </select>
@@ -482,15 +478,37 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/shop.js" asp-append-version="true"></script>
     <script>
         let currentModalPkgId = 0;
         let currentModalPkgName = '';
         let currentModalPkgPrice = 0;
 
-        function updateSimilarComboWarning() {
-            const activeIds = String($('#buyPackagePetId option:selected').data('active-package-ids') || '')
-                .split(',').map(Number).filter(Number.isFinite);
-            $('#similarComboWarning').toggleClass('d-none', !activeIds.includes(Number(currentModalPkgId)));
+        function updatePetOptionsForPackage() {
+            const select = $('#buyPackagePetId');
+            const selectedPetId = select.val();
+            let selectedPetHasPackage = false;
+
+            select.find('option').each(function () {
+                if (!this.value) return;
+
+                const baseLabel = $(this).attr('data-base-label') || this.textContent;
+                const packageDates = String($(this).attr('data-package-end-dates') || '');
+                const matching = packageDates.split(',').map(pair => pair.split(':'))
+                    .find(pair => Number(pair[0]) === Number(currentModalPkgId));
+                const endDate = matching?.[1];
+                this.disabled = Boolean(endDate);
+                this.textContent = endDate
+                    ? `${baseLabel} — Đang có Combo này (hết hạn ${endDate.split('-').reverse().join('/')})`
+                    : baseLabel;
+
+                if (endDate && String(this.value) === String(selectedPetId)) {
+                    selectedPetHasPackage = true;
+                }
+            });
+
+            if (selectedPetHasPackage) select.val('');
+            $('#addPackageToCartButton').prop('disabled', !select.val());
         }
 
         function openBuyPackageModal(id, name, price) {
@@ -501,8 +519,7 @@
             $('#buyPackageId').val(id);
             $('#buyPackageName').text(name);
             $('#buyPackagePriceText').text(price.toLocaleString('vi-VN') + ' đ');
-            $('#addPackageToCartButton').prop('disabled', !$('#buyPackagePetId').val());
-            updateSimilarComboWarning();
+            updatePetOptionsForPackage();
             
             // Hide detail modal if open
             var detailModalEl = document.getElementById('packageDetailModal');
@@ -522,7 +539,6 @@
         $(document).ready(function() {
             $('#buyPackagePetId').on('change', function() {
                 $('#addPackageToCartButton').prop('disabled', !$(this).val());
-                updateSimilarComboWarning();
             });
 
             $('.btn-pkg-detail').on('click', function() {

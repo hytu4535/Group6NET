@@ -23,7 +23,10 @@ public class ClientOrderRepository(AppDbContext dbContext) : IClientOrderReposit
     {
         var addresses = await dbContext.Orders
             .AsNoTracking()
-            .Where(o => o.UserId == userId && o.ShippingAddress != "")
+            .Where(o => o.UserId == userId
+                && o.Items.Any(item => item.ProductId.HasValue)
+                && o.ShippingAddress.Trim() != ""
+                && o.ShippingAddress.Trim() != Order.LegacyNonShippingAddress)
             .OrderByDescending(o => o.OrderDate)
             .Select(o => o.ShippingAddress)
             .Take(30)
