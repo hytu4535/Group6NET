@@ -15,6 +15,10 @@ public class AppointmentService
     [ForeignKey("ServiceId")]
     public virtual Service Service { get; set; } = null!;
 
+    /// <summary>Gói thú cưng cụ thể đã cấp quyền lợi cho dịch vụ này (null nếu trả phí riêng).</summary>
+    public int? PetPackageId { get; set; }
+    public virtual PetPackage? PetPackage { get; set; }
+
     [Range(typeof(decimal), "0", "999999999999", ErrorMessage = "Giá dịch vụ phải lớn hơn hoặc bằng 0.")]
     public decimal PriceAtBooking { get; set; }
 }

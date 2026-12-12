@@ -41,7 +41,7 @@ internal static class CommerceMapping
         CustomerName = CommerceFormat.DisplayName(item.Order?.User),
         OrderStatus = item.Order?.Status ?? string.Empty,
         ProductId = item.ProductId,
-        ProductName = item.Product?.ProductName ?? $"#{item.ProductId}",
+        ProductName = item.ItemName,
         Unit = item.Product?.Unit,
         Quantity = item.Quantity,
         Price = item.Price,

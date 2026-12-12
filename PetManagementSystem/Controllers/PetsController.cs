@@ -88,10 +88,12 @@ public class PetsController(
             .Where(record => record.PetId == id)
             .OrderByDescending(record => record.AdministeredDate)
             .ToListAsync();
-        ViewBag.ActivePetPackage = pet.PetPackages
-            .Where(package => package.Status == 1 && package.EndDate >= DateTime.Now)
-            .OrderByDescending(package => package.EndDate)
-            .FirstOrDefault();
+        ViewBag.ActivePetPackages = pet.PetPackages
+              .Where(package => package.Status == 1 && package.StartDate <= DateTime.Today && package.EndDate >= DateTime.Today
+                  && (package.TotalUses == null || package.UsedUses < package.TotalUses))
+            .OrderBy(package => package.EndDate)
+            .ThenBy(package => package.Id)
+            .ToList();
 
         return View(pet);
     }

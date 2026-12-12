@@ -21,31 +21,24 @@ public class AppointmentManagerService(
                 return ServiceResult<Appointment>.Fail("Thú cưng không tồn tại hoặc không thuộc sở hữu của bạn.", nameof(model.PetId));
             }
 
-            var serviceIds = model.ServiceIds ?? new List<int>();
+            var serviceIds = (model.ServiceIds ?? []).Distinct().ToList();
             model.ServiceIds = serviceIds;
 
-            // 1.5. Include package services if ServicePackageId is provided
-            var servicePackageId = model.ServicePackageId.GetValueOrDefault();
-            var packageServiceIds = new HashSet<int>();
-            if (servicePackageId > 0)
-            {
-                var activePackage = await dbContext.PetPackages
-                    .Include(pp => pp.ServicePackage)
-                        .ThenInclude(sp => sp!.ServicePackageServices)
-                    .FirstOrDefaultAsync(pp => pp.PetId == model.PetId && pp.PackageId == servicePackageId && pp.Status == 1 && pp.EndDate >= DateTime.Now);
+            // Combo benefits are checked for this pet and date. A package never adds services
+            // the customer did not select to the appointment.
+            var activePetPackages = await dbContext.PetPackages
+                .Include(pp => pp.ServicePackage)
+                    .ThenInclude(sp => sp!.ServicePackageServices)
+                .Where(pp => model.UseCombo && model.SelectedPetPackageId.HasValue
+                    && pp.Id == model.SelectedPetPackageId.Value && pp.PetId == model.PetId && pp.Status == 1
+                    && pp.StartDate <= model.AppointmentDate.Date && pp.EndDate >= model.AppointmentDate.Date
+                    && (pp.TotalUses == null || pp.UsedUses < pp.TotalUses))
+                .ToListAsync();
 
-                var packageServices = activePackage?.ServicePackage?.ServicePackageServices;
-                if (packageServices != null)
-                {
-                    foreach (var sps in packageServices)
-                    {
-                        packageServiceIds.Add(sps.ServiceId);
-                        if (!serviceIds.Contains(sps.ServiceId))
-                        {
-                            serviceIds.Add(sps.ServiceId);
-                        }
-                    }
-                }
+            if (model.UseCombo && (model.SelectedPetPackageId is null
+                || activePetPackages.All(package => package.Id != model.SelectedPetPackageId.Value)))
+            {
+                return ServiceResult<Appointment>.Fail("Combo đã chọn không còn hiệu lực hoặc đã hết lượt. Vui lòng tải lại trang và chọn Combo khác.");
             }
 
             // 2. Validate Services
@@ -63,6 +56,24 @@ public class AppointmentManagerService(
             if (services.Count != serviceIds.Count)
             {
                 return ServiceResult<Appointment>.Fail("Một hoặc nhiều dịch vụ đã chọn không khả dụng hoặc đã ngừng hoạt động.", nameof(model.ServiceIds));
+            }
+
+            // Dịch vụ được gán vào gói còn lượt có hạn gần nhất; mỗi gói chỉ giữ một lượt
+            // cho cả lịch hẹn dù lịch có nhiều dịch vụ cùng thuộc gói đó.
+            var packageByService = new Dictionary<int, int>();
+            var selectedPackage = activePetPackages
+                .Where(package => package.ServicePackage?.ServicePackageServices.Any(item => serviceIds.Contains(item.ServiceId)) == true)
+                .OrderBy(package => package.EndDate)
+                .ThenBy(package => package.StartDate)
+                .ThenBy(package => package.Id)
+                .FirstOrDefault();
+            if (selectedPackage is not null)
+            {
+                foreach (var service in services.Where(service => selectedPackage.ServicePackage!.ServicePackageServices
+                             .Any(item => item.ServiceId == service.Id)))
+                {
+                    packageByService[service.Id] = selectedPackage.Id;
+                }
             }
 
             var duration = AppointmentTimeRules.TotalDuration(services);
@@ -150,6 +161,20 @@ public class AppointmentManagerService(
                     Status = AppointmentStatus.Pending
                 };
 
+                foreach (var petPackageId in packageByService.Values.Distinct())
+                {
+                    var reserved = await dbContext.PetPackages
+                        .Where(pp => pp.Id == petPackageId && pp.PetId == model.PetId && pp.Status == 1
+                            && pp.StartDate <= model.AppointmentDate.Date && pp.EndDate >= model.AppointmentDate.Date
+                            && (pp.TotalUses == null || pp.UsedUses < pp.TotalUses))
+                        .ExecuteUpdateAsync(update => update.SetProperty(pp => pp.UsedUses, pp => pp.UsedUses + 1));
+                    if (reserved != 1)
+                    {
+                        await transaction.RollbackAsync();
+                        return ServiceResult<Appointment>.Fail("Một Combo vừa hết lượt hoặc hết hạn. Vui lòng tải lại trang và chọn lịch khác.");
+                    }
+                }
+
                 dbContext.Appointments.Add(appointment);
                 await dbContext.SaveChangesAsync();
 
@@ -159,7 +184,8 @@ public class AppointmentManagerService(
                     {
                         AppointmentId = appointment.Id,
                         ServiceId = service.Id,
-                        PriceAtBooking = packageServiceIds.Contains(service.Id) ? 0 : service.Price
+                        PetPackageId = packageByService.GetValueOrDefault(service.Id) is var packageId && packageId > 0 ? packageId : null,
+                        PriceAtBooking = packageByService.ContainsKey(service.Id) ? 0 : service.Price
                     });
                 }
 
@@ -189,7 +215,9 @@ public class AppointmentManagerService(
     {
         try
         {
-            var appointment = await dbContext.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId);
+            var appointment = await dbContext.Appointments
+                .Include(a => a.AppointmentServices)
+                .FirstOrDefaultAsync(a => a.Id == appointmentId);
             if (appointment == null)
             {
                 return ServiceResult.Fail("Không tìm thấy lịch hẹn.");
@@ -216,12 +244,24 @@ public class AppointmentManagerService(
                 }
             }
 
+            await using var transaction = await dbContext.Database.BeginTransactionAsync();
+            foreach (var petPackageId in appointment.AppointmentServices
+                         .Where(service => service.PetPackageId.HasValue)
+                         .Select(service => service.PetPackageId!.Value)
+                         .Distinct())
+            {
+                await dbContext.PetPackages
+                    .Where(package => package.Id == petPackageId && package.UsedUses > 0)
+                    .ExecuteUpdateAsync(update => update.SetProperty(package => package.UsedUses, package => package.UsedUses - 1));
+            }
+
             appointment.Status = AppointmentStatus.Cancelled;
             appointment.CancelledBy = cancelledBy;
             appointment.CancelReason = cancelReason;
 
             dbContext.Appointments.Update(appointment);
             await dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
             await emailService.SendAppointmentStatusChangedAsync(appointment.Id);
 
             return ServiceResult.Ok();
@@ -237,7 +277,9 @@ public class AppointmentManagerService(
     {
         try
         {
-            var appointment = await dbContext.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId);
+            var appointment = await dbContext.Appointments
+                .Include(a => a.AppointmentServices)
+                .FirstOrDefaultAsync(a => a.Id == appointmentId);
             if (appointment == null)
             {
                 return ServiceResult.Fail("Không tìm thấy lịch hẹn.");
@@ -257,6 +299,20 @@ public class AppointmentManagerService(
                 return ServiceResult.Fail("Không thể hoàn thành lịch hẹn trước thời gian đã hẹn.");
             }
 
+            await using var transaction = await dbContext.Database.BeginTransactionAsync();
+            if (newStatus == AppointmentStatus.Cancelled)
+            {
+                foreach (var petPackageId in appointment.AppointmentServices
+                             .Where(service => service.PetPackageId.HasValue)
+                             .Select(service => service.PetPackageId!.Value)
+                             .Distinct())
+                {
+                    await dbContext.PetPackages
+                        .Where(package => package.Id == petPackageId && package.UsedUses > 0)
+                        .ExecuteUpdateAsync(update => update.SetProperty(package => package.UsedUses, package => package.UsedUses - 1));
+                }
+            }
+
             appointment.Status = newStatus;
             if (vetId.HasValue && vetId.Value > 0)
             {
@@ -264,9 +320,9 @@ public class AppointmentManagerService(
             }
 
             dbContext.Appointments.Update(appointment);
-            await dbContext.SaveChangesAsync();
-            await emailService.SendAppointmentStatusChangedAsync(appointment.Id);
-
+           await dbContext.SaveChangesAsync();
+           await transaction.CommitAsync();
+           await emailService.SendAppointmentStatusChangedAsync(appointment.Id);
             return ServiceResult.Ok();
         }
         catch (Exception ex)

@@ -16,7 +16,7 @@ public class AppointmentController(
     private int GetCurrentUserId() => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
     [HttpGet("/Appointment/Book")]
-    public async Task<IActionResult> Book(int? serviceId, int? packageId, int? servicePackageId)
+    public async Task<IActionResult> Book(int? serviceId, int? packageId, int? servicePackageId, int? petPackageId)
     {
         var userId = GetCurrentUserId();
         ViewBag.Pets = await appointmentService.GetPetsByUserAsync(userId);
@@ -32,15 +32,19 @@ public class AppointmentController(
             model.ServiceIds.Add(serviceId.Value);
         }
         int? pkgId = packageId ?? servicePackageId;
-        if (pkgId.HasValue)
+        var ownedPetPackage = petPackageId is > 0
+            ? await dbContext.PetPackages.AsNoTracking()
+                .FirstOrDefaultAsync(pp => pp.Id == petPackageId.Value && pp.Pet!.UserId == userId)
+            : pkgId is > 0
+                ? await dbContext.PetPackages.AsNoTracking()
+                    .FirstOrDefaultAsync(pp => pp.PackageId == pkgId.Value && pp.Status == 1
+                        && pp.StartDate <= DateTime.Today && pp.EndDate >= DateTime.Today && pp.Pet!.UserId == userId)
+                : null;
+        if (ownedPetPackage is not null)
         {
-            model.ServicePackageId = pkgId.Value;
-            var petPackage = await dbContext.PetPackages
-                .FirstOrDefaultAsync(pp => pp.PackageId == pkgId.Value && pp.Status == 1 && pp.Pet!.UserId == userId);
-            if (petPackage != null)
-            {
-                model.PetId = petPackage.PetId;
-            }
+            model.PetId = ownedPetPackage.PetId;
+            model.UseCombo = petPackageId is > 0;
+            model.SelectedPetPackageId = petPackageId is > 0 ? ownedPetPackage.Id : null;
         }
         return View(model);
     }
@@ -106,8 +110,9 @@ public class AppointmentController(
     }
 
     [HttpGet("/Appointment/GetActivePetPackage")]
-    public async Task<IActionResult> GetActivePetPackage(int petId)
+    public async Task<IActionResult> GetActivePetPackage(int petId, DateTime? appointmentDate)
     {
+        var serviceDate = (appointmentDate ?? DateTime.Today).Date;
         var userId = GetCurrentUserId();
         var pet = await dbContext.Pets.FirstOrDefaultAsync(p => p.Id == petId && p.UserId == userId);
         if (pet == null) return Json(new { hasPackage = false });
@@ -116,7 +121,7 @@ public class AppointmentController(
             .Include(pp => pp.ServicePackage)
                 .ThenInclude(sp => sp!.ServicePackageServices)
                     .ThenInclude(sps => sps!.Service)
-            .Where(pp => pp.PetId == petId && pp.Status == 1 && pp.EndDate >= DateTime.Now)
+            .Where(pp => pp.PetId == petId && pp.Status == 1 && pp.StartDate <= serviceDate && pp.EndDate >= serviceDate)
             .ToListAsync();
 
         if (!activePps.Any())
@@ -125,8 +130,16 @@ public class AppointmentController(
         }
 
         var packages = activePps.Select(pp => new {
+            petPackageId = pp.Id,
             packageId = pp.PackageId,
             packageName = pp.ServicePackage?.Name ?? "Gói dịch vụ",
+            endDate = pp.EndDate.ToString("dd/MM/yyyy"),
+            totalUses = pp.TotalUses,
+            usedUses = pp.UsedUses,
+            remainingUses = pp.TotalUses.HasValue ? Math.Max(0, pp.TotalUses.Value - pp.UsedUses) : (int?)null,
+            canUse = !pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value,
+            endDateValue = pp.EndDate.ToString("yyyy-MM-dd"),
+            startDateValue = pp.StartDate.ToString("yyyy-MM-dd"),
             serviceIds = pp.ServicePackage?.ServicePackageServices?.Select(sps => sps.ServiceId).ToList() ?? new List<int>(),
             serviceTypes = pp.ServicePackage?.ServicePackageServices?
                 .Where(sps => sps.Service != null)
@@ -134,16 +147,32 @@ public class AppointmentController(
                 .ToList()
         }).ToList();
 
+        var serviceCoverage = activePps
+            .Where(pp => !pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value)
+            .Where(pp => pp.ServicePackage is not null)
+            .SelectMany(pp => pp.ServicePackage!.ServicePackageServices.Select(sps => new
+            {
+                serviceId = sps.ServiceId,
+                petPackageId = pp.Id,
+                packageName = pp.ServicePackage!.Name,
+                endDate = pp.EndDate,
+                remainingUses = pp.TotalUses.HasValue ? (int?)(pp.TotalUses.Value - pp.UsedUses) : null
+            }))
+            .GroupBy(coverage => coverage.serviceId)
+            .Select(group => group.OrderBy(item => item.endDate).First())
+            .ToList();
+
         return Json(new {
             hasPackage = true,
-            packageId = activePps.First().PackageId,
-            packageName = activePps.First().ServicePackage?.Name,
-            serviceIds = activePps.First().ServicePackage?.ServicePackageServices?.Select(sps => sps.ServiceId).ToList() ?? new List<int>(),
-            serviceTypes = activePps.First().ServicePackage?.ServicePackageServices?
-                .Where(sps => sps.Service != null)
-                .Select(sps => new { serviceId = sps.ServiceId, serviceType = sps.Service!.ServiceType, durationMinutes = sps.Service.DurationMinutes })
-                .ToList(),
-            packages = packages
+            packages,
+            serviceCoverage = serviceCoverage.Select(coverage => new
+            {
+                serviceId = coverage.serviceId,
+                petPackageId = coverage.petPackageId,
+                packageName = coverage.packageName,
+                endDate = coverage.endDate.ToString("dd/MM/yyyy"),
+                remainingUses = coverage.remainingUses
+            })
         });
     }
 

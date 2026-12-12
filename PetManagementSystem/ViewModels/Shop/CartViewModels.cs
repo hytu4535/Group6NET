@@ -5,7 +5,12 @@ namespace PetManagementSystem.ViewModels.Shop;
 public class CartLineViewModel
 {
     public int ItemId { get; set; }
-    public int ProductId { get; set; }
+    public int? ProductId { get; set; }
+    public int? ServiceId { get; set; }
+    public int? ServicePackageId { get; set; }
+    public int? PetId { get; set; }
+    public string? PetName { get; set; }
+    public string Kind { get; set; } = "Product";
     public string ProductName { get; set; } = string.Empty;
     public string? ImageUrl { get; set; }
     public string? Unit { get; set; }
@@ -27,6 +32,8 @@ public class CartViewModel
     public decimal TotalAmount => Items.Sum(x => x.LineTotal);
     public int TotalQuantity => Items.Sum(x => x.Quantity);
     public bool HasIssues => Items.Any(x => x.Issue is not null);
+    public bool HasNonProductItems => Items.Any(x => x.ServiceId.HasValue || x.ServicePackageId.HasValue);
+    public bool HasProductItems => Items.Any(x => x.ProductId.HasValue);
 }
 
 /// <summary>Kết quả sau mỗi thay đổi giỏ hàng, dùng để cập nhật giao diện.</summary>

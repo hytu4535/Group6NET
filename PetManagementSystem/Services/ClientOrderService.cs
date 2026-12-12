@@ -64,6 +64,10 @@ public class ClientOrderService(
             TotalAmount = order.TotalAmount,
             PaidAmount = paid,
             CanCancel = order.Status == OrderStatuses.Pending && paid == 0,
+            IsComboOnly = order.Items.Count > 0 && order.Items.All(item => item.ServicePackageId.HasValue),
+            IsMixedOrder = order.Items.Any(item => item.ServicePackageId.HasValue)
+                && order.Items.Any(item => item.ProductId.HasValue),
+            PaymentStatus = SummarizePayment(order),
             HasInvoice = order.Invoice is not null,
             Items = order.Items.OrderBy(i => i.Id).Select(ToItem).ToList(),
             Payments = order.Payments.OrderByDescending(p => p.PaymentDate).ThenByDescending(p => p.Id).Select(p => new MyPaymentViewModel
@@ -108,7 +112,10 @@ public class ClientOrderService(
 
             foreach (var item in order.Items.OrderBy(i => i.ProductId))
             {
-                await orderRepository.ReleaseStockAsync(item.ProductId, item.Quantity);
+                if (item.ProductId.HasValue)
+                {
+                    await orderRepository.ReleaseStockAsync(item.ProductId.Value, item.Quantity);
+                }
             }
 
             await orderRepository.FailPendingPaymentsAsync(orderId);
@@ -152,7 +159,14 @@ public class ClientOrderService(
     private static MyOrderItemViewModel ToItem(OrderItem item) => new()
     {
         ProductId = item.ProductId,
-        ProductName = item.Product?.ProductName ?? $"#{item.ProductId}",
+        ServiceId = item.ServiceId,
+        ServicePackageId = item.ServicePackageId,
+        PetName = item.Pet?.Name,
+        ComboActivated = item.PetPackage is not null,
+        PackageStartDate = item.PetPackage?.StartDate,
+        PackageEndDate = item.PetPackage?.EndDate,
+        Kind = item.ServicePackageId.HasValue ? "Combo" : item.ServiceId.HasValue ? "Dịch vụ" : "Sản phẩm",
+        ProductName = item.ItemName,
         ImageUrl = item.Product?.ImageUrl,
         Unit = item.Product?.Unit,
         Quantity = item.Quantity,

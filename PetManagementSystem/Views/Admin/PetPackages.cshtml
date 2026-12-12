@@ -20,8 +20,8 @@
         <strong>@selectedPet.Name</strong> (@selectedPet.Species)
         @if (selectedPetHasActivePackage)
         {
-            <span> đã có gói dịch vụ đang hoạt động.</span>
-            <a asp-action="Appointments" asp-route-petId="@selectedPet.Id" class="alert-link ms-1">Đặt lịch hẹn cho gói này</a>
+            <span> đã có Combo đang hoạt động; vẫn có thể cấp thêm Combo khác.</span>
+            <a asp-action="Appointments" asp-route-petId="@selectedPet.Id" class="alert-link ms-1">Đặt lịch hẹn</a>
         }
         else
         {
@@ -47,7 +47,8 @@
                         <th>Tên Thú Cưng</th>
                         <th>Chủ Thú Cưng</th>
                         <th>Tên Gói</th>
-                        <th>Ngày Mua / Hạn</th>
+                        <th>Ngày mua / hiệu lực</th>
+                        <th>Lượt sử dụng</th>
                         <th>Trạng Thái</th>
                         <th class="text-end">Thao tác</th>
                     </tr>
@@ -64,8 +65,10 @@
                                 <td>@(item.Pet?.User?.FullName ?? item.Pet?.User?.Username ?? "N/A")</td>
                                 <td><span class="badge bg-secondary">@item.ServicePackage?.Name</span></td>
                                 <td>
+                                    <div>Mua: @((item.PurchasedAt ?? item.StartDate).ToString("dd/MM/yyyy"))</div>
                                     <div>@item.StartDate.ToString("dd/MM/yyyy") &rarr; @item.EndDate.ToString("dd/MM/yyyy")</div>
                                 </td>
+                                <td>@item.UsedUses / @(item.TotalUses?.ToString() ?? "∞")</td>
                                 <td>
                                     @if (item.Status == 1)
                                     {
@@ -107,7 +110,7 @@
                     else
                     {
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">Chưa có gói dịch vụ nào được gán cho thú cưng.</td>
+                            <td colspan="8" class="text-center text-muted py-4">Chưa có gói dịch vụ nào được gán cho thú cưng.</td>
                         </tr>
                     }
                 </tbody>
@@ -147,7 +150,7 @@
                             <option value="">-- Chọn gói dịch vụ --</option>
                             @foreach (var sp in servicePackages)
                             {
-                                <option value="@sp.Id">@sp.Name (@sp.Price.ToString("N0") đ)</option>
+                                <option value="@sp.Id" data-usage-limit="@(sp.UsageLimit?.ToString() ?? "")">@sp.Name (@sp.Price.ToString("N0") đ)</option>
                             }
                         </select>
                         <span class="text-danger small" data-valmsg-for="PackageId" data-valmsg-replace="true"></span>
@@ -236,8 +239,8 @@
                 var selectedOpt = $(this).find(':selected');
                 $('#hiddenPetId').val($(this).val());
                 if (selectedOpt.data('active') == '1') {
-                    $('[data-valmsg-for="PetId"]').text('Thú cưng này đã có gói dịch vụ đang hoạt động!');
-                    $('#petPackageForm button[type="submit"]').prop('disabled', true);
+                    $('[data-valmsg-for="PetId"]').text('Thú cưng đang có Combo còn hiệu lực; vẫn có thể cấp thêm Combo.');
+                    $('#petPackageForm button[type="submit"]').prop('disabled', false);
                 } else {
                     $('[data-valmsg-for="PetId"]').text('');
                     $('#petPackageForm button[type="submit"]').prop('disabled', false);
@@ -247,10 +250,6 @@
             $('#petPackageForm').on('submit', function (e) {
                 e.preventDefault();
                 var selectedOpt = $('#PetId').find(':selected');
-                if (!$('#PetId').prop('disabled') && selectedOpt.data('active') == '1') {
-                    $('[data-valmsg-for="PetId"]').text('Thú cưng này đã có gói dịch vụ đang hoạt động!');
-                    return false;
-                }
                 if (!$(this).valid()) {
                     return false;
                 }
@@ -307,7 +306,8 @@
                     $('#detailOwnerName').text(res.ownerName);
                     $('#detailPackageName').text(res.packageName);
                     $('#detailStatus').html(res.status === 'Hoạt động' ? '<span class="badge bg-success">Hoạt động</span>' : '<span class="badge bg-secondary">' + res.status + '</span>');
-                    $('#detailDateRange').text(res.startDate + ' -> ' + res.endDate);
+                    $('#detailDateRange').text('Mua ' + res.purchasedAt + ' · ' + res.startDate + ' -> ' + res.endDate);
+                    $('#detailUseCount').text(res.usedUses + ' / ' + (res.totalUses == null ? '∞' : res.totalUses));
 
                     var tbody = $('#detailServicesTableBody');
                     tbody.empty();
@@ -355,6 +355,7 @@
                         <p><strong>Tên gói:</strong> <span id="detailPackageName" class="badge bg-secondary"></span></p>
                         <p><strong>Trạng thái:</strong> <span id="detailStatus"></span></p>
                         <p><strong>Thời hạn:</strong> <span id="detailDateRange"></span></p>
+                        <p><strong>Lượt sử dụng:</strong> <span id="detailUseCount"></span></p>
                     </div>
                 </div>
                 <h6 class="fw-bold text-success border-bottom pb-2">Danh sách dịch vụ thành phần trong gói</h6>

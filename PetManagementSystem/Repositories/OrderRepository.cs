@@ -67,7 +67,7 @@ public class OrderRepository(AppDbContext dbContext) : IOrderRepository
         if (!string.IsNullOrWhiteSpace(search))
         {
             var keyword = search.Trim();
-            query = query.Where(x => x.Product!.ProductName.Contains(keyword)
+            query = query.Where(x => x.ItemName.Contains(keyword)
                                      || x.Order!.User!.Username.Contains(keyword)
                                      || (x.Order.User.FullName != null && x.Order.User.FullName.Contains(keyword)));
         }
@@ -84,6 +84,12 @@ public class OrderRepository(AppDbContext dbContext) : IOrderRepository
             .Include(x => x.User)
             .Include(x => x.Items)
                 .ThenInclude(i => i.Product)
+            .Include(x => x.Items)
+                .ThenInclude(i => i.Service)
+            .Include(x => x.Items)
+                .ThenInclude(i => i.ServicePackage)
+            .Include(x => x.Items)
+                .ThenInclude(i => i.Pet)
             .Include(x => x.Payments)
             .Include(x => x.Invoice)
             .FirstOrDefaultAsync(x => x.Id == id);

@@ -127,42 +127,32 @@
                 </div>
                 <div class="card-body">
                     @{
-                        var activePp = ViewBag.ActivePetPackage as PetManagementSystem.Models.PetPackage 
-                                       ?? Model.PetPackages?.FirstOrDefault(pp => pp.Status == 1 && pp.EndDate >= DateTime.Now);
+                        var activePackages = ViewBag.ActivePetPackages as List<PetManagementSystem.Models.PetPackage> ?? new List<PetManagementSystem.Models.PetPackage>();
                     }
-                    @if (activePp != null && activePp.ServicePackage != null)
+                    @if (activePackages.Any())
                     {
-                        <div class="mb-2">
-                            <h5 class="fw-bold text-dark mb-1">@activePp.ServicePackage.Name</h5>
-                            <p class="text-muted small mb-2">@activePp.ServicePackage.Description</p>
-                        </div>
-                        <div class="pet-package-dates mb-2 small">
-                            <div class="d-flex justify-content-between mb-1">
-                                <span class="text-muted">Đăng ký:</span>
-                                <strong class="text-dark">@activePp.StartDate.ToString("dd/MM/yyyy")</strong>
-                            </div>
-                            <div class="d-flex justify-content-between">
-                                <span class="text-muted">Hết hạn:</span>
-                                <strong class="text-danger">@activePp.EndDate.ToString("dd/MM/yyyy")</strong>
-                            </div>
-                        </div>
-
-                        <div>
-                            <span class="d-block small fw-semibold text-muted mb-1">Dịch vụ trong gói:</span>
-                            @if (activePp.ServicePackage.ServicePackageServices != null && activePp.ServicePackage.ServicePackageServices.Any())
-                            {
+                        @foreach (var activePp in activePackages)
+                        {
+                            <div class="border rounded-3 p-3 mb-2">
+                                <div class="d-flex justify-content-between gap-2">
+                                    <h5 class="fw-bold text-dark mb-1">@activePp.ServicePackage?.Name</h5>
+                                    <span class="small text-muted">@activePp.UsedUses / @(activePp.TotalUses?.ToString() ?? "∞") lượt</span>
+                                </div>
+                                <p class="text-muted small mb-2">@activePp.ServicePackage?.Description</p>
+                                <div class="pet-package-dates mb-2 small">
+                                    <div class="d-flex justify-content-between mb-1"><span class="text-muted">Ngày mua:</span><strong class="text-dark">@((activePp.PurchasedAt ?? activePp.StartDate).ToString("dd/MM/yyyy"))</strong></div>
+                                    <div class="d-flex justify-content-between mb-1"><span class="text-muted">Bắt đầu:</span><strong class="text-dark">@activePp.StartDate.ToString("dd/MM/yyyy")</strong></div>
+                                    <div class="d-flex justify-content-between"><span class="text-muted">Hết hạn:</span><strong class="text-danger">@activePp.EndDate.ToString("dd/MM/yyyy")</strong></div>
+                                </div>
+                                <span class="d-block small fw-semibold text-muted mb-1">Dịch vụ trong gói:</span>
                                 <div class="d-flex flex-wrap gap-1">
-                                    @foreach (var sps in activePp.ServicePackage.ServicePackageServices)
+                                    @foreach (var sps in activePp.ServicePackage?.ServicePackageServices ?? new List<PetManagementSystem.Models.ServicePackageService>())
                                     {
                                         <span class="badge bg-white text-dark border px-2 py-1">@sps.Service?.Name</span>
                                     }
                                 </div>
-                            }
-                            else
-                            {
-                                <span class="text-muted small">Không có dịch vụ thành phần.</span>
-                            }
-                        </div>
+                            </div>
+                        }
                     }
                     else
                     {
@@ -201,7 +191,7 @@
                                             <span class="badge bg-secondary">Hết hạn / Ngừng</span>
                                         }
                                     </div>
-                                    <p class="text-muted small mb-1">@pp.StartDate.ToString("dd/MM/yyyy") &rarr; @pp.EndDate.ToString("dd/MM/yyyy")</p>
+                                    <p class="text-muted small mb-1">Mua @((pp.PurchasedAt ?? pp.StartDate).ToString("dd/MM/yyyy")) · @pp.StartDate.ToString("dd/MM/yyyy") &rarr; @pp.EndDate.ToString("dd/MM/yyyy") · @pp.UsedUses/@(pp.TotalUses?.ToString() ?? "∞") lượt</p>
                                     @if (pp.ServicePackage?.ServicePackageServices != null && pp.ServicePackage.ServicePackageServices.Any())
                                     {
                                         <div class="d-flex flex-wrap gap-1 mt-2">

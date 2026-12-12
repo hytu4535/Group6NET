@@ -1,4 +1,5 @@
 using PetManagementSystem.Helpers;
+using PetManagementSystem.Data;
 using PetManagementSystem.Models;
 using PetManagementSystem.Repositories;
 using PetManagementSystem.ViewModels.Commerce;
@@ -6,6 +7,7 @@ using PetManagementSystem.ViewModels.Commerce;
 namespace PetManagementSystem.Services;
 
 public class PaymentService(
+    AppDbContext dbContext,
     IPaymentRepository paymentRepository,
 
     IOrderRepository orderRepository,
@@ -91,6 +93,11 @@ public class PaymentService(
             return ServiceResult.Fail("Không thể tạo thanh toán cho đơn hàng đã hủy", nameof(model.OrderId));
         }
 
+        if (model.Status == PaymentStatuses.Completed && order.Items.Any(item => item.ServicePackageId.HasValue))
+        {
+            return ServiceResult.Fail("Đơn có Combo chỉ được xác nhận thanh toán từ giao dịch chờ sẵn có; không tạo giao dịch đã thanh toán thủ công.", nameof(model.Status));
+        }
+
         var alreadyPaid = order.Payments
             .Where(payment => payment.Status == PaymentStatuses.Completed)
             .Sum(payment => payment.Amount);
@@ -139,8 +146,7 @@ public class PaymentService(
 
         if (model.Status == PaymentStatuses.Completed)
         {
-            // Đơn đã thu đủ tiền thì hóa đơn được lập tự động.
-            await billingService.EnsureInvoiceAsync(order.Id);
+            await billingService.EnsurePaidOrderFinalizedAsync(order.Id);
         }
 
         return ServiceResult.Ok();
@@ -171,6 +177,17 @@ public class PaymentService(
             return ServiceResult.Fail("Không thể đánh dấu \"Đã thanh toán\" cho đơn hàng đã hủy", nameof(model.Status));
         }
 
+        var containsCombo = order.Items.Any(item => item.ServicePackageId.HasValue);
+        if (containsCombo && model.Status == PaymentStatuses.Completed
+            && (payment.Status != PaymentStatuses.Pending
+                || payment.PaymentMethod != PaymentMethods.Cash
+                || model.PaymentMethod != PaymentMethods.Cash))
+        {
+            return ServiceResult.Fail(
+                "Combo chỉ được kích hoạt khi nhân viên xác nhận đã thu tiền mặt; thanh toán VNPay phải được xác nhận qua callback VNPay.",
+                nameof(model.Status));
+        }
+
 
         var amount = Math.Round(model.Amount, 2);
         var check = await ValidateAmountAsync(order, amount, model.Status, payment.Id);
@@ -185,10 +202,16 @@ public class PaymentService(
             return ServiceResult.Fail("Mã giao dịch đã tồn tại", nameof(model.TransactionCode));
         }
 
+        await using var transaction = model.Status == PaymentStatuses.Completed
+            ? await dbContext.Database.BeginTransactionAsync()
+            : null;
+
         // Không đổi đơn hàng của một giao dịch.
         payment.PaymentMethod = model.PaymentMethod;
         payment.Amount = amount;
-        payment.PaymentDate = model.PaymentDate;
+        payment.PaymentDate = containsCombo && model.Status == PaymentStatuses.Completed
+            ? DateTime.Now
+            : model.PaymentDate;
         payment.Status = model.Status;
         payment.TransactionCode = code;
 
@@ -197,8 +220,8 @@ public class PaymentService(
 
         if (payment.Status == PaymentStatuses.Completed)
         {
-            // Đơn đã thu đủ tiền thì hóa đơn được lập tự động.
-            await billingService.EnsureInvoiceAsync(order.Id);
+            await billingService.EnsurePaidOrderFinalizedAsync(order.Id);
+            await transaction!.CommitAsync();
         }
 
 

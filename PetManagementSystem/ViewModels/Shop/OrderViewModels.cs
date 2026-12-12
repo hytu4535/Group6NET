@@ -41,7 +41,14 @@ public class MyOrderListViewModel : PagedListViewModel<MyOrderRowViewModel>
 
 public class MyOrderItemViewModel
 {
-    public int ProductId { get; set; }
+    public int? ProductId { get; set; }
+    public int? ServiceId { get; set; }
+    public int? ServicePackageId { get; set; }
+    public string? PetName { get; set; }
+    public bool ComboActivated { get; set; }
+    public DateTime? PackageStartDate { get; set; }
+    public DateTime? PackageEndDate { get; set; }
+    public string Kind { get; set; } = "Sản phẩm";
     public string ProductName { get; set; } = string.Empty;
     public string? ImageUrl { get; set; }
     public string? Unit { get; set; }
@@ -74,6 +81,9 @@ public class MyOrderDetailsViewModel
     public decimal PaidAmount { get; set; }
     public decimal RemainingAmount => Math.Max(0, TotalAmount - PaidAmount);
     public bool CanCancel { get; set; }
+    public bool IsComboOnly { get; set; }
+    public bool IsMixedOrder { get; set; }
+    public string? PaymentStatus { get; set; }
     public bool HasInvoice { get; set; }
     public List<MyOrderItemViewModel> Items { get; set; } = [];
     public List<MyPaymentViewModel> Payments { get; set; } = [];

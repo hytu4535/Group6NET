@@ -148,6 +148,7 @@ public class VnPayService(
         var newStatus = success ? PaymentStatuses.Completed : PaymentStatuses.Failed;
 
         // Chuyển trạng thái nguyên tử: chỉ một callback giành được giao dịch pending.
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var affected = await db.Payments
             .Where(p => p.Id == payment.Id && p.Status == PaymentStatuses.Pending)
             .ExecuteUpdateAsync(s => s
@@ -159,13 +160,14 @@ public class VnPayService(
             return result;
         }
 
+        payment.Status = newStatus;
+        payment.PaymentDate = DateTime.Now;
         if (success)
         {
-            await db.Orders
-                .Where(o => o.Id == payment.OrderId && o.Status == OrderStatuses.Pending)
-                .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, OrderStatuses.Confirmed));
-            await billingService.EnsureInvoiceAsync(payment.OrderId);
+            await billingService.EnsurePaidOrderFinalizedAsync(payment.OrderId);
         }
+
+        await transaction.CommitAsync();
 
         logger.LogInformation("VNPay {TxnRef} đơn {OrderId}: {Status} (mã {Code})", txnRef, payment.OrderId, newStatus, responseCode);
         return result;

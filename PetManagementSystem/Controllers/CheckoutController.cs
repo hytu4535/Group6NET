@@ -69,7 +69,9 @@ public class CheckoutController(ICheckoutService checkoutService, IVnPayService 
                 return RedirectToAction("Details", "Order", new { id = result.Data });
             }
 
-            TempData["SuccessMessage"] = $"Đặt hàng thành công! Mã đơn hàng của bạn là #{result.Data}.";
+            TempData["SuccessMessage"] = input.PaymentMethod == PaymentMethods.Cash
+                ? $"Đã tạo đơn hàng #{result.Data} ở trạng thái chờ thanh toán. Với Combo, gói chỉ được kích hoạt sau khi nhân viên xác nhận đã nhận tiền tại cửa hàng."
+                : $"Đặt hàng thành công! Mã đơn hàng của bạn là #{result.Data}.";
             return RedirectToAction("Details", "Order", new { id = result.Data });
         }
 

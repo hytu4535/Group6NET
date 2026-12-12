@@ -198,6 +198,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Status).HasColumnName("status");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.ValidityDays).HasColumnName("validity_days");
+            entity.Property(e => e.UsageLimit).HasColumnName("usage_limit");
         });
 
         modelBuilder.Entity<ServicePackageService>(entity =>
@@ -225,9 +226,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.PetId).HasColumnName("pet_id");
             entity.Property(e => e.PackageId).HasColumnName("package_id");
+            entity.Property(e => e.PurchasedAt).HasColumnName("purchased_at");
             entity.Property(e => e.StartDate).HasColumnName("start_date").HasColumnType("date");
             entity.Property(e => e.EndDate).HasColumnName("end_date").HasColumnType("date");
             entity.Property(e => e.Status).HasColumnName("status");
+            entity.Property(e => e.TotalUses).HasColumnName("total_uses");
+            entity.Property(e => e.UsedUses).HasColumnName("used_uses").HasDefaultValue(0);
+            entity.Property(e => e.OrderItemId).HasColumnName("order_item_id");
+            entity.HasIndex(e => e.OrderItemId).IsUnique();
 
             entity.HasOne(e => e.Pet)
                 .WithMany(p => p.PetPackages)
@@ -237,6 +243,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasOne(e => e.ServicePackage)
                 .WithMany(sp => sp.PetPackages)
                 .HasForeignKey(e => e.PackageId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.OrderItem)
+                .WithOne(e => e.PetPackage)
+                .HasForeignKey<PetPackage>(e => e.OrderItemId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -277,6 +288,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.AppointmentId).HasColumnName("appointment_id");
             entity.Property(e => e.ServiceId).HasColumnName("service_id");
             entity.Property(e => e.PriceAtBooking).HasColumnName("price_at_booking").HasColumnType("decimal(10,2)");
+            entity.Property(e => e.PetPackageId).HasColumnName("pet_package_id");
 
             entity.HasOne(es => es.Appointment)
                 .WithMany(a => a.AppointmentServices)
@@ -286,6 +298,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasOne(es => es.Service)
                 .WithMany()
                 .HasForeignKey(es => es.ServiceId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(es => es.PetPackage)
+                .WithMany()
+                .HasForeignKey(es => es.PetPackageId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -449,6 +466,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(e => e.ProductId)
                 .OnDelete(DeleteBehavior.Restrict);
+
         });
 
         modelBuilder.Entity<Cart>(entity =>
@@ -476,8 +494,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.CartId).HasColumnName("cart_id");
             entity.Property(e => e.ProductId).HasColumnName("product_id");
+            entity.Property(e => e.ServiceId).HasColumnName("service_id");
+            entity.Property(e => e.ServicePackageId).HasColumnName("service_package_id");
+            entity.Property(e => e.PetId).HasColumnName("pet_id");
             entity.Property(e => e.Quantity).HasColumnName("quantity");
             entity.Property(e => e.Price).HasColumnName("price").HasPrecision(12, 2);
+            entity.HasIndex(e => new { e.CartId, e.ProductId })
+                .IsUnique()
+                .HasFilter("[product_id] IS NOT NULL");
 
             entity.HasOne(e => e.Cart)
                 .WithMany(c => c.Items)
@@ -488,6 +512,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(e => e.ProductId)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Service).WithMany().HasForeignKey(e => e.ServiceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.ServicePackage).WithMany().HasForeignKey(e => e.ServicePackageId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Pet).WithMany().HasForeignKey(e => e.PetId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Order>(entity =>
@@ -520,6 +547,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.OrderId).HasColumnName("order_id");
             entity.Property(e => e.ProductId).HasColumnName("product_id");
+            entity.Property(e => e.ServiceId).HasColumnName("service_id");
+            entity.Property(e => e.ServicePackageId).HasColumnName("service_package_id");
+            entity.Property(e => e.PetId).HasColumnName("pet_id");
+            entity.Property(e => e.ItemName).HasColumnName("item_name").HasMaxLength(255).IsRequired();
             entity.Property(e => e.Quantity).HasColumnName("quantity");
             entity.Property(e => e.Price).HasColumnName("price").HasPrecision(12, 2);
             entity.Property(e => e.Subtotal).HasColumnName("subtotal").HasPrecision(14, 2);
@@ -533,6 +564,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(e => e.ProductId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.Service).WithMany().HasForeignKey(e => e.ServiceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.ServicePackage).WithMany().HasForeignKey(e => e.ServicePackageId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Pet).WithMany().HasForeignKey(e => e.PetId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Payment>(entity =>

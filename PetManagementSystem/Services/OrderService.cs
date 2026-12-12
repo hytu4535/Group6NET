@@ -168,6 +168,7 @@ public class OrderService(
             order.Items.Add(new OrderItem
             {
                 ProductId = product.Id,
+                ItemName = product.ProductName,
                 Quantity = line.Quantity,
                 Price = product.SellPrice,
                 Subtotal = product.SellPrice * line.Quantity
@@ -254,6 +255,12 @@ public class OrderService(
             return ServiceResult.Fail("Không tìm thấy đơn hàng");
         }
 
+        var comboOnly = order.Items.Count > 0 && order.Items.All(item => item.ServicePackageId.HasValue);
+        if (comboOnly && newStatus != OrderStatuses.Cancelled)
+        {
+            return ServiceResult.Fail("Đơn chỉ mua Combo được hoàn tất tự động sau khi thanh toán thành công; không áp dụng trạng thái giao hàng.");
+        }
+
         if (!OrderStatuses.CanTransition(order.Status, newStatus))
         {
             return ServiceResult.Fail(
@@ -268,12 +275,13 @@ public class OrderService(
             }
 
             // Hoàn lại tồn kho cho các sản phẩm trong đơn.
-            var products = (await productRepository.GetByIdsAsync(order.Items.Select(x => x.ProductId)))
+            var productIds = order.Items.Where(x => x.ProductId.HasValue).Select(x => x.ProductId!.Value);
+            var products = (await productRepository.GetByIdsAsync(productIds))
                 .ToDictionary(x => x.Id);
 
             foreach (var item in order.Items)
             {
-                if (products.TryGetValue(item.ProductId, out var product))
+                if (item.ProductId.HasValue && products.TryGetValue(item.ProductId.Value, out var product))
                 {
                     product.StockQuantity += item.Quantity;
                     product.UpdatedAt = DateTime.Now;
@@ -291,10 +299,13 @@ public class OrderService(
         if (newStatus == OrderStatuses.Completed)
         {
             var paid = order.Payments.Where(p => p.Status == PaymentStatuses.Completed).Sum(p => p.Amount);
+            var containsCombo = order.Items.Any(item => item.ServicePackageId.HasValue);
 
             // Tiền mặt (COD) được thu khi giao hàng: đơn hoàn thành thì giao dịch tiền mặt đang chờ tự chuyển thành "Đã thanh toán".
+            // Với đơn Combo, yêu cầu nhân viên xác nhận giao dịch thu tiền tại mục Thanh toán trước khi hoàn tất đơn.
             var cashToCollect = new List<Payment>();
             foreach (var payment in order.Payments
+                         .Where(_ => !containsCombo)
                          .Where(p => p.Status == PaymentStatuses.Pending && p.PaymentMethod == PaymentMethods.Cash)
                          .OrderBy(p => p.Id))
             {
@@ -307,9 +318,12 @@ public class OrderService(
 
             // Chuyển khoản / ví điện tử chưa được xác nhận nhận tiền thì chưa thể hoàn thành đơn.
             if (paid < order.TotalAmount
-                && order.Payments.Any(p => p.Status == PaymentStatuses.Pending && p.PaymentMethod != PaymentMethods.Cash))
+                && (order.Payments.Any(p => p.Status == PaymentStatuses.Pending && p.PaymentMethod != PaymentMethods.Cash)
+                    || (containsCombo && order.Payments.Any(p => p.Status == PaymentStatuses.Pending && p.PaymentMethod == PaymentMethods.Cash))))
             {
-                return ServiceResult.Fail("Đơn hàng thanh toán bằng chuyển khoản/ví điện tử chưa được xác nhận đã nhận tiền. Hãy cập nhật giao dịch sang \"Đã thanh toán\" ở mục Thanh toán trước khi hoàn thành đơn.");
+                return ServiceResult.Fail(containsCombo
+                    ? "Đơn Combo chưa được xác nhận đã nhận đủ tiền. Hãy cập nhật giao dịch sang \"Đã thanh toán\" ở mục Thanh toán trước khi hoàn thành đơn."
+                    : "Đơn hàng thanh toán bằng chuyển khoản/ví điện tử chưa được xác nhận đã nhận tiền. Hãy cập nhật giao dịch sang \"Đã thanh toán\" ở mục Thanh toán trước khi hoàn thành đơn.");
             }
 
             foreach (var payment in cashToCollect)

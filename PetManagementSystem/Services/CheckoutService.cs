@@ -39,16 +39,25 @@ public class CheckoutService(
             input.PaymentMethod = ClientPaymentMethods.Supported[0];
         }
 
+        var cart = await cartService.GetCartAsync(userId);
+        var paymentMethods = ClientPaymentMethods.Supported;
+        if (!cart.HasProductItems)
+        {
+            input.ShippingAddress = "Dịch vụ/Combo";
+        }
+
         return new CheckoutViewModel
         {
-            Cart = await cartService.GetCartAsync(userId),
+            Cart = cart,
             Input = input,
             SavedAddresses = await BuildSavedAddressesAsync(userId, user?.Address),
-            PaymentOptions = ClientPaymentMethods.Supported.Select(m => new PaymentOptionViewModel
+            PaymentOptions = paymentMethods.Select(m => new PaymentOptionViewModel
             {
                 Value = m,
                 Label = m == PaymentMethods.EWallet ? "VNPay" : PaymentMethods.Label(m),
-                Description = ClientPaymentMethods.Description(m)
+                Description = m == PaymentMethods.Cash && cart.HasNonProductItems
+                    ? "Thanh toán tiền mặt tại cửa hàng. Combo chỉ được kích hoạt sau khi nhân viên xác nhận đã thu tiền."
+                    : ClientPaymentMethods.Description(m)
             }).ToList()
         };
     }
@@ -82,11 +91,6 @@ public class CheckoutService(
 
     public async Task<ServiceResult<int>> PlaceOrderAsync(int userId, CheckoutInputModel input)
     {
-        if (!ClientPaymentMethods.Supported.Contains(input.PaymentMethod))
-        {
-            return ServiceResult<int>.Fail("Phương thức thanh toán không được hỗ trợ", nameof(input.PaymentMethod));
-        }
-
         var fullName = input.FullName.TrimToNull();
         if (fullName is null || fullName.Length > 150)
         {
@@ -133,25 +137,41 @@ public class CheckoutService(
                 return ServiceResult<int>.Fail("Giỏ hàng của bạn đang trống");
             }
 
-            // Kiểm tra lại phía server bằng dữ liệu hiện hành trong CSDL, không dùng giá/số lượng từ client.
-            var lines = cart.Items.OrderBy(i => i.ProductId).ToList();
+            // Kiểm tra lại mặt hàng, giá và tồn kho từ database.
+            if (!ClientPaymentMethods.Supported.Contains(input.PaymentMethod))
+            {
+                return ServiceResult<int>.Fail("Vui lòng chọn Tiền mặt tại cửa hàng hoặc VNPay.", nameof(input.PaymentMethod));
+            }
+
+            var lines = cart.Items.OrderBy(i => i.Id).ToList();
             foreach (var item in lines)
             {
-                var product = item.Product;
-                if (product is null || product.Status != ProductStatuses.Active)
-                {
-                    return ServiceResult<int>.Fail($"Sản phẩm \"{product?.ProductName ?? "#" + item.ProductId}\" đã ngừng bán, vui lòng xóa khỏi giỏ hàng");
-                }
-
                 if (item.Quantity < 1)
                 {
                     return ServiceResult<int>.Fail("Giỏ hàng có số lượng không hợp lệ");
                 }
 
-                if (product.StockQuantity < item.Quantity)
+                if (item.ProductId.HasValue && (item.Product is null || item.Product.Status != ProductStatuses.Active))
                 {
-                    return ServiceResult<int>.Fail($"Sản phẩm \"{product.ProductName}\" chỉ còn {product.StockQuantity} trong kho");
+                    return ServiceResult<int>.Fail($"Sản phẩm \"{item.Product?.ProductName ?? "#" + item.ProductId}\" đã ngừng bán, vui lòng xóa khỏi giỏ hàng");
                 }
+
+                if (item.Product is not null && item.Product.StockQuantity < item.Quantity)
+                {
+                    return ServiceResult<int>.Fail($"Sản phẩm \"{item.Product.ProductName}\" chỉ còn {item.Product.StockQuantity} trong kho");
+                }
+
+                if (item.ServiceId.HasValue && (item.Service is null || item.Service.Status != 1))
+                {
+                    return ServiceResult<int>.Fail("Dịch vụ trong giỏ đã ngừng hoạt động.");
+                }
+
+                if (item.ServicePackageId.HasValue && (item.ServicePackage is null || item.ServicePackage.Status != 1
+                    || item.Pet is null || item.Pet.UserId != userId))
+                {
+                    return ServiceResult<int>.Fail("Combo hoặc thú cưng đã chọn không còn hợp lệ.");
+                }
+
             }
 
             var order = new Order
@@ -168,13 +188,18 @@ public class CheckoutService(
 
             foreach (var item in lines)
             {
-                var price = item.Product!.SellPrice;
+                var price = item.Product?.SellPrice ?? item.Service?.Price ?? item.ServicePackage?.Price ?? 0m;
+                var itemName = item.Product?.ProductName ?? item.Service?.Name ?? item.ServicePackage?.Name ?? "Mặt hàng";
                 order.Items.Add(new OrderItem
                 {
                     ProductId = item.ProductId,
-                    Quantity = item.Quantity,
+                    ServiceId = item.ServiceId,
+                    ServicePackageId = item.ServicePackageId,
+                    PetId = item.ServicePackageId.HasValue ? item.PetId : null,
+                    ItemName = itemName,
+                    Quantity = item.ProductId.HasValue ? item.Quantity : 1,
                     Price = price,
-                    Subtotal = price * item.Quantity
+                    Subtotal = price * (item.ProductId.HasValue ? item.Quantity : 1)
                 });
             }
 
@@ -193,7 +218,7 @@ public class CheckoutService(
             // Trừ kho nguyên tử theo từng sản phẩm; thiếu hàng ở bất kỳ dòng nào thì rollback toàn bộ.
             foreach (var item in lines)
             {
-                if (!await orderRepository.TryReserveStockAsync(item.ProductId, item.Quantity))
+                if (item.ProductId.HasValue && !await orderRepository.TryReserveStockAsync(item.ProductId.Value, item.Quantity))
                 {
                     return ServiceResult<int>.Fail($"Sản phẩm \"{item.Product!.ProductName}\" không còn đủ hàng để đặt");
                 }
@@ -214,7 +239,7 @@ public class CheckoutService(
             // Ghi lại đơn giá đã dùng để đặt hàng vào cart_items.price của giỏ vừa chốt.
             foreach (var item in lines)
             {
-                item.Price = item.Product!.SellPrice;
+                item.Price = item.Product?.SellPrice ?? item.Service?.Price ?? item.ServicePackage?.Price ?? 0m;
             }
 
             await cartRepository.TrySaveAsync();

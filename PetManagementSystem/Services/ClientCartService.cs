@@ -2,10 +2,12 @@ using PetManagementSystem.Helpers;
 using PetManagementSystem.Models;
 using PetManagementSystem.Repositories;
 using PetManagementSystem.ViewModels.Shop;
+using PetManagementSystem.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace PetManagementSystem.Services;
 
-public class ClientCartService(IClientCartRepository cartRepository) : IClientCartService
+public class ClientCartService(IClientCartRepository cartRepository, AppDbContext dbContext) : IClientCartService
 {
     private const string SaveFailedMessage = "Không thể cập nhật giỏ hàng lúc này, vui lòng thử lại.";
 
@@ -73,6 +75,41 @@ public class ClientCartService(IClientCartRepository cartRepository) : IClientCa
         return await SummarizeAsync(userId, existing.Id, product.SellPrice);
     }
 
+    public async Task<ServiceResult<CartChangeResult>> AddCatalogItemAsync(int userId, string kind, int itemId, int? petId = null)
+    {
+        var cart = await cartRepository.GetActiveCartAsync(userId, includeItems: true)
+                   ?? await cartRepository.CreateActiveCartAsync(userId);
+        var item = new CartItem { CartId = cart.Id, Quantity = 1 };
+        decimal price;
+        if (string.Equals(kind, "service", StringComparison.OrdinalIgnoreCase))
+        {
+            var service = await dbContext.Services.AsNoTracking().FirstOrDefaultAsync(x => x.Id == itemId && x.Status == 1);
+            if (service is null) return ServiceResult<CartChangeResult>.Fail("Dịch vụ không còn khả dụng.");
+            item.ServiceId = service.Id;
+            item.Price = price = service.Price;
+        }
+        else if (string.Equals(kind, "package", StringComparison.OrdinalIgnoreCase))
+        {
+            if (petId is null || !await dbContext.Pets.AnyAsync(x => x.Id == petId && x.UserId == userId))
+                return ServiceResult<CartChangeResult>.Fail("Vui lòng chọn thú cưng thuộc tài khoản của bạn.");
+            var package = await dbContext.ServicePackages.AsNoTracking().FirstOrDefaultAsync(x => x.Id == itemId && x.Status == 1);
+            if (package is null) return ServiceResult<CartChangeResult>.Fail("Gói dịch vụ không còn khả dụng.");
+            item.ServicePackageId = package.Id;
+            item.PetId = petId;
+            item.Price = price = package.Price;
+        }
+        else return ServiceResult<CartChangeResult>.Fail("Loại dịch vụ không hợp lệ.");
+
+        var duplicate = cart.Items.FirstOrDefault(x => x.ServiceId == item.ServiceId &&
+            x.ServicePackageId == item.ServicePackageId && x.PetId == item.PetId);
+        if (duplicate is not null) return ServiceResult<CartChangeResult>.Fail("Mặt hàng này đã có trong giỏ.");
+
+        cartRepository.AddItem(item);
+        cart.UpdatedAt = DateTime.Now;
+        if (!await cartRepository.TrySaveAsync()) return ServiceResult<CartChangeResult>.Fail(SaveFailedMessage);
+        return await SummarizeAsync(userId, item.Id, price);
+    }
+
     public async Task<ServiceResult<CartChangeResult>> UpdateQuantityAsync(int userId, int itemId, int quantity)
     {
         if (quantity < 1)
@@ -87,6 +124,11 @@ public class ClientCartService(IClientCartRepository cartRepository) : IClientCa
         }
 
         var product = item.Product;
+        if (item.ProductId is null)
+        {
+            if (quantity != 1) return ServiceResult<CartChangeResult>.Fail("Dịch vụ và gói Combo chỉ có số lượng 1.");
+            return ServiceResult<CartChangeResult>.Fail("Không hỗ trợ cập nhật số lượng cho mặt hàng dịch vụ.");
+        }
         if (product is null || product.Status != ProductStatuses.Active)
         {
             return ServiceResult<CartChangeResult>.Fail("Sản phẩm đã ngừng bán, vui lòng xóa khỏi giỏ hàng");
@@ -163,24 +205,37 @@ public class ClientCartService(IClientCartRepository cartRepository) : IClientCa
             {
                 ItemId = item.Id,
                 ProductId = item.ProductId,
-                ProductName = product?.ProductName ?? $"#{item.ProductId}",
+                ServiceId = item.ServiceId,
+                ServicePackageId = item.ServicePackageId,
+                PetId = item.PetId,
+                PetName = item.Pet?.Name,
+                Kind = item.ServicePackageId.HasValue ? "Combo" : item.ServiceId.HasValue ? "Dịch vụ" : "Sản phẩm",
+                ProductName = product?.ProductName ?? item.ServicePackage?.Name ?? item.Service?.Name ?? $"#{item.ProductId}",
                 ImageUrl = product?.ImageUrl,
                 Unit = product?.Unit,
-                UnitPrice = product?.SellPrice ?? item.Price,
+                UnitPrice = product?.SellPrice ?? (item.ServiceId.HasValue ? item.Service?.Price : item.ServicePackage?.Price) ?? item.Price,
                 Quantity = item.Quantity,
-                StockQuantity = product?.StockQuantity ?? 0,
+                StockQuantity = product?.StockQuantity ?? 1,
                 PriceChanged = product is not null && product.SellPrice != item.Price
             };
 
-            if (product is null || product.Status != ProductStatuses.Active)
+            if (item.ProductId.HasValue && (product is null || product.Status != ProductStatuses.Active))
             {
                 line.Issue = "Sản phẩm đã ngừng bán";
             }
-            else if (product.StockQuantity <= 0)
+            else if (item.ServiceId.HasValue && (item.Service is null || item.Service.Status != 1))
+            {
+                line.Issue = "Service is no longer available";
+            }
+            else if (item.ServicePackageId.HasValue && (item.ServicePackage is null || item.ServicePackage.Status != 1))
+            {
+                line.Issue = "Service package is no longer available";
+            }
+            else if (product is not null && product.StockQuantity <= 0)
             {
                 line.Issue = "Sản phẩm đã hết hàng";
             }
-            else if (item.Quantity > product.StockQuantity)
+            else if (product is not null && item.Quantity > product.StockQuantity)
             {
                 line.Issue = $"Chỉ còn {product.StockQuantity} sản phẩm trong kho";
             }

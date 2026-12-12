@@ -581,6 +581,7 @@ namespace PetManagementSystem.Controllers
                     existing.Price = model.Price;
                     existing.DurationMinutes = model.DurationMinutes;
                     existing.ValidityDays = model.ValidityDays;
+                    existing.UsageLimit = model.UsageLimit;
                     existing.Status = model.Status;
 
                     // Update mapping
@@ -639,8 +640,10 @@ namespace PetManagementSystem.Controllers
                 .ToListAsync();
 
             ViewBag.Pets = await context.Pets.AsNoTracking().ToListAsync();
-            var activePetIds = await context.PetPackages.AsNoTracking().Where(pp => pp.Status == 1).Select(pp => pp.PetId).ToListAsync();
-            ViewBag.AvailablePets = await context.Pets.AsNoTracking().Where(p => !activePetIds.Contains(p.Id)).ToListAsync();
+            var activePetIds = await context.PetPackages.AsNoTracking()
+                .Where(pp => pp.Status == 1 && pp.StartDate <= DateTime.Today && pp.EndDate >= DateTime.Today)
+                .Select(pp => pp.PetId).Distinct().ToListAsync();
+            ViewBag.AvailablePets = ViewBag.Pets;
             ViewBag.ActivePetIds = activePetIds;
             ViewBag.ServicePackages = await context.ServicePackages.AsNoTracking().ToListAsync();
 
@@ -671,19 +674,6 @@ namespace PetManagementSystem.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> SavePetPackage(PetPackage model)
         {
-            bool hasActive = await context.PetPackages
-                .AsNoTracking()
-                .AnyAsync(pp => pp.PetId == model.PetId && pp.Status == 1 && (model.Id == 0 || pp.Id != model.Id));
-
-            if (hasActive)
-            {
-                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
-                {
-                    return Json(new { success = false, message = "Thú cưng này đã có gói dịch vụ đang hoạt động!" });
-                }
-                ModelState.AddModelError("PetId", "Thú cưng này đã có gói dịch vụ đang hoạt động!");
-            }
-
             if (!ModelState.IsValid)
             {
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
@@ -698,8 +688,10 @@ namespace PetManagementSystem.Controllers
                     .AsNoTracking()
                     .ToListAsync();
                 ViewBag.Pets = await context.Pets.AsNoTracking().ToListAsync();
-                var activePetIds = await context.PetPackages.AsNoTracking().Where(pp => pp.Status == 1).Select(pp => pp.PetId).ToListAsync();
-                ViewBag.AvailablePets = await context.Pets.AsNoTracking().Where(p => !activePetIds.Contains(p.Id)).ToListAsync();
+                var activePetIds = await context.PetPackages.AsNoTracking()
+                    .Where(pp => pp.Status == 1 && pp.StartDate <= DateTime.Today && pp.EndDate >= DateTime.Today)
+                    .Select(pp => pp.PetId).Distinct().ToListAsync();
+                ViewBag.AvailablePets = ViewBag.Pets;
                 ViewBag.ActivePetIds = activePetIds;
                 ViewBag.ServicePackages = await context.ServicePackages.AsNoTracking().ToListAsync();
                 ViewBag.ShowModal = "petPackageModal";
@@ -708,6 +700,11 @@ namespace PetManagementSystem.Controllers
 
             if (model.Id == 0)
             {
+                var package = await context.ServicePackages.AsNoTracking()
+                    .FirstOrDefaultAsync(item => item.Id == model.PackageId);
+                model.PurchasedAt ??= DateTime.Now;
+                model.TotalUses = package?.UsageLimit;
+                model.UsedUses = 0;
                 context.PetPackages.Add(model);
                 TempData["Success"] = "Đăng ký gói dịch vụ cho thú cưng thành công!";
             }
@@ -758,39 +755,62 @@ namespace PetManagementSystem.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetActivePetPackage(int petId, int? packageId)
+        public async Task<IActionResult> GetActivePetPackage(int petId, int? packageId, DateTime? appointmentDate)
         {
-            var activePp = await context.PetPackages
+            var serviceDate = (appointmentDate ?? DateTime.Today).Date;
+            var activePackages = await context.PetPackages
                 .Include(pp => pp.ServicePackage)
                     .ThenInclude(package => package!.ServicePackageServices)
                         .ThenInclude(servicePackageService => servicePackageService.Service)
                 .AsNoTracking()
-                .FirstOrDefaultAsync(pp =>
-                    pp.PetId == petId &&
-                    pp.Status == 1 &&
-                    pp.EndDate >= DateTime.Today &&
-                    (!packageId.HasValue || pp.PackageId == packageId.Value));
+                .Where(pp => pp.PetId == petId && pp.Status == 1
+                    && pp.StartDate <= serviceDate && pp.EndDate >= serviceDate)
+                .OrderBy(pp => pp.EndDate)
+                .ThenBy(pp => pp.StartDate)
+                .ToListAsync();
 
-            if (activePp == null)
+            if (activePackages.Count == 0)
             {
                 return Json(new { success = false });
             }
 
+            var serviceCoverage = activePackages
+                .Where(pp => !pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value)
+                .Where(pp => pp.ServicePackage is not null)
+                .SelectMany(pp => pp.ServicePackage!.ServicePackageServices.Select(sps => new
+                {
+                    serviceId = sps.ServiceId,
+                    petPackageId = pp.Id,
+                    packageName = pp.ServicePackage!.Name,
+                    endDate = pp.EndDate
+                }))
+                .GroupBy(item => item.serviceId)
+                .Select(group => group.OrderBy(item => item.endDate).First())
+                .ToList();
+
             return Json(new {
                 success = true,
-                packageId = activePp.PackageId,
-                packageName = activePp.ServicePackage?.Name,
-                serviceIds = activePp.ServicePackage?.ServicePackageServices?
-                    .Select(servicePackageService => servicePackageService.ServiceId)
-                    .ToArray() ?? Array.Empty<int>(),
-                serviceTypes = activePp.ServicePackage?.ServicePackageServices?
-                    .Where(servicePackageService => servicePackageService.Service != null)
-                    .Select(servicePackageService => new
-                    {
-                        serviceId = servicePackageService.ServiceId,
-                        serviceType = servicePackageService.Service!.ServiceType
-                    })
-                    .ToArray()
+                packages = activePackages.Select(pp => new
+                {
+                    petPackageId = pp.Id,
+                    packageId = pp.PackageId,
+                    packageName = pp.ServicePackage?.Name,
+                    endDate = pp.EndDate.ToString("dd/MM/yyyy"),
+                    endDateValue = pp.EndDate.ToString("yyyy-MM-dd"),
+                    startDateValue = pp.StartDate.ToString("yyyy-MM-dd"),
+                    totalUses = pp.TotalUses,
+                    usedUses = pp.UsedUses,
+                    remainingUses = pp.TotalUses.HasValue ? Math.Max(0, pp.TotalUses.Value - pp.UsedUses) : (int?)null,
+                    canUse = !pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value,
+                    serviceIds = pp.ServicePackage?.ServicePackageServices.Select(item => item.ServiceId).ToArray() ?? Array.Empty<int>()
+                }),
+                serviceCoverage = serviceCoverage.Select(item => new
+                {
+                    item.serviceId,
+                    item.petPackageId,
+                    item.packageName,
+                    endDate = item.endDate.ToString("dd/MM/yyyy")
+                })
             });
         }
 
@@ -833,8 +853,11 @@ namespace PetManagementSystem.Controllers
                 ownerName = pp.Pet?.User?.FullName ?? pp.Pet?.User?.Username ?? "N/A",
                 packageName = pp.ServicePackage?.Name ?? "N/A",
                 status = statusText,
+                purchasedAt = (pp.PurchasedAt ?? pp.StartDate).ToString("dd/MM/yyyy"),
                 startDate = pp.StartDate.ToString("dd/MM/yyyy"),
                 endDate = pp.EndDate.ToString("dd/MM/yyyy"),
+                usedUses = pp.UsedUses,
+                totalUses = pp.TotalUses,
                 services = services
             });
         }
@@ -924,7 +947,9 @@ namespace PetManagementSystem.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ChangeAppointmentStatus(int id, byte status)
         {
-            var appt = await context.Appointments.FindAsync(id);
+            var appt = await context.Appointments
+                .Include(appointment => appointment.AppointmentServices)
+                .FirstOrDefaultAsync(appointment => appointment.Id == id);
             if (appt == null)
             {
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
@@ -984,9 +1009,24 @@ namespace PetManagementSystem.Controllers
                 return RedirectToAction(nameof(Appointments));
             }
 
+            await using var appointmentStatusTransaction = await context.Database.BeginTransactionAsync();
+            if (status == AppointmentStatus.Cancelled)
+            {
+                foreach (var petPackageId in appt.AppointmentServices
+                             .Where(service => service.PetPackageId.HasValue)
+                             .Select(service => service.PetPackageId!.Value)
+                             .Distinct())
+                {
+                    await context.PetPackages
+                        .Where(package => package.Id == petPackageId && package.UsedUses > 0)
+                        .ExecuteUpdateAsync(update => update.SetProperty(package => package.UsedUses, package => package.UsedUses - 1));
+                }
+            }
+
             appt.Status = status;
             await context.SaveChangesAsync();
-            await emailService.SendAppointmentStatusChangedAsync(appt.Id);
+            await appointmentStatusTransaction.CommitAsync();
+        await emailService.SendAppointmentStatusChangedAsync(appt.Id);
 
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
@@ -1006,39 +1046,30 @@ namespace PetManagementSystem.Controllers
         public async Task<IActionResult> SaveAppointment(Appointment model, int? ServicePackageId, List<int>? serviceIds)
         {
             serviceIds ??= new List<int>();
-            var packageServiceIds = new HashSet<int>();
-
-            if (ServicePackageId is > 0)
+            var existingAppointment = model.Id > 0
+                ? await context.Appointments.Include(appointment => appointment.AppointmentServices)
+                    .FirstOrDefaultAsync(appointment => appointment.Id == model.Id)
+                : null;
+            if (model.Id > 0 && (existingAppointment is null
+                || existingAppointment.Status is AppointmentStatus.Completed or AppointmentStatus.Cancelled))
             {
-                var activePetPackage = await context.PetPackages
-                    .Include(pp => pp.ServicePackage)
-                        .ThenInclude(package => package!.ServicePackageServices)
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(pp =>
-                        pp.PetId == model.PetId &&
-                        pp.PackageId == ServicePackageId.Value &&
-                        pp.Status == 1 &&
-                        pp.EndDate >= DateTime.Today);
-
-                if (activePetPackage == null)
-                {
-                    const string errorMessage = "Gói dịch vụ không còn hiệu lực hoặc không thuộc thú cưng đã chọn.";
-                    if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
-                    {
-                        return Json(new { success = false, message = errorMessage });
-                    }
-
-                    ModelState.AddModelError("PackageId", errorMessage);
-                }
-                else
-                {
-                    var includedIds = activePetPackage.ServicePackage?.ServicePackageServices
-                        .Select(servicePackageService => servicePackageService.ServiceId).ToList() ?? new List<int>();
-                    packageServiceIds.UnionWith(includedIds);
-                    serviceIds.AddRange(includedIds);
-                    serviceIds = serviceIds.Distinct().ToList();
-                }
+                return Json(new { success = false, message = "Không thể sửa lịch đã hoàn thành, đã hủy hoặc không tồn tại." });
             }
+
+            var previouslyReservedPackageIds = existingAppointment?.AppointmentServices
+                .Where(service => service.PetPackageId.HasValue)
+                .Select(service => service.PetPackageId!.Value)
+                .ToHashSet() ?? new HashSet<int>();
+
+            var activePetPackages = await context.PetPackages
+                .Include(package => package.ServicePackage).ThenInclude(package => package!.ServicePackageServices)
+                .AsNoTracking()
+                .Where(package => package.PetId == model.PetId && package.Status == 1
+                    && package.StartDate <= model.AppointmentDate.Date && package.EndDate >= model.AppointmentDate.Date
+                    && (package.TotalUses == null || package.UsedUses < package.TotalUses
+                        || previouslyReservedPackageIds.Contains(package.Id)))
+                .OrderBy(package => package.EndDate).ThenBy(package => package.StartDate).ThenBy(package => package.Id)
+                .ToListAsync();
 
             serviceIds = serviceIds.Distinct().ToList();
             if (serviceIds.Count == 0)
@@ -1062,6 +1093,20 @@ namespace PetManagementSystem.Controllers
                     return Json(new { success = false, message = errorMessage });
                 }
                 ModelState.AddModelError("serviceIds", errorMessage);
+            }
+
+            var packageByService = new Dictionary<int, int>();
+            var selectedPackage = activePetPackages
+                .Where(package => package.ServicePackage?.ServicePackageServices.Any(item => serviceIds.Contains(item.ServiceId)) == true)
+                .OrderBy(package => package.EndDate).ThenBy(package => package.StartDate).ThenBy(package => package.Id)
+                .FirstOrDefault();
+            if (selectedPackage is not null)
+            {
+                foreach (var service in selectedServices.Where(service => selectedPackage.ServicePackage!.ServicePackageServices
+                             .Any(item => item.ServiceId == service.Id)))
+                {
+                    packageByService[service.Id] = selectedPackage.Id;
+                }
             }
 
             var needsVet = AppointmentServiceRules.RequiresVet(selectedServices);
@@ -1142,47 +1187,64 @@ namespace PetManagementSystem.Controllers
                 model.UserId = pet.UserId;
             }
 
-            if (model.Id == 0)
+            await using var usageTransaction = await context.Database.BeginTransactionAsync();
+            if (existingAppointment is not null)
+            {
+                foreach (var petPackageId in previouslyReservedPackageIds)
+                {
+                    await context.PetPackages
+                        .Where(package => package.Id == petPackageId && package.UsedUses > 0)
+                        .ExecuteUpdateAsync(update => update.SetProperty(package => package.UsedUses, package => package.UsedUses - 1));
+                }
+
+                existingAppointment.PetId = model.PetId;
+                existingAppointment.UserId = model.UserId;
+                existingAppointment.VetId = model.VetId;
+                existingAppointment.AppointmentDate = model.AppointmentDate;
+                existingAppointment.AppointmentTime = model.AppointmentTime;
+                existingAppointment.DurationMinutes = model.DurationMinutes;
+                existingAppointment.Reason = model.Reason;
+                context.AppointmentServices.RemoveRange(existingAppointment.AppointmentServices);
+                await context.SaveChangesAsync();
+            }
+            else
             {
                 model.Status = AppointmentStatus.Pending;
                 context.Appointments.Add(model);
                 await context.SaveChangesAsync();
-                TempData["Success"] = "Tạo lịch hẹn thành công!";
             }
-            else
+
+            var appointmentId = existingAppointment?.Id ?? model.Id;
+            foreach (var petPackageId in packageByService.Values.Distinct())
             {
-                var existing = await context.Appointments
-                    .Include(a => a.AppointmentServices)
-                    .FirstOrDefaultAsync(a => a.Id == model.Id);
-
-                if (existing != null)
+                var reserved = await context.PetPackages
+                    .Where(package => package.Id == petPackageId && package.PetId == model.PetId
+                        && package.Status == 1 && package.StartDate <= model.AppointmentDate.Date && package.EndDate >= model.AppointmentDate.Date
+                        && (package.TotalUses == null || package.UsedUses < package.TotalUses))
+                    .ExecuteUpdateAsync(update => update.SetProperty(package => package.UsedUses, package => package.UsedUses + 1));
+                if (reserved != 1)
                 {
-                    existing.PetId = model.PetId;
-                    existing.UserId = model.UserId;
-                    existing.VetId = model.VetId;
-                    existing.AppointmentDate = model.AppointmentDate;
-                    existing.AppointmentTime = model.AppointmentTime;
-                    existing.DurationMinutes = model.DurationMinutes;
-                    existing.Reason = model.Reason;
-
-                    context.AppointmentServices.RemoveRange(existing.AppointmentServices);
-                    await context.SaveChangesAsync();
-                    TempData["Success"] = "Cập nhật lịch hẹn thành công!";
+                    await usageTransaction.RollbackAsync();
+                    return Json(new { success = false, message = "Một Combo vừa hết lượt hoặc hết hạn. Tải lại danh sách rồi thử lại." });
                 }
             }
 
-            foreach (var sId in serviceIds)
+            var selectedServiceMap = selectedServices.ToDictionary(service => service.Id);
+            foreach (var serviceId in serviceIds)
             {
-                var srv = await context.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sId);
-                decimal price = srv?.Price ?? 0;
+                var service = selectedServiceMap[serviceId];
+                packageByService.TryGetValue(serviceId, out var petPackageId);
                 context.AppointmentServices.Add(new AppointmentService
                 {
-                    AppointmentId = model.Id,
-                    ServiceId = sId,
-                    PriceAtBooking = packageServiceIds.Contains(sId) ? 0 : price
+                    AppointmentId = appointmentId,
+                    ServiceId = serviceId,
+                    PetPackageId = petPackageId > 0 ? petPackageId : null,
+                    PriceAtBooking = petPackageId > 0 ? 0 : service.Price
                 });
             }
             await context.SaveChangesAsync();
+            await usageTransaction.CommitAsync();
+            TempData["Success"] = existingAppointment is null ? "Tạo lịch hẹn thành công!" : "Cập nhật lịch hẹn thành công!";
 
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
@@ -1212,14 +1274,6 @@ namespace PetManagementSystem.Controllers
                 return Json(new { success = false });
             }
 
-            int? packageId = null;
-            var activePp = await context.PetPackages.AsNoTracking()
-                .FirstOrDefaultAsync(pp => pp.PetId == appt.PetId && pp.Status == 1 && pp.EndDate >= DateTime.Today);
-            if (activePp != null)
-            {
-                packageId = activePp.PackageId;
-            }
-
             var serviceIds = appt.AppointmentServices.Select(asv => asv.ServiceId).ToList();
 
             return Json(new {
@@ -1231,7 +1285,6 @@ namespace PetManagementSystem.Controllers
                 appointmentTime = appt.AppointmentTime.ToString(@"hh\:mm"),
                 reason = appt.Reason,
                 status = appt.Status,
-                packageId = packageId,
                 serviceIds = serviceIds
             });
         }
