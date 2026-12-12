@@ -32,6 +32,9 @@ public class OrderItemRowViewModel
     public string CustomerName { get; set; } = string.Empty;
     public string OrderStatus { get; set; } = string.Empty;
     public int? ProductId { get; set; }
+    public int? ServicePackageId { get; set; }
+    public bool EntitlementVerified { get; set; }
+    public string? EntitlementVerificationNote { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public string? Unit { get; set; }
     public int Quantity { get; set; }

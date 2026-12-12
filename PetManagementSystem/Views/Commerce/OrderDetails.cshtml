@@ -42,6 +42,18 @@
         {
             <div class="alert alert-danger">@error</div>
         }
+        @if (User.IsInRole("admin") && (ViewBag.HasPendingComboActivation == true || Model.InvoiceId is null) && Model.TotalAmount > 0 && Model.PaidAmount >= Model.TotalAmount && Model.Status != OrderStatuses.Cancelled)
+        {
+            <div class="alert alert-warning">
+                @if (ViewBag.HasPendingComboActivation == true) { <span>Combo của đơn chưa được cấp. Kiểm tra các đối chiếu và gói đang hoạt động. </span> }
+                @if (Model.InvoiceId is null) { <span>Đơn đã thanh toán nhưng chưa có hóa đơn. </span> }
+                <form asp-controller="Admin" asp-action="RetryComboActivation" method="post" class="mt-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="orderId" value="@Model.Id" />
+                    <button class="btn btn-sm btn-warning" type="submit">Kiểm tra và thử lại</button>
+                </form>
+            </div>
+        }
 
         <dl class="row">
             <dt class="col-sm-2">Khách hàng</dt>
@@ -101,6 +113,33 @@
                 </tbody>
             </table>
         </div>
+
+        @foreach (var candidate in (ViewBag.LegacyPurchaseCandidates as IEnumerable<PetManagementSystem.ViewModels.Commerce.LegacyPurchaseCandidateViewModel> ?? Enumerable.Empty<PetManagementSystem.ViewModels.Commerce.LegacyPurchaseCandidateViewModel>()))
+        {
+            <div class="card border-warning mb-3">
+                <div class="card-body">
+                    <h6 class="fw-semibold">Đơn hàng có thể trùng gói cũ #@candidate.PetPackageId</h6>
+                    <p class="small">Dòng đơn #@candidate.OrderItemId · @candidate.PetName · hiệu lực @candidate.StartDate.ToString("dd/MM/yyyy") – @candidate.EndDate.ToString("dd/MM/yyyy"). Cần đối chiếu chứng từ trước khi cấp.</p>
+                    @if (User.IsInRole("admin"))
+                    {
+                        <form asp-controller="Admin" asp-action="ReviewLegacyPurchase" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="orderItemId" value="@candidate.OrderItemId" />
+                            <input type="hidden" name="petPackageId" value="@candidate.PetPackageId" />
+                            <label class="form-label">Kết quả đối chiếu</label>
+                            <select class="form-select mb-2" name="samePurchase" required>
+                                <option value="">Chọn theo chứng từ</option>
+                                <option value="true">Cùng một lượt mua: liên kết gói cũ với đơn</option>
+                                <option value="false">Hai lượt mua khác nhau</option>
+                            </select>
+                            <label class="form-label">Nguồn bằng chứng</label>
+                            <textarea class="form-control mb-2" name="evidenceNote" maxlength="1000" required></textarea>
+                            <button type="submit" class="btn btn-warning">Lưu đối chiếu</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        }
 
         <h6>Lịch sử thanh toán</h6>
         <div class="table-responsive">

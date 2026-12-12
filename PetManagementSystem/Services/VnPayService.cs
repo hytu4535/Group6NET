@@ -106,7 +106,7 @@ public class VnPayService(
             return ServiceResult<string>.Fail("Cổng thanh toán VNPay chưa được cấu hình");
         }
 
-        var order = await db.Orders.Include(o => o.Payments)
+        var order = await db.Orders.Include(o => o.Payments).Include(o => o.Items)
             .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
         if (order is null)
         {
@@ -307,7 +307,7 @@ public class VnPayService(
         var newStatus = success ? PaymentStatuses.Completed : PaymentStatuses.Failed;
 
         // Chuyển trạng thái nguyên tử: chỉ một callback giành được giao dịch pending.
-        await using var transaction = await db.Database.BeginTransactionAsync();
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var affected = await db.Payments
             .Where(p => p.Id == payment.Id && p.Status == PaymentStatuses.Pending)
             .ExecuteUpdateAsync(s => s
@@ -323,7 +323,13 @@ public class VnPayService(
         payment.PaymentDate = DateTime.Now;
         if (success)
         {
-            await billingService.EnsurePaidOrderFinalizedAsync(payment.OrderId);
+            var finalized = await billingService.EnsurePaidOrderFinalizedAsync(payment.OrderId);
+            var paidOrder = await db.Orders.Include(order => order.Items)
+                .FirstOrDefaultAsync(order => order.Id == payment.OrderId);
+            if (!finalized && paidOrder?.Items.Any(item => item.ServicePackageId.HasValue) == true)
+            {
+                result.Message = "Tiền đã được nhận, nhưng quyền lợi Combo hoặc hóa đơn đang chờ Admin kiểm tra.";
+            }
         }
 
         await transaction.CommitAsync();

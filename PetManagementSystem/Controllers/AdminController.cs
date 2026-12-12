@@ -25,7 +25,8 @@ namespace PetManagementSystem.Controllers
       ILogger<AdminController> logger,
       IEmailService emailService,
       AppointmentLifecycleService appointmentLifecycle,
-      IAuthorizationService authorizationService) : Controller
+      IAuthorizationService authorizationService,
+      IOrderBillingService orderBillingService) : Controller
 
     {
         private const long MaximumAvatarRequestBytes =
@@ -410,7 +411,10 @@ namespace PetManagementSystem.Controllers
             byte? serviceType)
         {
             SetNav("Quản lý Dịch vụ", "Services", "ServiceMedical");
-            var query = context.Services.AsNoTracking().AsQueryable();
+            var query = context.Services
+                .Include(service => service.AvailabilityChanges).ThenInclude(change => change.ChangedBy)
+                .AsNoTracking()
+                .AsQueryable();
             if (!string.IsNullOrWhiteSpace(search))
             {
                 var keyword = search.Trim();
@@ -436,7 +440,9 @@ namespace PetManagementSystem.Controllers
             }
             if (status.HasValue)
             {
-                query = query.Where(service => service.Status == status.Value);
+                query = status.Value == 2
+                    ? query.Where(service => service.IsUnavailable)
+                    : query.Where(service => service.Status == status.Value && !service.IsUnavailable);
             }
             if (serviceType.HasValue)
             {
@@ -458,6 +464,11 @@ namespace PetManagementSystem.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> SaveService(Service model, List<int>? selectedServiceIds)
         {
+            if (model.Status > 2)
+                ModelState.AddModelError(nameof(model.Status), "Trạng thái dịch vụ không hợp lệ.");
+            if (model.Status == 2 && (string.IsNullOrWhiteSpace(model.UnavailableReason) || model.UnavailableReason.Trim().Length > 1000))
+                ModelState.AddModelError(nameof(model.UnavailableReason), "Vui lòng nhập lý do tạm ngừng, tối đa 1.000 ký tự.");
+
             if (!ModelState.IsValid)
             {
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
@@ -471,26 +482,46 @@ namespace PetManagementSystem.Controllers
                 return View("Services", services);
             }
 
+            var temporarilyUnavailable = model.Status == 2;
+            var service = model.Id == 0 ? new Service() : await context.Services.FindAsync(model.Id);
+            if (service is null) return NotFound();
+
+            var availabilityChanged = service.IsUnavailable != temporarilyUnavailable;
+            var reasonChanged = temporarilyUnavailable && service.UnavailableReason != model.UnavailableReason?.Trim();
+            var actorId = User.GetUserId();
+            if ((availabilityChanged || reasonChanged) && actorId is null) return Forbid();
+
+            service.Name = model.Name;
+            service.Description = model.Description;
+            service.Price = model.Price;
+            service.DurationMinutes = model.DurationMinutes;
+            service.ServiceType = model.ServiceType;
+            if (!temporarilyUnavailable)
+                service.Status = model.Status;
+
+            if (availabilityChanged || reasonChanged)
+            {
+                service.IsUnavailable = temporarilyUnavailable;
+                service.UnavailableReason = temporarilyUnavailable ? model.UnavailableReason!.Trim() : null;
+                service.UnavailableAt = temporarilyUnavailable ? DateTime.Now : null;
+                service.UnavailableByUserId = temporarilyUnavailable ? actorId : null;
+                service.AvailabilityChanges.Add(new ServiceAvailabilityChange
+                {
+                    IsUnavailable = temporarilyUnavailable,
+                    Reason = temporarilyUnavailable ? service.UnavailableReason : "Dịch vụ được xác nhận có thể cung cấp trở lại.",
+                    ChangedAt = DateTime.Now,
+                    ChangedByUserId = actorId!.Value
+                });
+            }
+
             if (model.Id == 0)
             {
-                model.CreatedAt = DateTime.UtcNow;
-                context.Services.Add(model);
+                service.CreatedAt = DateTime.UtcNow;
+                context.Services.Add(service);
                 TempData["Success"] = "Thêm dịch vụ thành công!";
             }
             else
-            {
-                var existing = await context.Services.FindAsync(model.Id);
-                if (existing != null)
-                {
-                    existing.Name = model.Name;
-                    existing.Description = model.Description;
-                    existing.Price = model.Price;
-                    existing.DurationMinutes = model.DurationMinutes;
-                    existing.ServiceType = model.ServiceType;
-                    existing.Status = model.Status;
-                    TempData["Success"] = "Cập nhật dịch vụ thành công!";
-                }
-            }
+                TempData["Success"] = "Cập nhật dịch vụ thành công!";
             await context.SaveChangesAsync();
             return RedirectToAction(nameof(Services));
         }
@@ -511,14 +542,103 @@ namespace PetManagementSystem.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteService(int id)
         {
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             var service = await context.Services.FindAsync(id);
             if (service != null)
             {
-                context.Services.Remove(service);
+                var hasHistory = await context.AppointmentServices.AnyAsync(item => item.ServiceId == id)
+                    || await context.OrderItems.AnyAsync(item => item.ServiceId == id)
+                    || await context.ServicePackageServices.AnyAsync(item => item.ServiceId == id)
+                    || await context.ServiceAvailabilityChanges.AnyAsync(item => item.ServiceId == id);
+                var petSnapshots = await context.PetPackages
+                    .Select(item => new { item.EntitlementStatus, item.EntitlementSnapshotJson })
+                    .ToListAsync();
+                var orderSnapshots = await context.OrderItems.Where(item => item.ServicePackageId != null)
+                    .Select(item => item.EntitlementSnapshotJson)
+                    .ToListAsync();
+                hasHistory |= petSnapshots.Any(item =>
+                {
+                    var snapshot = PackageEntitlementSnapshots.Deserialize(item.EntitlementSnapshotJson);
+                    return item.EntitlementStatus != 1 || snapshot?.Services is null
+                        || snapshot.Services.Any(benefit => benefit.ServiceId == id);
+                }) || orderSnapshots.Any(json =>
+                {
+                    var snapshot = PackageEntitlementSnapshots.Deserialize(json);
+                    return snapshot?.Services is null || snapshot.Services.Any(benefit => benefit.ServiceId == id);
+                });
+                if (hasHistory)
+                {
+                    service.Status = 0;
+                    TempData["Success"] = "Dịch vụ có dữ liệu liên quan hoặc quyền lợi chưa thể xác minh nên được ngừng bán, không xóa vật lý.";
+                }
+                else
+                {
+                    context.Services.Remove(service);
+                    TempData["Success"] = "Xóa dịch vụ thành công!";
+                }
                 await context.SaveChangesAsync();
-                TempData["Success"] = "Xóa dịch vụ thành công!";
             }
+            await transaction.CommitAsync();
             return RedirectToAction(nameof(Services));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetServiceUnavailable(int id, bool unavailable, string? reason)
+        {
+            var service = await context.Services.FirstOrDefaultAsync(item => item.Id == id);
+            if (service is null) return NotFound();
+            if (unavailable && string.IsNullOrWhiteSpace(reason))
+            {
+                TempData["Error"] = "Nhập lý do dịch vụ không thể cung cấp.";
+                return RedirectToAction(nameof(Services));
+            }
+
+            var actorId = User.GetUserId();
+            if (actorId is null) return Forbid();
+            service.IsUnavailable = unavailable;
+            service.UnavailableReason = unavailable ? reason!.Trim() : null;
+            service.UnavailableAt = unavailable ? DateTime.Now : null;
+            service.UnavailableByUserId = unavailable ? actorId : null;
+            context.ServiceAvailabilityChanges.Add(new ServiceAvailabilityChange
+            {
+                ServiceId = id,
+                IsUnavailable = unavailable,
+                Reason = unavailable ? reason!.Trim() : "Dịch vụ được xác nhận có thể cung cấp trở lại.",
+                ChangedAt = DateTime.Now,
+                ChangedByUserId = actorId.Value
+            });
+            await context.SaveChangesAsync();
+            TempData["Success"] = unavailable
+                ? "Đã đánh dấu dịch vụ không thể cung cấp. Quyền lợi Combo cũ được giữ nguyên."
+                : "Đã xác nhận dịch vụ có thể cung cấp trở lại.";
+            return RedirectToAction(nameof(Services));
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> GetAffectedPetPackages(int serviceId)
+        {
+            var service = await context.Services.AsNoTracking().FirstOrDefaultAsync(item => item.Id == serviceId);
+            if (service is null) return NotFound();
+            if (!service.IsUnavailable) return BadRequest(new { message = "Dịch vụ chưa được đánh dấu không thể cung cấp." });
+
+            var candidates = await context.PetPackages.AsNoTracking()
+                .Include(package => package.Pet).ThenInclude(pet => pet!.User)
+                .Include(package => package.ServicePackage)
+                .Where(package => package.Status == 1 && package.EndDate >= DateTime.Today
+                    && package.ServicePackage != null
+                    && package.ServicePackage.ServicePackageServices.Any(mapping => mapping.ServiceId == serviceId))
+                .ToListAsync();
+            var affected = candidates.Select(package => new
+                {
+                    petPackageId = package.Id,
+                    petName = package.Pet?.Name ?? "N/A",
+                    ownerName = package.Pet?.User?.FullName ?? package.Pet?.User?.Username ?? "N/A",
+                    packageName = package.ServicePackage!.Name,
+                    package.StartDate,
+                    package.EndDate
+                }).ToList();
+            return Json(new { service = service.Name, affected });
         }
 
         public async Task<IActionResult> ServicePackages()
@@ -530,7 +650,8 @@ namespace PetManagementSystem.Controllers
                 .AsNoTracking()
                 .ToListAsync();
 
-            ViewBag.AllServices = await context.Services.AsNoTracking().ToListAsync();
+            ViewBag.AllServices = await context.Services.Where(service => service.Status == 1 && !service.IsUnavailable)
+                .AsNoTracking().ToListAsync();
             return View(packages);
         }
 
@@ -539,6 +660,7 @@ namespace PetManagementSystem.Controllers
         public async Task<IActionResult> SaveServicePackage(ServicePackage model, List<int>? serviceIds)
         {
             serviceIds ??= new List<int>();
+            serviceIds = serviceIds.Distinct().ToList();
 
             if (!ModelState.IsValid)
             {
@@ -552,14 +674,31 @@ namespace PetManagementSystem.Controllers
                         .ThenInclude(sps => sps.Service)
                     .AsNoTracking()
                     .ToListAsync();
-                ViewBag.AllServices = await context.Services.AsNoTracking().ToListAsync();
+                ViewBag.AllServices = await context.Services.Where(service => service.Status == 1 && !service.IsUnavailable)
+                    .AsNoTracking().ToListAsync();
                 ViewBag.ShowModal = "packageModal";
                 return View("ServicePackages", packages);
             }
 
+            if (model.Status == 1 && serviceIds.Count == 0)
+            {
+                ModelState.AddModelError(nameof(serviceIds), "Combo phải có ít nhất một dịch vụ đang hoạt động.");
+                return SaveServicePackageValidationFailure();
+            }
+
+            var selectedServiceCount = await context.Services.CountAsync(service => serviceIds.Contains(service.Id)
+                && service.Status == 1 && !service.IsUnavailable);
+            if (selectedServiceCount != serviceIds.Count)
+            {
+                ModelState.AddModelError(nameof(serviceIds), "Combo chỉ được chứa dịch vụ đang hoạt động và có thể cung cấp.");
+                return SaveServicePackageValidationFailure();
+            }
+
+            await using var transaction = await context.Database.BeginTransactionAsync();
             if (model.Id == 0)
             {
                 model.CreatedAt = DateTime.UtcNow;
+                model.UsageLimit = null;
                 context.ServicePackages.Add(model);
                 await context.SaveChangesAsync();
 
@@ -586,7 +725,6 @@ namespace PetManagementSystem.Controllers
                     existing.Price = model.Price;
                     existing.DurationMinutes = model.DurationMinutes;
                     existing.ValidityDays = model.ValidityDays;
-                    existing.UsageLimit = model.UsageLimit;
                     existing.Status = model.Status;
 
                     // Update mapping
@@ -605,7 +743,21 @@ namespace PetManagementSystem.Controllers
             }
 
             await context.SaveChangesAsync();
+            await transaction.CommitAsync();
             return RedirectToAction(nameof(ServicePackages));
+
+            IActionResult SaveServicePackageValidationFailure()
+            {
+                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                {
+                    return BadRequest(new { errors = ModelState.Where(pair => pair.Value?.Errors.Count > 0)
+                        .ToDictionary(pair => pair.Key, pair => pair.Value!.Errors.Select(error => error.ErrorMessage).ToArray()) });
+                }
+
+                TempData["Error"] = ModelState.Values.SelectMany(value => value.Errors)
+                    .Select(error => error.ErrorMessage).FirstOrDefault() ?? "Dữ liệu Combo không hợp lệ.";
+                return RedirectToAction(nameof(ServicePackages));
+            }
         }
 
         [HttpPost]
@@ -627,9 +779,19 @@ namespace PetManagementSystem.Controllers
             var package = await context.ServicePackages.FindAsync(id);
             if (package != null)
             {
-                context.ServicePackages.Remove(package);
+                var hasSales = await context.PetPackages.AnyAsync(item => item.PackageId == id)
+                    || await context.OrderItems.AnyAsync(item => item.ServicePackageId == id);
+                if (hasSales)
+                {
+                    package.Status = 0;
+                    TempData["Success"] = "Combo đã phát sinh giao dịch nên được chuyển sang ngừng bán, không xóa vật lý.";
+                }
+                else
+                {
+                    context.ServicePackages.Remove(package);
+                    TempData["Success"] = "Xóa gói dịch vụ thành công!";
+                }
                 await context.SaveChangesAsync();
-                TempData["Success"] = "Xóa gói dịch vụ thành công!";
             }
             return RedirectToAction(nameof(ServicePackages));
         }
@@ -685,7 +847,6 @@ namespace PetManagementSystem.Controllers
                 {
                     return BadRequest(new { success = false, message });
                 }
-
                 TempData["Error"] = message;
                 return RedirectToAction(nameof(PetPackages));
             }
@@ -710,23 +871,41 @@ namespace PetManagementSystem.Controllers
                 ViewBag.AvailablePets = ViewBag.Pets;
                 ViewBag.ActivePetIds = activePetIds;
                 ViewBag.ServicePackages = await context.ServicePackages.AsNoTracking().ToListAsync();
+                ViewBag.AllServices = await context.Services.AsNoTracking().OrderBy(service => service.Name).ToListAsync();
                 ViewBag.ShowModal = "petPackageModal";
                 return View("PetPackages", petPackages);
             }
 
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             PetPackage? existing = null;
+            ServicePackage? selectedServicePackage = null;
             if (model.Id == 0)
             {
-                var package = await context.ServicePackages.AsNoTracking()
+                selectedServicePackage = await context.ServicePackages
+                    .Include(package => package.ServicePackageServices).ThenInclude(mapping => mapping.Service)
+                    .AsNoTracking()
                     .FirstOrDefaultAsync(item => item.Id == model.PackageId);
-                if (package is null)
+                if (selectedServicePackage is null || selectedServicePackage.Status != 1
+                    || selectedServicePackage.ServicePackageServices.Count == 0
+                    || selectedServicePackage.ServicePackageServices.Any(mapping =>
+                        mapping.Service is not { Status: 1, IsUnavailable: false }))
                 {
-                    return SaveFailure("Gói dịch vụ không tồn tại.");
+                    return SaveFailure("Chỉ có thể cấp Combo đang hoạt động và có đầy đủ dịch vụ khả dụng.");
                 }
 
-                model.PurchasedAt ??= DateTime.Now;
-                model.TotalUses = package.UsageLimit;
+                model.PurchasedAt = null;
+                model.VerifiedPurchaseDate = null;
+                model.OrderItemId = null;
+                model.TotalUses = selectedServicePackage.UsageLimit;
                 model.UsedUses = 0;
+                model.EntitlementSnapshotJson = PackageEntitlementSnapshots.Serialize(
+                    PackageEntitlementSnapshots.Create(selectedServicePackage,
+                        selectedServicePackage.ServicePackageServices.Select(mapping => mapping.Service!),
+                        DateTime.Now));
+                model.EntitlementStatus = 1;
+                model.EntitlementVerifiedAt = DateTime.Now;
+                model.EntitlementVerifiedByUserId = User.GetUserId();
+                model.EntitlementVerificationNote = "Snapshot được chụp khi Admin cấp Combo.";
             }
             else
             {
@@ -736,10 +915,14 @@ namespace PetManagementSystem.Controllers
                     return NotFound();
                 }
 
-                if (existing.UsedUses > 0
-                    && (existing.PetId != model.PetId || existing.PackageId != model.PackageId))
+                if (existing.PetId != model.PetId || existing.PackageId != model.PackageId)
                 {
-                    return SaveFailure("Không thể đổi thú cưng hoặc loại Combo vì gói này đã có lượt sử dụng.");
+                    return SaveFailure("Không thể đổi thú cưng hoặc Combo của bản ghi quyền lợi đã cấp.");
+                }
+
+                if (existing.StartDate.Date != model.StartDate.Date || existing.EndDate.Date != model.EndDate.Date)
+                {
+                    return SaveFailure("Không thể thay đổi thời hạn của gói dịch vụ đã cấp.");
                 }
 
                 model.TotalUses = existing.TotalUses;
@@ -747,8 +930,7 @@ namespace PetManagementSystem.Controllers
             }
 
             var candidateIsActive = model.Status == 1
-                && model.EndDate.Date >= DateTime.Today
-                && (model.TotalUses is null || model.UsedUses < model.TotalUses);
+                && model.EndDate.Date >= DateTime.Today;
             if (candidateIsActive && await petPackageRules.HasActiveSamePackageAsync(
                     model.PetId,
                     model.PackageId,
@@ -764,20 +946,343 @@ namespace PetManagementSystem.Controllers
             }
             else
             {
-                existing.PetId = model.PetId;
-                existing.PackageId = model.PackageId;
-                existing.StartDate = model.StartDate;
-                existing.EndDate = model.EndDate;
                 existing.Status = model.Status;
                 TempData["Success"] = "Cập nhật gói dịch vụ thú cưng thành công!";
             }
 
             await context.SaveChangesAsync();
+            await transaction.CommitAsync();
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
                 return Json(new { success = true, message = TempData["Success"]?.ToString() });
             }
             return RedirectToAction(nameof(PetPackages));
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> VerifyLegacyPetPackage(int id, List<int>? serviceIds, string? evidenceNote,
+            bool confirmedExistingTerms, DateTime? expectedStartDate, DateTime? expectedEndDate,
+            int? expectedTotalUses, int? expectedUsedUses, string? usageType, int? verifiedTotalUses,
+            int? verifiedUsedUses, DateTime? verifiedPurchaseDate, Dictionary<int, string>? serviceNames,
+            Dictionary<int, byte>? serviceTypes, Dictionary<int, int>? serviceDurations)
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var package = await context.PetPackages.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id);
+            if (package is null) return NotFound();
+            if (package.EntitlementStatus == 1 && package.EntitlementSnapshotJson is not null)
+                return BadRequest(new { success = false, message = "Gói đã có snapshot đã xác minh; không thể ghi đè." });
+            serviceIds = serviceIds?.Distinct().ToList() ?? [];
+            if (serviceIds.Count == 0 || string.IsNullOrWhiteSpace(evidenceNote) || evidenceNote.Trim().Length > 1000 || !confirmedExistingTerms)
+                return BadRequest(new { success = false, message = "Chọn dịch vụ, ghi nguồn bằng chứng (tối đa 1000 ký tự) và xác nhận số lượt, thời hạn đang lưu." });
+            if (usageType is not ("finite" or "unlimited") || verifiedUsedUses is null or < 0
+                || usageType == "finite" && (verifiedTotalUses is null or <= 0 || verifiedUsedUses > verifiedTotalUses)
+                || verifiedPurchaseDate?.Date > DateTime.Today)
+                return BadRequest(new { success = false, message = "Nhập số lượt theo bằng chứng, chọn loại giới hạn và kiểm tra ngày mua." });
+            if (serviceIds.Any(serviceId => serviceNames is null || !serviceNames.TryGetValue(serviceId, out var name)
+                    || string.IsNullOrWhiteSpace(name) || name.Trim().Length > 255
+                    || serviceTypes is null || !serviceTypes.TryGetValue(serviceId, out var type)
+                    || type is not (ServiceTypes.Medical or ServiceTypes.Care)
+                    || serviceDurations is null || !serviceDurations.TryGetValue(serviceId, out var duration)
+                    || duration is < 1 or > 10000))
+                return BadRequest(new { success = false, message = "Nhập tên, loại và thời lượng theo bằng chứng cho từng dịch vụ đã chọn." });
+            if (expectedStartDate?.Date != package.StartDate.Date || expectedEndDate?.Date != package.EndDate.Date
+                || expectedTotalUses != package.TotalUses || expectedUsedUses != package.UsedUses)
+                return Conflict(new { success = false, message = "Số lượt hoặc thời hạn đã thay đổi. Vui lòng tải lại và kiểm tra." });
+
+            var services = await context.Services.Where(service => serviceIds.Contains(service.Id)).ToListAsync();
+            if (services.Count != serviceIds.Count)
+                return BadRequest(new { success = false, message = "Danh sách dịch vụ có dịch vụ không tồn tại." });
+            var actorId = User.GetUserId();
+            if (actorId is null) return Forbid();
+            var linkedOrderItem = package.OrderItemId is int orderItemId
+                ? await context.OrderItems.AsNoTracking().FirstOrDefaultAsync(item => item.Id == orderItemId)
+                : null;
+            var orderSnapshot = PackageEntitlementSnapshots.Deserialize(linkedOrderItem?.EntitlementSnapshotJson);
+            if (linkedOrderItem is not null && !string.IsNullOrWhiteSpace(linkedOrderItem.EntitlementSnapshotJson)
+                && (!PackageEntitlementSnapshots.IsComplete(orderSnapshot, package.PackageId, linkedOrderItem.Price)
+                    || orderSnapshot!.TotalUses != (usageType == "unlimited" ? null : verifiedTotalUses)
+                    || !orderSnapshot.Services.Select(service => service.ServiceId).ToHashSet().SetEquals(serviceIds)
+                    || orderSnapshot.Services.Any(service => service.Name != serviceNames![service.ServiceId].Trim()
+                        || service.ServiceType != serviceTypes![service.ServiceId]
+                        || service.DurationMinutes != serviceDurations![service.ServiceId])))
+                return Conflict(new { success = false, message = "Bằng chứng không khớp snapshot đơn hàng; cần kiểm tra riêng, không thể ghi đè." });
+
+            var snapshot = new PackageEntitlementSnapshot
+            {
+                PackageId = package.PackageId,
+                PackageName = $"Combo #{package.PackageId} (đã đối soát)",
+                PurchasePrice = linkedOrderItem?.Price,
+                ValidityDays = null,
+                TotalUses = usageType == "unlimited" ? null : verifiedTotalUses,
+                UsageType = usageType == "unlimited" ? PackageEntitlementSnapshots.Unlimited : null,
+                DurationMinutes = null,
+                CapturedAt = DateTime.Now,
+                IsReconciledFromEvidence = true,
+                Services = services.OrderBy(service => service.Id).Select(service => new PackageEntitlementServiceSnapshot
+                {
+                    ServiceId = service.Id,
+                    Name = serviceNames![service.Id].Trim(),
+                    ServiceType = serviceTypes![service.Id],
+                    DurationMinutes = serviceDurations![service.Id],
+                    Price = 0
+                }).ToList()
+            };
+            var snapshotJson = PackageEntitlementSnapshots.Serialize(snapshot);
+            var verifiedAt = DateTime.Now;
+            var updated = await context.PetPackages
+                .Where(item => item.Id == id && item.EntitlementStatus == package.EntitlementStatus
+                    && item.EntitlementSnapshotJson == package.EntitlementSnapshotJson
+                    && item.PetId == package.PetId && item.PackageId == package.PackageId
+                    && item.TotalUses == package.TotalUses && item.UsedUses == package.UsedUses
+                    && item.StartDate == package.StartDate && item.EndDate == package.EndDate)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(item => item.EntitlementSnapshotJson, snapshotJson)
+                    .SetProperty(item => item.EntitlementStatus, (byte)1)
+                    .SetProperty(item => item.TotalUses, usageType == "unlimited" ? null : verifiedTotalUses)
+                    .SetProperty(item => item.UsedUses, verifiedUsedUses.Value)
+                    .SetProperty(item => item.VerifiedPurchaseDate, verifiedPurchaseDate)
+                    .SetProperty(item => item.EntitlementVerificationNote, evidenceNote.Trim())
+                    .SetProperty(item => item.EntitlementVerifiedAt, verifiedAt)
+                    .SetProperty(item => item.EntitlementVerifiedByUserId, actorId.Value));
+            if (updated != 1)
+                return Conflict(new { success = false, message = "Gói đã thay đổi trong lúc đối soát. Vui lòng tải lại và kiểm tra." });
+            context.LegacyEntitlementVerifications.Add(new LegacyEntitlementVerification
+            {
+                PetPackageId = package.Id,
+                PreviousTotalUses = package.TotalUses,
+                PreviousUsedUses = package.UsedUses,
+                VerifiedTotalUses = usageType == "unlimited" ? null : verifiedTotalUses,
+                VerifiedUsedUses = verifiedUsedUses.Value,
+                VerifiedPurchaseDate = verifiedPurchaseDate,
+                EvidenceNote = evidenceNote.Trim(),
+                VerifiedByUserId = actorId.Value,
+                VerifiedAt = verifiedAt
+            });
+            await context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            TempData["Success"] = "Đã lưu quyền lợi theo bằng chứng và lưu vết số lượt trước khi đối soát.";
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return Json(new { success = true });
+            return RedirectToAction(nameof(PetPackages));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RecordPetPackageResolution(int petPackageId, int serviceId, string resolutionType, string details)
+        {
+            var validTypes = new[] { "replacement", "extension", "refund", "other" };
+            var actorId = User.GetUserId();
+            if (actorId is null) return Forbid();
+            var package = await context.PetPackages.AsNoTracking().FirstOrDefaultAsync(item => item.Id == petPackageId);
+            var validService = package is not null && await context.ServicePackageServices.AnyAsync(mapping =>
+                    mapping.PackageId == package.PackageId && mapping.ServiceId == serviceId)
+                && await context.Services.AnyAsync(service => service.Id == serviceId && service.IsUnavailable);
+            if (package is null || !validService || !validTypes.Contains(resolutionType)
+                || string.IsNullOrWhiteSpace(details))
+                return BadRequest(new { success = false, message = "Chỉ có thể lập phương án cho dịch vụ trong Combo hiện không thể cung cấp." });
+            if (await context.PetPackageEntitlementResolutions.AnyAsync(resolution => resolution.PetPackageId == petPackageId
+                && resolution.ServiceId == serviceId && resolution.Status < 3))
+                return BadRequest(new { success = false, message = "Đã có phương án đang chờ hoặc đã xác nhận cho dịch vụ này." });
+
+            context.PetPackageEntitlementResolutions.Add(new PetPackageEntitlementResolution
+            {
+                PetPackageId = petPackageId,
+                ServiceId = serviceId,
+                ResolutionType = resolutionType,
+                Details = details.Trim(),
+                Status = 0,
+                CreatedAt = DateTime.Now,
+                CreatedByUserId = actorId.Value
+            });
+            await context.SaveChangesAsync();
+            TempData["Success"] = "Đã ghi nhận phương án chờ khách hàng xác nhận.";
+            return RedirectToAction(nameof(PetPackages));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ConfirmPetPackageResolution(int id)
+        {
+            var resolution = await context.PetPackageEntitlementResolutions
+                .FirstOrDefaultAsync(item => item.Id == id && item.Status == 1);
+            if (resolution is null) return NotFound();
+            var actorId = User.GetUserId();
+            if (actorId is null) return Forbid();
+            resolution.Status = 2;
+            resolution.ConfirmedAt = DateTime.Now;
+            resolution.ConfirmedByUserId = actorId.Value;
+            await context.SaveChangesAsync();
+            TempData["Success"] = "Đã xác nhận phương án được khách đồng ý. Quyền lợi và lượt không bị tự động thay đổi.";
+            return RedirectToAction(nameof(PetPackages));
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RetryComboActivation(int orderId)
+        {
+            var finalized = await orderBillingService.EnsurePaidOrderFinalizedAsync(orderId);
+            TempData[finalized ? "Success" : "Error"] = finalized
+                ? "Đã kiểm tra quyền lợi và hóa đơn của đơn hàng."
+                : "Chưa hoàn tất. Kiểm tra thanh toán, quyền lợi, hóa đơn và các đối chiếu còn chờ trước khi thử lại.";
+            return RedirectToAction("OrderDetails", "Commerce", new { id = orderId });
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ReviewLegacyPurchase(int orderItemId, int petPackageId, bool? samePurchase, string? evidenceNote)
+        {
+            if (!samePurchase.HasValue || string.IsNullOrWhiteSpace(evidenceNote) || evidenceNote.Trim().Length > 1000)
+                return BadRequest("Cần chọn kết quả và ghi rõ bằng chứng đối chiếu (tối đa 1000 ký tự).");
+            var actorId = User.GetUserId();
+            if (actorId is null) return Forbid();
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var item = await context.OrderItems.Include(line => line.Order)
+                .FirstOrDefaultAsync(line => line.Id == orderItemId);
+            var package = await context.PetPackages.FirstOrDefaultAsync(candidate => candidate.Id == petPackageId);
+            if (item?.Order is null || item.Order.Status == OrderStatuses.Cancelled || package is null
+                || item.PetId != package.PetId || item.ServicePackageId != package.PackageId
+                || package.OrderItemId is not null
+                || await context.PetPackages.AnyAsync(linked => linked.OrderItemId == item.Id)
+                || await context.LegacyPurchaseReviews.AnyAsync(review => review.OrderItemId == item.Id && review.PetPackageId == package.Id))
+                return Conflict("Thông tin đã thay đổi hoặc không còn phù hợp để đối chiếu. Vui lòng tải lại.");
+
+            var orderSnapshot = PackageEntitlementSnapshots.Deserialize(item.EntitlementSnapshotJson);
+            var packageSnapshot = PackageEntitlementSnapshots.Deserialize(package.EntitlementSnapshotJson);
+            if (samePurchase.Value && package.EntitlementStatus == 1 && packageSnapshot is not null
+                && PackageEntitlementSnapshots.IsComplete(orderSnapshot, package.PackageId, item.Price)
+                && (orderSnapshot!.TotalUses != package.TotalUses
+                    || !orderSnapshot.Services.Select(service => service.ServiceId).ToHashSet()
+                        .SetEquals(packageSnapshot.Services.Select(service => service.ServiceId))))
+                return Conflict("Quyền lợi đã xác minh của đơn và gói không khớp; cần xử lý riêng, không thể liên kết.");
+
+            if (samePurchase.Value) package.OrderItemId = item.Id;
+            context.LegacyPurchaseReviews.Add(new LegacyPurchaseReview
+            {
+                OrderItemId = item.Id,
+                PetPackageId = package.Id,
+                SamePurchase = samePurchase.Value,
+                EvidenceNote = evidenceNote.Trim(),
+                ReviewedByUserId = actorId.Value,
+                ReviewedAt = DateTime.Now
+            });
+            await context.SaveChangesAsync();
+            var finalized = await orderBillingService.EnsurePaidOrderFinalizedAsync(item.OrderId);
+            await transaction.CommitAsync();
+            TempData["Success"] = finalized
+                ? "Đã lưu kết quả đối chiếu và kiểm tra cấp quyền lợi đơn hàng."
+                : "Đã lưu kết quả đối chiếu. Đơn có thể vẫn cần thanh toán hoặc đối soát thêm trước khi cấp.";
+            return RedirectToAction("OrderDetails", "Commerce", new { id = item.OrderId });
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> VerifyLegacyComboOrderItem(
+            int id,
+            List<int>? serviceIds,
+            int validityDays,
+            int? totalUses,
+            bool unlimitedUses,
+            string? evidenceNote,
+            Dictionary<int, string>? serviceNames,
+            Dictionary<int, byte>? serviceTypes,
+            Dictionary<int, int>? serviceDurations)
+        {
+            if (!(await authorizationService.AuthorizeAsync(User, "orders.update")).Succeeded)
+                return Forbid();
+            serviceIds = serviceIds?.Distinct().ToList() ?? [];
+            if (serviceIds.Count == 0 || validityDays < 1 || (!unlimitedUses && totalUses is not > 0)
+                || string.IsNullOrWhiteSpace(evidenceNote) || evidenceNote.Trim().Length > 1000
+                || serviceIds.Any(serviceId => serviceNames is null || !serviceNames.TryGetValue(serviceId, out var name)
+                    || string.IsNullOrWhiteSpace(name) || name.Trim().Length > 255
+                    || serviceTypes is null || !serviceTypes.TryGetValue(serviceId, out var type)
+                    || type is not (ServiceTypes.Medical or ServiceTypes.Care)
+                    || serviceDurations is null || !serviceDurations.TryGetValue(serviceId, out var duration)
+                    || duration is < 1 or > 10000))
+            {
+                TempData["Error"] = "Đối soát cần có ít nhất một dịch vụ, thời hạn, số lượt và nguồn bằng chứng hợp lệ.";
+                return RedirectToAction("OrderDetails", "Commerce", new { id = await context.OrderItems
+                    .Where(item => item.Id == id).Select(item => item.OrderId).FirstOrDefaultAsync() });
+            }
+
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var item = await context.OrderItems
+                .Include(orderItem => orderItem.Order).ThenInclude(order => order!.Payments)
+                .FirstOrDefaultAsync(orderItem => orderItem.Id == id);
+            if (item?.Order is null || item.ServicePackageId is null || item.Order.Status == OrderStatuses.Cancelled)
+                return NotFound();
+            if (!string.IsNullOrWhiteSpace(item.EntitlementSnapshotJson) || item.EntitlementVerifiedAt.HasValue)
+            {
+                TempData["Error"] = "Dòng Combo đã có snapshot; không thể ghi đè, cần kiểm tra riêng.";
+                await transaction.RollbackAsync();
+                return RedirectToAction("OrderDetails", "Commerce", new { id = item.OrderId });
+            }
+
+            var services = await context.Services.Where(service => serviceIds.Contains(service.Id)).ToListAsync();
+            if (services.Count != serviceIds.Count)
+                return BadRequest(new { success = false, message = "Danh sách dịch vụ có mã không tồn tại." });
+
+            var now = DateTime.Now;
+            var existingPetPackage = await context.PetPackages.FirstOrDefaultAsync(package => package.OrderItemId == item.Id);
+            var existingSnapshot = PackageEntitlementSnapshots.Deserialize(existingPetPackage?.EntitlementSnapshotJson);
+            if (existingPetPackage?.EntitlementStatus == 1 && existingSnapshot is not null)
+            {
+                if (!existingSnapshot.Services.Select(service => service.ServiceId).ToHashSet().SetEquals(serviceIds)
+                    || existingPetPackage.TotalUses != (unlimitedUses ? null : totalUses)
+                    || existingSnapshot.Services.Any(service => service.Name != serviceNames![service.ServiceId].Trim()
+                        || service.ServiceType != serviceTypes![service.ServiceId]
+                        || service.DurationMinutes != serviceDurations![service.ServiceId]))
+                {
+                    TempData["Error"] = "Quyền lợi của gói thú cưng đã xác minh không khớp bằng chứng đơn hàng; không thể ghi đè.";
+                    return RedirectToAction("OrderDetails", "Commerce", new { id = item.OrderId });
+                }
+            }
+            var snapshot = new PackageEntitlementSnapshot
+            {
+                PackageId = item.ServicePackageId.Value,
+                PackageName = item.ItemName,
+                PurchasePrice = item.Price,
+                ValidityDays = validityDays,
+                TotalUses = unlimitedUses ? null : totalUses,
+                DurationMinutes = null,
+                CapturedAt = now,
+                IsReconciledFromEvidence = true,
+                Services = existingPetPackage?.EntitlementStatus == 1 && existingSnapshot is not null
+                    ? existingSnapshot.Services
+                    : services.OrderBy(service => service.Id).Select(service => new PackageEntitlementServiceSnapshot
+                {
+                    ServiceId = service.Id,
+                    Name = serviceNames![service.Id].Trim(),
+                    ServiceType = serviceTypes![service.Id],
+                    DurationMinutes = serviceDurations![service.Id],
+                    Price = 0
+                }).ToList()
+            };
+            item.EntitlementSnapshotJson = PackageEntitlementSnapshots.Serialize(snapshot);
+            item.EntitlementVerificationNote = evidenceNote.Trim();
+            item.EntitlementVerifiedAt = now;
+            item.EntitlementVerifiedByUserId = User.GetUserId();
+            await context.SaveChangesAsync();
+            var paid = item.Order.Payments.Where(payment => payment.Status == PaymentStatuses.Completed)
+                .Sum(payment => payment.Amount);
+            if (paid >= item.Order.TotalAmount)
+            {
+                var finalized = await orderBillingService.EnsurePaidOrderFinalizedAsync(item.OrderId);
+                if (!finalized)
+                {
+                    await transaction.RollbackAsync();
+                    TempData["Error"] = "Không thể lưu đối soát và cấp quyền lợi; cần kiểm tra đơn hàng trước khi xác nhận lại.";
+                    return RedirectToAction("OrderDetails", "Commerce", new { id = item.OrderId });
+                }
+            }
+
+            await transaction.CommitAsync();
+            TempData["Success"] = "Đã đối soát Combo bằng chứng Admin cung cấp. Giá trị đơn hàng không thay đổi.";
+            return RedirectToAction("OrderDetails", "Commerce", new { id = item.OrderId });
         }
 
         [HttpPost]
@@ -797,19 +1302,8 @@ namespace PetManagementSystem.Controllers
             var pp = await context.PetPackages.FindAsync(id);
             if (pp != null)
             {
-                var isReferencedByAppointment = await context.AppointmentServices
-                    .AnyAsync(appointmentService => appointmentService.PetPackageId == id);
-                if (isReferencedByAppointment || pp.OrderItemId.HasValue)
-                {
-                    pp.Status = 0;
-                    TempData["Success"] = "Combo đã được vô hiệu hóa vì đang được lịch hẹn hoặc đơn hàng tham chiếu.";
-                }
-                else
-                {
-                    context.PetPackages.Remove(pp);
-                    TempData["Success"] = "Xóa gói dịch vụ thú cưng thành công!";
-                }
-
+                pp.Status = 0;
+                TempData["Success"] = "Đã vô hiệu hóa gói thú cưng; lịch sử mua, quyền lợi và lượt sử dụng được giữ nguyên.";
                 await context.SaveChangesAsync();
             }
             return RedirectToAction(nameof(PetPackages));
@@ -822,7 +1316,7 @@ namespace PetManagementSystem.Controllers
             var activePackages = await context.PetPackages
                 .Include(pp => pp.ServicePackage)
                     .ThenInclude(package => package!.ServicePackageServices)
-                        .ThenInclude(servicePackageService => servicePackageService.Service)
+                        .ThenInclude(mapping => mapping.Service)
                 .AsNoTracking()
                 .Where(pp => pp.PetId == petId && pp.Status == 1
                     && pp.StartDate <= serviceDate && pp.EndDate >= serviceDate)
@@ -836,11 +1330,10 @@ namespace PetManagementSystem.Controllers
             }
 
             var serviceCoverage = activePackages
-                .Where(pp => !pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value)
-                .Where(pp => pp.ServicePackage is not null)
-                .SelectMany(pp => pp.ServicePackage!.ServicePackageServices.Select(sps => new
+                .SelectMany(pp => (pp.ServicePackage?.ServicePackageServices ?? [])
+                    .Where(mapping => mapping.Service is not null).Select(mapping => new
                 {
-                    serviceId = sps.ServiceId,
+                    serviceId = mapping.ServiceId,
                     petPackageId = pp.Id,
                     packageName = pp.ServicePackage!.Name,
                     endDate = pp.EndDate
@@ -851,8 +1344,12 @@ namespace PetManagementSystem.Controllers
 
             return Json(new {
                 success = true,
-                packages = activePackages.Select(pp => new
+                packages = activePackages.Select(pp =>
                 {
+                    var services = pp.ServicePackage?.ServicePackageServices
+                        .Where(mapping => mapping.Service is not null).Select(mapping => mapping.Service!).ToList() ?? [];
+                    return new
+                    {
                     petPackageId = pp.Id,
                     packageId = pp.PackageId,
                     packageName = pp.ServicePackage?.Name,
@@ -862,8 +1359,11 @@ namespace PetManagementSystem.Controllers
                     totalUses = pp.TotalUses,
                     usedUses = pp.UsedUses,
                     remainingUses = pp.TotalUses.HasValue ? Math.Max(0, pp.TotalUses.Value - pp.UsedUses) : (int?)null,
-                    canUse = !pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value,
-                    serviceIds = pp.ServicePackage?.ServicePackageServices.Select(item => item.ServiceId).ToArray() ?? Array.Empty<int>()
+                    canUse = true,
+                    isUnlimited = true,
+                    serviceIds = services.Select(item => item.Id).ToArray(),
+                    serviceTypes = services.Select(item => new { serviceId = item.Id, serviceName = item.Name, serviceType = item.ServiceType, durationMinutes = item.DurationMinutes }).ToArray()
+                    };
                 }),
                 serviceCoverage = serviceCoverage.Select(item => new
                 {
@@ -894,14 +1394,21 @@ namespace PetManagementSystem.Controllers
 
             var services = pp.ServicePackage?.ServicePackageServices?
                 .Where(sps => sps.Service != null)
-                .Select(sps => new {
-                    name = sps.Service!.Name,
-                    duration = sps.Service.DurationMinutes,
-                    price = sps.Service.Price
-                }).ToList() ?? new();
+                .Select(sps => new { sps.ServiceId, name = sps.Service!.Name, duration = sps.Service.DurationMinutes, price = sps.Service.Price })
+                .ToList() ?? new();
+            var unavailableServiceIds = await context.Services.AsNoTracking()
+                .Where(service => service.IsUnavailable && services.Select(item => item.ServiceId).Contains(service.Id))
+                .Select(service => service.Id).ToListAsync();
+            var resolutions = await context.PetPackageEntitlementResolutions.AsNoTracking()
+                .Where(resolution => resolution.PetPackageId == pp.Id)
+                .OrderByDescending(resolution => resolution.CreatedAt)
+                .Select(resolution => new { resolution.Id, resolution.ServiceId, resolution.ResolutionType, resolution.Details, resolution.Status, resolution.CustomerConsentedAt, resolution.ConfirmedAt })
+                .ToListAsync();
 
             string statusText = pp.Status switch
             {
+                1 when pp.EndDate.Date < DateTime.Today => "Hết hạn",
+                1 when pp.StartDate.Date > DateTime.Today => "Chưa đến ngày bắt đầu",
                 1 => "Hoạt động",
                 0 => "Chờ xác nhận",
                 _ => "Hết hạn / Ngừng"
@@ -914,12 +1421,16 @@ namespace PetManagementSystem.Controllers
                 ownerName = pp.Pet?.User?.FullName ?? pp.Pet?.User?.Username ?? "N/A",
                 packageName = pp.ServicePackage?.Name ?? "N/A",
                 status = statusText,
-                purchasedAt = (pp.PurchasedAt ?? pp.StartDate).ToString("dd/MM/yyyy"),
+                purchasedAt = pp.VerifiedPurchaseDate?.ToString("dd/MM/yyyy") ?? "Không có thông tin",
                 startDate = pp.StartDate.ToString("dd/MM/yyyy"),
                 endDate = pp.EndDate.ToString("dd/MM/yyyy"),
+                startDateIso = pp.StartDate.ToString("yyyy-MM-dd"),
+                endDateIso = pp.EndDate.ToString("yyyy-MM-dd"),
                 usedUses = pp.UsedUses,
                 totalUses = pp.TotalUses,
-                services = services
+                services,
+                unavailableServiceIds,
+                resolutions
             });
         }
 
@@ -1192,18 +1703,12 @@ namespace PetManagementSystem.Controllers
                     return StatusCode(403, new { success = false, message = "Bạn không có quyền thực hiện thao tác này." });
             }
 
-            var previouslyReservedPackageIds = existingAppointment?.AppointmentServices
-                .Where(service => service.PetPackageId.HasValue)
-                .Select(service => service.PetPackageId!.Value)
-                .ToHashSet() ?? new HashSet<int>();
-
             var activePetPackages = await context.PetPackages
-                .Include(package => package.ServicePackage).ThenInclude(package => package!.ServicePackageServices)
                 .AsNoTracking()
+                .Include(package => package.ServicePackage)
+                    .ThenInclude(package => package!.ServicePackageServices)
                 .Where(package => package.PetId == model.PetId && package.Status == 1
-                    && package.StartDate <= model.AppointmentDate.Date && package.EndDate >= model.AppointmentDate.Date
-                    && (package.TotalUses == null || package.UsedUses < package.TotalUses
-                        || previouslyReservedPackageIds.Contains(package.Id)))
+                    && package.StartDate <= model.AppointmentDate.Date && package.EndDate >= model.AppointmentDate.Date)
                 .OrderBy(package => package.EndDate).ThenBy(package => package.StartDate).ThenBy(package => package.Id)
                 .ToListAsync();
 
@@ -1219,7 +1724,7 @@ namespace PetManagementSystem.Controllers
             }
 
             var selectedServices = await context.Services
-                .Where(service => serviceIds.Contains(service.Id))
+                .Where(service => serviceIds.Contains(service.Id) && !service.IsUnavailable)
                 .ToListAsync();
             if (selectedServices.Count != serviceIds.Count)
             {
@@ -1233,7 +1738,8 @@ namespace PetManagementSystem.Controllers
 
             var packageByService = new Dictionary<int, int>();
             var selectedPackage = activePetPackages
-                .Where(package => package.ServicePackage?.ServicePackageServices.Any(item => serviceIds.Contains(item.ServiceId)) == true)
+                .Where(package => package.ServicePackage?.ServicePackageServices
+                    .Any(item => serviceIds.Contains(item.ServiceId)) == true)
                 .OrderBy(package => package.EndDate).ThenBy(package => package.StartDate).ThenBy(package => package.Id)
                 .FirstOrDefault();
             if (selectedPackage is not null)
@@ -1244,7 +1750,25 @@ namespace PetManagementSystem.Controllers
                     packageByService[service.Id] = selectedPackage.Id;
                 }
             }
-
+            if (existingAppointment is not null)
+            {
+                var existingServiceMap = existingAppointment.AppointmentServices.ToDictionary(service => service.ServiceId);
+                if (!existingServiceMap.Keys.ToHashSet().SetEquals(serviceIds))
+                    return Json(new { success = false, message = "Không thể thay đổi dịch vụ của lịch đã tạo; lịch sử sử dụng phải được giữ nguyên." });
+                packageByService.Clear();
+                foreach (var service in existingServiceMap.Values.Where(service => service.PetPackageId.HasValue))
+                    packageByService[service.ServiceId] = service.PetPackageId!.Value;
+            }
+            if (selectedServices.Any(service => service.Status != 1 && !packageByService.ContainsKey(service.Id)))
+            {
+                const string errorMessage = "Dịch vụ đã ngừng bán và không thuộc Combo đang sử dụng.";
+                return Json(new { success = false, message = errorMessage });
+            }
+            if (selectedServices.Count != serviceIds.Count)
+            {
+                const string errorMessage = "Dịch vụ không thể cung cấp hoặc không tồn tại.";
+                return Json(new { success = false, message = errorMessage });
+            }
             var needsVet = AppointmentServiceRules.RequiresVet(selectedServices);
             if (needsVet)
             {
@@ -1272,7 +1796,7 @@ namespace PetManagementSystem.Controllers
                 model.VetId = null;
             }
 
-            model.DurationMinutes = AppointmentTimeRules.TotalDuration(selectedServices);
+            model.DurationMinutes = existingAppointment?.DurationMinutes ?? AppointmentTimeRules.TotalDuration(selectedServices);
             if (model.AppointmentDate.Date.Add(model.AppointmentTime) <= DateTime.Now &&
                 (existingAppointment is null || existingAppointment.AppointmentDate.Date != model.AppointmentDate.Date ||
                  existingAppointment.AppointmentTime != model.AppointmentTime))
@@ -1351,13 +1875,6 @@ namespace PetManagementSystem.Controllers
             Appointment appointment;
             if (existingAppointment is not null)
             {
-                foreach (var petPackageId in previouslyReservedPackageIds)
-                {
-                    await context.PetPackages
-                        .Where(package => package.Id == petPackageId && package.UsedUses > 0)
-                        .ExecuteUpdateAsync(update => update.SetProperty(package => package.UsedUses, package => package.UsedUses - 1));
-                }
-
                 existingAppointment.PetId = model.PetId;
                 existingAppointment.UserId = model.UserId;
                 existingAppointment.VetId = model.VetId;
@@ -1365,8 +1882,6 @@ namespace PetManagementSystem.Controllers
                 existingAppointment.AppointmentTime = model.AppointmentTime;
                 existingAppointment.DurationMinutes = model.DurationMinutes;
                 existingAppointment.Reason = model.Reason;
-                context.AppointmentServices.RemoveRange(existingAppointment.AppointmentServices);
-                await context.SaveChangesAsync();
                 appointment = existingAppointment;
             }
             else
@@ -1387,21 +1902,23 @@ namespace PetManagementSystem.Controllers
             }
 
             var appointmentId = appointment.Id;
-            foreach (var petPackageId in packageByService.Values.Distinct())
+            foreach (var petPackageId in existingAppointment is null ? packageByService.Values.Distinct() : Enumerable.Empty<int>())
             {
-                var reserved = await context.PetPackages
+                var eligible = context.PetPackages
                     .Where(package => package.Id == petPackageId && package.PetId == model.PetId
-                        && package.Status == 1 && package.StartDate <= model.AppointmentDate.Date && package.EndDate >= model.AppointmentDate.Date
-                        && (package.TotalUses == null || package.UsedUses < package.TotalUses))
-                    .ExecuteUpdateAsync(update => update.SetProperty(package => package.UsedUses, package => package.UsedUses + 1));
-                if (reserved != 1)
+                        && package.Status == 1
+                        && package.StartDate <= model.AppointmentDate.Date && package.EndDate >= model.AppointmentDate.Date);
+                var coveredIds = packageByService.Where(item => item.Value == petPackageId).Select(item => item.Key).ToList();
+                var currentCoverage = await context.ServicePackageServices.CountAsync(item =>
+                    item.PackageId == selectedPackage!.PackageId && coveredIds.Contains(item.ServiceId));
+                if (!await eligible.AnyAsync() || currentCoverage != coveredIds.Count)
                 {
                     await usageTransaction.RollbackAsync();
-                    return Json(new { success = false, message = "Một Combo vừa hết lượt hoặc hết hạn. Tải lại danh sách rồi thử lại." });
+                    return Json(new { success = false, message = "Combo đã hết hạn hoặc dịch vụ trong Combo đã thay đổi. Vui lòng tải lại." });
                 }
             }
 
-            foreach (var serviceId in serviceIds)
+            foreach (var serviceId in existingAppointment is null ? serviceIds : Enumerable.Empty<int>())
             {
                 var service = selectedServiceMap[serviceId];
                 packageByService.TryGetValue(serviceId, out var petPackageId);
@@ -1500,62 +2017,10 @@ namespace PetManagementSystem.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteAppointment(int id)
         {
-            var appt = await context.Appointments.FindAsync(id);
-            if (appt is null)
-            {
-                TempData["Error"] = "Không tìm thấy lịch hẹn cần xóa.";
-                return RedirectToAction(nameof(Appointments));
-            }
-
-            if (appt.Status != AppointmentStatus.Cancelled)
-            {
-                TempData["Error"] = "Chỉ có thể xóa lịch hẹn đã hủy.";
-                return RedirectToAction(nameof(Appointments));
-            }
-            if (await context.AppointmentDeposits.AnyAsync(deposit => deposit.AppointmentId == id))
-            {
-                TempData["Error"] = "Không thể xóa lịch có lịch sử giao dịch cọc.";
-                return RedirectToAction(nameof(Appointments));
-            }
-
-            await using var transaction = await context.Database.BeginTransactionAsync();
-            try
-            {
-                var healthRecords = await context.PetHealthRecords
-                    .Where(record => record.AppointmentId == id)
-                    .ToListAsync();
-                foreach (var record in healthRecords)
-                {
-                    record.AppointmentId = null;
-                }
-
-                var notifications = await context.Notifications
-                    .Where(notification => notification.AppointmentId == id)
-                    .ToListAsync();
-                foreach (var notification in notifications)
-                {
-                    notification.AppointmentId = null;
-                }
-
-                await context.SaveChangesAsync();
-
-                var appointmentServices = await context.AppointmentServices
-                    .Where(service => service.AppointmentId == id)
-                    .ToListAsync();
-                context.AppointmentServices.RemoveRange(appointmentServices);
-                context.Appointments.Remove(appt);
-                await context.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                TempData["Success"] = "Xóa lịch hẹn thành công!";
-            }
-            catch (DbUpdateException ex)
-            {
-                await transaction.RollbackAsync();
-                logger.LogError(ex, "Lỗi cơ sở dữ liệu khi xóa lịch hẹn ID {AppointmentId}.", id);
-                TempData["Error"] = "Không thể xóa lịch hẹn do còn dữ liệu liên quan. Vui lòng kiểm tra và thử lại.";
-            }
-
+            logger.LogInformation("Appointment deletion blocked to preserve history: {AppointmentId}", id);
+            TempData["Error"] = await context.Appointments.AnyAsync(appointment => appointment.Id == id)
+                ? "Không thể xóa lịch hẹn vì lịch sử cần được lưu giữ."
+                : "Không tìm thấy lịch hẹn cần xóa.";
             return RedirectToAction(nameof(Appointments));
         }
 

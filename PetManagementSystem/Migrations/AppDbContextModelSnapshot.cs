@@ -589,6 +589,116 @@ namespace PetManagementSystem.Migrations
                     b.ToTable("invoices", (string)null);
                 });
 
+            modelBuilder.Entity("PetManagementSystem.Models.LegacyEntitlementVerification", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("EvidenceNote")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("evidence_note");
+
+                    b.Property<int>("PetPackageId")
+                        .HasColumnType("int")
+                        .HasColumnName("pet_package_id");
+
+                    b.Property<int?>("PreviousTotalUses")
+                        .HasColumnType("int")
+                        .HasColumnName("previous_total_uses");
+
+                    b.Property<int>("PreviousUsedUses")
+                        .HasColumnType("int")
+                        .HasColumnName("previous_used_uses");
+
+                    b.Property<DateTime>("VerifiedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("verified_at");
+
+                    b.Property<int>("VerifiedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("verified_by_user_id");
+
+                    b.Property<DateTime?>("VerifiedPurchaseDate")
+                        .HasColumnType("date")
+                        .HasColumnName("verified_purchase_date");
+
+                    b.Property<int?>("VerifiedTotalUses")
+                        .HasColumnType("int")
+                        .HasColumnName("verified_total_uses");
+
+                    b.Property<int>("VerifiedUsedUses")
+                        .HasColumnType("int")
+                        .HasColumnName("verified_used_uses");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PetPackageId")
+                        .IsUnique();
+
+                    b.ToTable("legacy_entitlement_verifications", null, t =>
+                        {
+                            t.HasTrigger("TR_legacy_entitlement_verifications_immutable");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PetManagementSystem.Models.LegacyPurchaseReview", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("EvidenceNote")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("evidence_note");
+
+                    b.Property<int>("OrderItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("order_item_id");
+
+                    b.Property<int>("PetPackageId")
+                        .HasColumnType("int")
+                        .HasColumnName("pet_package_id");
+
+                    b.Property<DateTime>("ReviewedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<int>("ReviewedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("reviewed_by_user_id");
+
+                    b.Property<bool>("SamePurchase")
+                        .HasColumnType("bit")
+                        .HasColumnName("same_purchase");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PetPackageId");
+
+                    b.HasIndex("OrderItemId", "PetPackageId")
+                        .IsUnique();
+
+                    b.ToTable("legacy_purchase_reviews", null, t =>
+                        {
+                            t.HasTrigger("TR_legacy_purchase_reviews_immutable");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PetManagementSystem.Models.MedicalPrescription", b =>
                 {
                     b.Property<int>("Id")
@@ -761,6 +871,23 @@ namespace PetManagementSystem.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("EntitlementSnapshotJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("entitlement_snapshot_json");
+
+                    b.Property<string>("EntitlementVerificationNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("entitlement_verification_note");
+
+                    b.Property<DateTime?>("EntitlementVerifiedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("entitlement_verified_at");
+
+                    b.Property<int?>("EntitlementVerifiedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("entitlement_verified_by_user_id");
+
                     b.Property<string>("ItemName")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -803,6 +930,8 @@ namespace PetManagementSystem.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrderId");
+
                     b.HasIndex("PetId");
 
                     b.HasIndex("ProductId");
@@ -811,13 +940,16 @@ namespace PetManagementSystem.Migrations
 
                     b.HasIndex("ServicePackageId");
 
-                    b.HasIndex("OrderId");
-
                     b.HasIndex("OrderId", "ProductId")
                         .IsUnique()
                         .HasFilter("[product_id] IS NOT NULL");
 
-                    b.ToTable("order_items", (string)null);
+                    b.ToTable("order_items", null, t =>
+                        {
+                            t.HasTrigger("TR_order_items_entitlement_immutable");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("PetManagementSystem.Models.Payment", b =>
@@ -1088,6 +1220,29 @@ namespace PetManagementSystem.Migrations
                         .HasColumnType("date")
                         .HasColumnName("end_date");
 
+                    b.Property<string>("EntitlementSnapshotJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("entitlement_snapshot_json");
+
+                    b.Property<byte>("EntitlementStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)0)
+                        .HasColumnName("entitlement_status");
+
+                    b.Property<string>("EntitlementVerificationNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("entitlement_verification_note");
+
+                    b.Property<DateTime?>("EntitlementVerifiedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("entitlement_verified_at");
+
+                    b.Property<int?>("EntitlementVerifiedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("entitlement_verified_by_user_id");
+
                     b.Property<int?>("OrderItemId")
                         .HasColumnType("int")
                         .HasColumnName("order_item_id");
@@ -1122,6 +1277,10 @@ namespace PetManagementSystem.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("used_uses");
 
+                    b.Property<DateTime?>("VerifiedPurchaseDate")
+                        .HasColumnType("date")
+                        .HasColumnName("verified_purchase_date");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OrderItemId")
@@ -1132,7 +1291,83 @@ namespace PetManagementSystem.Migrations
 
                     b.HasIndex("PetId");
 
-                    b.ToTable("pet_packages", (string)null);
+                    b.ToTable("pet_packages", null, t =>
+                        {
+                            t.HasTrigger("TR_pet_packages_entitlement_immutable");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PetManagementSystem.Models.PetPackageEntitlementResolution", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<int?>("ConfirmedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("confirmed_by_user_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTime?>("CustomerConsentedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("customer_consented_at");
+
+                    b.Property<int?>("CustomerConsentedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("customer_consented_by_user_id");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("details");
+
+                    b.Property<int>("PetPackageId")
+                        .HasColumnType("int")
+                        .HasColumnName("pet_package_id");
+
+                    b.Property<string>("ResolutionType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("resolution_type");
+
+                    b.Property<int>("ServiceId")
+                        .HasColumnType("int")
+                        .HasColumnName("service_id");
+
+                    b.Property<byte>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)0)
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServiceId");
+
+                    b.HasIndex("PetPackageId", "ServiceId")
+                        .IsUnique()
+                        .HasFilter("[status] IN (0, 1, 2)");
+
+                    b.ToTable("pet_package_entitlement_resolutions", (string)null);
                 });
 
             modelBuilder.Entity("PetManagementSystem.Models.PetRecognitionHistory", b =>
@@ -1355,6 +1590,12 @@ namespace PetManagementSystem.Migrations
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("image_url");
 
+                    b.Property<bool>("IsUnavailable")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_unavailable");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -1376,9 +1617,61 @@ namespace PetManagementSystem.Migrations
                         .HasColumnType("tinyint")
                         .HasColumnName("status");
 
+                    b.Property<DateTime?>("UnavailableAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("unavailable_at");
+
+                    b.Property<int?>("UnavailableByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("unavailable_by_user_id");
+
+                    b.Property<string>("UnavailableReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("unavailable_reason");
+
                     b.HasKey("Id");
 
                     b.ToTable("services", (string)null);
+                });
+
+            modelBuilder.Entity("PetManagementSystem.Models.ServiceAvailabilityChange", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("changed_at");
+
+                    b.Property<int>("ChangedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("changed_by_user_id");
+
+                    b.Property<bool>("IsUnavailable")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_unavailable");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("ServiceId")
+                        .HasColumnType("int")
+                        .HasColumnName("service_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.HasIndex("ServiceId");
+
+                    b.ToTable("service_availability_changes", (string)null);
                 });
 
             modelBuilder.Entity("PetManagementSystem.Models.ServicePackage", b =>
@@ -1896,6 +2189,36 @@ namespace PetManagementSystem.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("PetManagementSystem.Models.LegacyEntitlementVerification", b =>
+                {
+                    b.HasOne("PetManagementSystem.Models.PetPackage", "PetPackage")
+                        .WithMany()
+                        .HasForeignKey("PetPackageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PetPackage");
+                });
+
+            modelBuilder.Entity("PetManagementSystem.Models.LegacyPurchaseReview", b =>
+                {
+                    b.HasOne("PetManagementSystem.Models.OrderItem", "OrderItem")
+                        .WithMany()
+                        .HasForeignKey("OrderItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PetManagementSystem.Models.PetPackage", "PetPackage")
+                        .WithMany()
+                        .HasForeignKey("PetPackageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OrderItem");
+
+                    b.Navigation("PetPackage");
+                });
+
             modelBuilder.Entity("PetManagementSystem.Models.MedicalPrescription", b =>
                 {
                     b.HasOne("PetManagementSystem.Models.PetHealthRecord", "PetHealthRecord")
@@ -2045,6 +2368,25 @@ namespace PetManagementSystem.Migrations
                     b.Navigation("ServicePackage");
                 });
 
+            modelBuilder.Entity("PetManagementSystem.Models.PetPackageEntitlementResolution", b =>
+                {
+                    b.HasOne("PetManagementSystem.Models.PetPackage", "PetPackage")
+                        .WithMany()
+                        .HasForeignKey("PetPackageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PetManagementSystem.Models.Service", "Service")
+                        .WithMany()
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PetPackage");
+
+                    b.Navigation("Service");
+                });
+
             modelBuilder.Entity("PetManagementSystem.Models.PetRecognitionHistory", b =>
                 {
                     b.HasOne("PetManagementSystem.Models.Pet", "SelectedPet")
@@ -2098,6 +2440,25 @@ namespace PetManagementSystem.Migrations
                     b.Navigation("Permission");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("PetManagementSystem.Models.ServiceAvailabilityChange", b =>
+                {
+                    b.HasOne("PetManagementSystem.Models.User", "ChangedBy")
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PetManagementSystem.Models.Service", "Service")
+                        .WithMany("AvailabilityChanges")
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ChangedBy");
+
+                    b.Navigation("Service");
                 });
 
             modelBuilder.Entity("PetManagementSystem.Models.ServicePackageService", b =>
@@ -2236,6 +2597,8 @@ namespace PetManagementSystem.Migrations
 
             modelBuilder.Entity("PetManagementSystem.Models.Service", b =>
                 {
+                    b.Navigation("AvailabilityChanges");
+
                     b.Navigation("ServicePackageServices");
                 });
 

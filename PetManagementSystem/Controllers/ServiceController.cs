@@ -30,7 +30,7 @@ public class ServiceController : Controller
         string? tab)
     {
         var servicesQuery = _dbContext.Services
-            .Where(s => s.Status == 1)
+            .Where(s => s.Status == 1 && !s.IsUnavailable)
             .AsNoTracking()
             .AsQueryable();
 
@@ -64,6 +64,9 @@ public class ServiceController : Controller
 
         var packages = await _dbContext.ServicePackages
             .Where(sp => sp.Status == 1)
+            .Where(sp => sp.ServicePackageServices.Any()
+                && sp.ServicePackageServices.All(mapping => mapping.Service != null
+                    && mapping.Service.Status == 1 && !mapping.Service.IsUnavailable))
             .Include(sp => sp.ServicePackageServices)
                 .ThenInclude(sps => sps.Service)
             .AsNoTracking()
@@ -71,6 +74,7 @@ public class ServiceController : Controller
 
         List<Pet> userPets = new();
         var activePackageEndDatesByPet = new Dictionary<int, Dictionary<int, DateTime>>();
+        var unverifiedPackageIdsByPet = new Dictionary<int, HashSet<int>>();
         if (User.Identity?.IsAuthenticated == true)
         {
             var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -79,9 +83,8 @@ public class ServiceController : Controller
                 userPets = await _dbContext.Pets.Where(p => p.UserId == userId).AsNoTracking().ToListAsync();
                 var activePackages = await _dbContext.PetPackages
                     .Where(pp => userPets.Select(p => p.Id).Contains(pp.PetId)
-                        && pp.Status == 1 && pp.EndDate >= DateTime.Today
-                        && (pp.TotalUses == null || pp.UsedUses < pp.TotalUses))
-                    .Select(pp => new { pp.PetId, pp.PackageId, pp.EndDate })
+                        && pp.Status == 1 && pp.EndDate >= DateTime.Today)
+                    .AsNoTracking()
                     .ToListAsync();
                 activePackageEndDatesByPet = activePackages
                     .GroupBy(pp => pp.PetId)
@@ -102,7 +105,8 @@ public class ServiceController : Controller
             MinDuration = minDuration,
             MaxDuration = maxDuration,
             ServicesTabActive = string.Equals(tab, "services", StringComparison.OrdinalIgnoreCase),
-            ActivePackageEndDatesByPet = activePackageEndDatesByPet
+            ActivePackageEndDatesByPet = activePackageEndDatesByPet,
+            UnverifiedPackageIdsByPet = unverifiedPackageIdsByPet
         };
 
         return View(viewModel);

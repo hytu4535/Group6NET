@@ -30,17 +30,16 @@ public class AppointmentManagerService(
             // the customer did not select to the appointment.
             var activePetPackages = await dbContext.PetPackages
                 .Include(pp => pp.ServicePackage)
-                    .ThenInclude(sp => sp!.ServicePackageServices)
+                    .ThenInclude(package => package!.ServicePackageServices)
                 .Where(pp => model.UseCombo && model.SelectedPetPackageId.HasValue
                     && pp.Id == model.SelectedPetPackageId.Value && pp.PetId == model.PetId && pp.Status == 1
-                    && pp.StartDate <= model.AppointmentDate.Date && pp.EndDate >= model.AppointmentDate.Date
-                    && (pp.TotalUses == null || pp.UsedUses < pp.TotalUses))
+                    && pp.StartDate <= model.AppointmentDate.Date && pp.EndDate >= model.AppointmentDate.Date)
                 .ToListAsync();
 
             if (model.UseCombo && (model.SelectedPetPackageId is null
                 || activePetPackages.All(package => package.Id != model.SelectedPetPackageId.Value)))
             {
-                return ServiceResult<Appointment>.Fail("Combo đã chọn không còn hiệu lực hoặc đã hết lượt. Vui lòng tải lại trang và chọn Combo khác.");
+                return ServiceResult<Appointment>.Fail("Combo đã chọn không còn hiệu lực. Vui lòng tải lại trang và chọn Combo khác.");
             }
 
             // 2. Validate Services
@@ -52,31 +51,34 @@ public class AppointmentManagerService(
             serviceIds = serviceIds.Distinct().ToList();
             model.ServiceIds = serviceIds;
             var services = await dbContext.Services
-                .Where(s => serviceIds.Contains(s.Id) && s.Status == 1)
+                .Where(s => serviceIds.Contains(s.Id) && !s.IsUnavailable)
                 .ToListAsync();
 
             if (services.Count != serviceIds.Count)
             {
-                return ServiceResult<Appointment>.Fail("Một hoặc nhiều dịch vụ đã chọn không khả dụng hoặc đã ngừng hoạt động.", nameof(model.ServiceIds));
+                return ServiceResult<Appointment>.Fail("Một hoặc nhiều dịch vụ hiện không thể cung cấp.", nameof(model.ServiceIds));
             }
 
             // The customer explicitly chooses one package; only its covered services are free.
             var packageByService = new Dictionary<int, int>();
             var selectedPackage = model.UseCombo ? activePetPackages.SingleOrDefault() : null;
-            if (model.UseCombo && selectedPackage?.ServicePackage?.ServicePackageServices
-                    .Any(item => serviceIds.Contains(item.ServiceId)) != true)
+            var coveredServiceIds = selectedPackage?.ServicePackage?.ServicePackageServices
+                .Select(item => item.ServiceId).ToHashSet() ?? [];
+            if (model.UseCombo && !serviceIds.Any(coveredServiceIds.Contains))
             {
                 return ServiceResult<Appointment>.Fail("Combo đã chọn không bao gồm dịch vụ nào bạn đã chọn.");
             }
             if (selectedPackage is not null)
             {
-                foreach (var service in services.Where(service => selectedPackage.ServicePackage!.ServicePackageServices
-                             .Any(item => item.ServiceId == service.Id)))
+                foreach (var service in services.Where(service => coveredServiceIds.Contains(service.Id)))
                 {
                     packageByService[service.Id] = selectedPackage.Id;
                 }
             }
-
+            if (services.Any(service => service.Status != 1 && !packageByService.ContainsKey(service.Id)))
+            {
+                return ServiceResult<Appointment>.Fail("Dịch vụ đã ngừng hoạt động và không thể đặt lẻ.");
+            }
             var duration = AppointmentTimeRules.TotalDuration(services);
             var needsVet = AppointmentServiceRules.RequiresVet(services);
             var vetId = model.VetId.GetValueOrDefault();
@@ -170,15 +172,17 @@ public class AppointmentManagerService(
 
                 foreach (var petPackageId in packageByService.Values.Distinct())
                 {
-                    var reserved = await dbContext.PetPackages
+                    var eligible = dbContext.PetPackages
                         .Where(pp => pp.Id == petPackageId && pp.PetId == model.PetId && pp.Status == 1
-                            && pp.StartDate <= model.AppointmentDate.Date && pp.EndDate >= model.AppointmentDate.Date
-                            && (pp.TotalUses == null || pp.UsedUses < pp.TotalUses))
-                        .ExecuteUpdateAsync(update => update.SetProperty(pp => pp.UsedUses, pp => pp.UsedUses + 1));
-                    if (reserved != 1)
+                            && pp.StartDate <= model.AppointmentDate.Date && pp.EndDate >= model.AppointmentDate.Date);
+                    var serviceIdsForPackage = packageByService.Where(item => item.Value == petPackageId)
+                        .Select(item => item.Key).ToList();
+                    var currentCoverage = await dbContext.ServicePackageServices.CountAsync(item =>
+                        item.PackageId == selectedPackage!.PackageId && serviceIdsForPackage.Contains(item.ServiceId));
+                    if (!await eligible.AnyAsync() || currentCoverage != serviceIdsForPackage.Count)
                     {
                         await transaction.RollbackAsync();
-                        return ServiceResult<Appointment>.Fail("Một Combo vừa hết lượt hoặc hết hạn. Vui lòng tải lại trang và chọn lịch khác.");
+                        return ServiceResult<Appointment>.Fail("Combo đã hết hạn hoặc dịch vụ trong Combo đã thay đổi. Vui lòng tải lại.");
                     }
                 }
 
@@ -277,8 +281,13 @@ public class AppointmentManagerService(
 
     public async Task<IEnumerable<Service>> GetActiveServicesAsync()
     {
+        var entitledServiceIds = await dbContext.ServicePackageServices
+            .Where(mapping => dbContext.PetPackages.Any(package => package.PackageId == mapping.PackageId
+                && package.Status == 1 && package.EndDate >= DateTime.Today))
+            .Select(mapping => mapping.ServiceId).Distinct().ToListAsync();
         return await dbContext.Services
-            .Where(s => s.Status == 1)
+            .Where(service => !service.IsUnavailable
+                && (service.Status == 1 || entitledServiceIds.Contains(service.Id)))
             .OrderBy(s => s.Name)
             .ToListAsync();
     }

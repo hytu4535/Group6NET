@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PetManagementSystem.Data;
 using PetManagementSystem.Helpers;
+using PetManagementSystem.Models;
 
 namespace PetManagementSystem.Services;
 
@@ -12,27 +13,23 @@ public class PetPackageRules(AppDbContext dbContext)
         int? excludePetPackageId = null)
     {
         var today = DateTime.Today;
-        return await dbContext.PetPackages.AnyAsync(package =>
+        return await dbContext.PetPackages.AsNoTracking().AnyAsync(package =>
             package.PetId == petId
             && package.PackageId == servicePackageId
             && package.Status == 1
             && package.EndDate >= today
-            && (package.TotalUses == null || package.UsedUses < package.TotalUses)
             && (!excludePetPackageId.HasValue || package.Id != excludePetPackageId.Value));
     }
 
     public async Task<DateTime?> GetActiveSamePackageEndDateAsync(int petId, int servicePackageId)
     {
         var today = DateTime.Today;
-        return await dbContext.PetPackages
+        return await dbContext.PetPackages.AsNoTracking()
             .Where(package => package.PetId == petId
                 && package.PackageId == servicePackageId
                 && package.Status == 1
-                && package.EndDate >= today
-                && (package.TotalUses == null || package.UsedUses < package.TotalUses))
-            .OrderByDescending(package => package.EndDate)
-            .Select(package => (DateTime?)package.EndDate)
-            .FirstOrDefaultAsync();
+                && package.EndDate >= today)
+            .Select(package => (DateTime?)package.EndDate).MaxAsync();
     }
 
     public async Task<bool> HasPendingSamePackageOrderAsync(

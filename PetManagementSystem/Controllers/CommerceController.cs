@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
+using PetManagementSystem.Data;
 using PetManagementSystem.Helpers;
 using PetManagementSystem.Services;
 using PetManagementSystem.ViewModels.Commerce;
@@ -15,7 +17,8 @@ public class CommerceController(
     ICartService cartService,
     IOrderService orderService,
     IPaymentService paymentService,
-    IInvoiceService invoiceService) : Controller
+    IInvoiceService invoiceService,
+    AppDbContext dbContext) : Controller
 {
     // ===================== Categories =====================
 
@@ -532,6 +535,25 @@ public class CommerceController(
             return NotFound();
         }
 
+        ViewBag.AllServices = await dbContext.Services.AsNoTracking().OrderBy(service => service.Name).ToListAsync();
+        ViewBag.HasPendingComboActivation = await dbContext.OrderItems.AsNoTracking()
+            .AnyAsync(item => item.OrderId == id && item.ServicePackageId != null
+                && !dbContext.PetPackages.Any(package => package.OrderItemId == item.Id));
+        ViewBag.LegacyPurchaseCandidates = await (
+            from item in dbContext.OrderItems.AsNoTracking()
+            where item.OrderId == id && item.PetId != null && item.ServicePackageId != null
+                && !dbContext.PetPackages.Any(linked => linked.OrderItemId == item.Id)
+            from package in dbContext.PetPackages.AsNoTracking()
+            where package.PetId == item.PetId && package.PackageId == item.ServicePackageId && package.OrderItemId == null
+                && !dbContext.LegacyPurchaseReviews.Any(review => review.OrderItemId == item.Id && review.PetPackageId == package.Id)
+            select new PetManagementSystem.ViewModels.Commerce.LegacyPurchaseCandidateViewModel
+            {
+                OrderItemId = item.Id,
+                PetPackageId = package.Id,
+                PetName = package.Pet != null ? package.Pet.Name : "N/A",
+                StartDate = package.StartDate,
+                EndDate = package.EndDate
+            }).ToListAsync();
         return View(model);
     }
 

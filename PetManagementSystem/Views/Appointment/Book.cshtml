@@ -62,26 +62,21 @@
                         @foreach (var serviceType in new[] { PetManagementSystem.Models.ServiceTypes.Medical, PetManagementSystem.Models.ServiceTypes.Care })
                         {
                             var groupedServices = services.Where(service => service.ServiceType == serviceType).ToList();
-                            <section class="border rounded p-3 mb-3 @(serviceType == PetManagementSystem.Models.ServiceTypes.Medical ? "bg-primary-subtle" : "bg-success-subtle")">
+                            <section class="border rounded p-3 mb-3 @(serviceType == PetManagementSystem.Models.ServiceTypes.Medical ? "bg-primary-subtle" : "bg-success-subtle")" data-service-group="@serviceType">
                                 <h6 class="fw-bold mb-3">@(serviceType == PetManagementSystem.Models.ServiceTypes.Medical ? "Khám bệnh" : "Chăm sóc")</h6>
-                                @if (!groupedServices.Any())
-                                {
-                                    <p class="text-muted small mb-0">Chưa có dịch vụ trong nhóm này.</p>
-                                }
-                                else
-                                {
-                                    foreach (var service in groupedServices)
+                                <div class="service-group-items">
+                                    @foreach (var service in groupedServices)
                                     {
                                         var isChecked = Model.ServiceIds != null && Model.ServiceIds.Contains(service.Id);
                                         <div class="form-check mb-2">
-                                            <input class="form-check-input service-checkbox" type="checkbox" name="ServiceIds" value="@service.Id" id="service_@service.Id" data-service-type="@service.ServiceType" data-duration="@service.DurationMinutes" @(isChecked ? "checked" : "") />
+                                            <input class="form-check-input service-checkbox" type="checkbox" name="ServiceIds" value="@service.Id" id="service_@service.Id" data-service-active="@service.Status" data-service-type="@service.ServiceType" data-duration="@service.DurationMinutes" data-original-type="@service.ServiceType" data-original-duration="@service.DurationMinutes" data-original-name="@service.Name" @(service.Status != 1 ? "disabled" : "") @(isChecked ? "checked" : "") />
                                             <label class="form-check-label d-flex justify-content-between" for="service_@service.Id">
-                                                <span>@service.Name (@service.DurationMinutes phút)</span>
+                                                <span class="service-name">@service.Name (@service.DurationMinutes phút) @(service.Status == 1 ? "" : "(chỉ dùng quyền lợi Combo đã xác minh)")</span>
                                                 <span class="service-price text-success fw-bold" data-price="@service.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)">@service.Price.ToString("N0") VNĐ</span>
                                             </label>
                                         </div>
                                     }
-                                }
+                                </div>
                             </section>
                         }
                         <span asp-validation-for="ServiceIds" class="text-danger small"></span>
@@ -212,9 +207,6 @@
                 $('#appointmentDuration').text(`Tổng thời lượng: ${duration} phút (kết thúc dự kiến lúc ${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')})`);
             }
 
-            let comboAutoSelectedServiceIds = new Set();
-            let manuallySelectedServiceIds = new Set($('.service-checkbox:checked').toArray().map(input => Number(input.value)));
-
             function getSelectedPackage() {
                 if (!$('input[name="UseCombo"][value="true"]:checked').length) return null;
                 return (window.activePetPackages || []).find(pkg => pkg.canUse && Number(pkg.petPackageId) === Number($('#SelectedPetPackageId').val())) || null;
@@ -224,6 +216,7 @@
                 const selectedIds = $('.service-checkbox:checked').toArray().map(service => Number(service.value));
                 const selectedPackage = getSelectedPackage();
                 const includedIds = new Set((selectedPackage?.serviceIds || []).map(Number));
+                const benefits = new Map((selectedPackage?.serviceTypes || []).map(item => [Number(item.serviceId), item]));
                 let retailTotal = 0;
                 const coveredNames = [];
                 const retailNames = [];
@@ -231,8 +224,18 @@
                 $('.service-checkbox').each(function() {
                     const id = Number(this.value);
                     const isCovered = includedIds.has(id);
+                    const benefit = isCovered ? benefits.get(id) : null;
+                    const serviceType = benefit ? benefit.serviceType : $(this).data('original-type');
+                    const duration = benefit ? benefit.durationMinutes : $(this).data('original-duration');
+                    const name = benefit ? benefit.serviceName : $(this).data('original-name');
+                    $(this).data('service-type', serviceType).data('duration', duration);
+                    $(this).closest('.form-check').find('.service-name').text(name + ' (' + duration + ' phút)');
+                    $('[data-service-group="' + serviceType + '"] .service-group-items').append($(this).closest('.form-check'));
                     const checked = $(this).is(':checked');
-                    $(this).prop('disabled', isCovered).closest('.form-check').toggleClass('opacity-75', isCovered);
+                    const serviceIsActive = Number($(this).data('service-active')) === 1;
+                    const disabled = !isCovered && !serviceIsActive;
+                    if (disabled) $(this).prop('checked', false);
+                    $(this).prop('disabled', disabled).closest('.form-check').toggleClass('opacity-75', disabled);
                     const price = $(this).closest('.form-check').find('.service-price');
                     if (isCovered) price.text('0 VNĐ (Combo)');
                     else price.text(Number(price.data('price') || 0).toLocaleString('vi-VN') + ' VNĐ');
@@ -245,8 +248,11 @@
                         }
                     }
                 });
-                $('#selectedPackageUsage').text(selectedPackage ? 'Lịch này dùng một lượt của ' + selectedPackage.packageName + ' (hết hạn ' + selectedPackage.endDate + ').' : '');
-                $('#additionalServiceTotal').html('Miễn phí theo Combo: ' + (coveredNames.length ? coveredNames.join(', ') : 'Không có') + '<br>Dịch vụ tính phí: ' + (retailNames.length ? retailNames.join(', ') : 'Không có') + ' (tổng ' + retailTotal.toLocaleString('vi-VN') + ' đ)');
+                $('#selectedPackageUsage').text(selectedPackage ? 'Không giới hạn lượt trong thời hạn. ' + selectedPackage.packageName + ' (hết hạn ' + selectedPackage.endDate + ').' : '');
+                $('#additionalServiceTotal').empty()
+                    .append(document.createTextNode('Miễn phí theo Combo: ' + (coveredNames.length ? coveredNames.join(', ') : 'Không có')))
+                    .append($('<br>'))
+                    .append(document.createTextNode('Dịch vụ tính phí: ' + (retailNames.length ? retailNames.join(', ') : 'Không có') + ' (tổng ' + retailTotal.toLocaleString('vi-VN') + ' đ)'));
                 const retailCents = $('.service-checkbox:checked').toArray().reduce(function(total, checkbox) {
                     if (includedIds.has(Number(checkbox.value))) return total;
                     const price = Number($(checkbox).closest('.form-check').find('.service-price').data('price')) || 0;
@@ -260,18 +266,8 @@
             function activateComboPackage(id) {
                 const pkg = (window.activePetPackages || []).find(item => Number(item.petPackageId) === Number(id) && item.canUse);
                 if (!pkg) return;
-                comboAutoSelectedServiceIds.forEach(serviceId => {
-                    if (!manuallySelectedServiceIds.has(serviceId)) $('#service_' + serviceId).prop('checked', false);
-                });
-                comboAutoSelectedServiceIds = new Set();
                 $('.combo-package-option').prop('checked', false).filter(function() { return Number($(this).data('pet-package-id')) === Number(id); }).prop('checked', true);
                 $('#SelectedPetPackageId').val(pkg.petPackageId);
-                (pkg.serviceIds || []).forEach(serviceId => {
-                    const checkbox = $('#service_' + serviceId);
-                    if (!checkbox.length) return;
-                    if (!checkbox.is(':checked')) comboAutoSelectedServiceIds.add(Number(serviceId));
-                    checkbox.prop('checked', true);
-                });
                 updatePackageServices();
                 updateServiceRequirements();
                 loadAvailableSlots();
@@ -318,10 +314,6 @@
             }
 
             function loadPetPackageBenefits(petId) {
-                comboAutoSelectedServiceIds.forEach(function(serviceId) {
-                    if (!manuallySelectedServiceIds.has(serviceId)) $('#service_' + serviceId).prop('checked', false);
-                });
-                comboAutoSelectedServiceIds = new Set();
                 $('#petPackageContainer').toggle(!!petId);
                 $('#petPackagesList').empty();
                 window.activePetPackages = [];
@@ -338,8 +330,8 @@
                     window.activePetPackages = res.packages || [];
                     if (!window.activePetPackages.length) $('#petPackagesList').append($('<div class="small text-muted">').text('Thú cưng chưa có Combo.'));
                     window.activePetPackages.forEach(function(pkg) {
-                        const remainingText = pkg.remainingUses == null ? 'Lượt còn lại: Không giới hạn' : 'Lượt còn lại: ' + pkg.remainingUses;
-                        const reason = !pkg.isWithinDateRange ? 'Ngoài thời hạn sử dụng' : (!pkg.hasRemainingUses ? 'Đã hết lượt' : '');
+                        const remainingText = 'Không giới hạn lượt trong thời hạn';
+                        const reason = !pkg.isWithinDateRange ? 'Ngoài thời hạn sử dụng' : '';
                         const card = $('<label class="border rounded p-2 d-block">');
                         const input = $('<input type="radio" name="UseCombo" class="form-check-input combo-package-option me-2">')
                             .val('true').attr('data-pet-package-id', pkg.petPackageId).prop('disabled', !pkg.canUse).on('change', function() { activateComboPackage(pkg.petPackageId); });
@@ -356,10 +348,6 @@
             $('.combo-use-option').on('change', function() {
                 if (this.id === 'UseComboNo') {
                     $('#SelectedPetPackageId').val('');
-                    comboAutoSelectedServiceIds.forEach(function(serviceId) {
-                        if (!manuallySelectedServiceIds.has(serviceId)) $('#service_' + serviceId).prop('checked', false);
-                    });
-                    comboAutoSelectedServiceIds = new Set();
                     updatePackageServices();
                     updateServiceRequirements();
                     loadAvailableSlots();
@@ -381,8 +369,6 @@
             });
             timeSelect.on('change', renderDuration);
             $('.service-checkbox').on('change', function() {
-                if (this.checked) manuallySelectedServiceIds.add(Number(this.value));
-                else manuallySelectedServiceIds.delete(Number(this.value));
                 updatePackageServices();
                 updateServiceRequirements();
                 loadAvailableSlots();
@@ -395,7 +381,6 @@
                     currentPetId = petId;
                     $('#UseComboNo').prop('checked', true);
                     $('#SelectedPetPackageId').val('');
-                    comboAutoSelectedServiceIds = new Set();
                 }
                 window.packageIncludedServiceIds = new Set();
                 window.packageCoverageByService = {};
@@ -407,12 +392,10 @@
                 });
                 
                 // Preserve initial pre-selected service IDs (e.g. passed via query string)
-                manuallySelectedServiceIds = new Set();
                 $('.service-checkbox').prop('checked', false);
                 if (initialServiceIds && initialServiceIds.length > 0) {
                     initialServiceIds.forEach(function(sId) {
                         $('#service_' + sId).prop('checked', true);
-                        manuallySelectedServiceIds.add(Number(sId));
                     });
                 }
                 updateServiceRequirements();

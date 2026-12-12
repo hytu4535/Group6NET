@@ -181,7 +181,7 @@
                                         </div>
                                         <div class="d-flex justify-content-between text-muted small mt-1">
                                             <span><i class="bi bi-arrow-repeat me-1 service-accent"></i> Lượt sử dụng:</span>
-                                            <span class="fw-semibold text-dark">@(pkg.UsageLimit?.ToString() ?? "Không giới hạn")</span>
+                                            <span class="fw-semibold text-dark">Không giới hạn</span>
                                         </div>
                                     </div>
 
@@ -215,7 +215,7 @@
                                                     data-price="@pkg.Price"
                                                     data-duration="@pkg.DurationMinutes"
                                                     data-validity="@pkg.ValidityDays"
-                                                    data-usage-limit="@(pkg.UsageLimit?.ToString() ?? "Không giới hạn")"
+                                                    data-usage-limit="Không giới hạn"
                                                     data-services='@Html.Raw(System.Text.Json.JsonSerializer.Serialize(serviceNames))'>
                                                 Chi tiết
                                             </button>
@@ -457,7 +457,8 @@
                                     var packageEndDates = Model.ActivePackageEndDatesByPet.TryGetValue(pet.Id, out var endDates)
                                         ? string.Join(',', endDates.Select(entry => $"{entry.Key}:{entry.Value:yyyy-MM-dd}"))
                                         : string.Empty;
-                                    <option value="@pet.Id" data-base-label="@petLabel" data-package-end-dates="@packageEndDates">@petLabel</option>
+                                    var unverifiedIds = Model.UnverifiedPackageIdsByPet.TryGetValue(pet.Id, out var ids) ? string.Join(',', ids) : string.Empty;
+                                    <option value="@pet.Id" data-base-label="@petLabel" data-package-end-dates="@packageEndDates" data-unverified-packages="@unverifiedIds">@petLabel</option>
                                 }
                             }
                         </select>

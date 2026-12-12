@@ -206,13 +206,6 @@ public class AppointmentLifecycleService(
                 .SetProperty(a => a.DepositRefundAmount, refundAmount));
         if (changed != 1) return ServiceResult.Fail("Lịch hẹn đã thay đổi, vui lòng tải lại.");
 
-        foreach (var packageId in appointment.AppointmentServices
-                     .Where(s => s.PetPackageId.HasValue)
-                     .Select(s => s.PetPackageId!.Value).Distinct())
-        {
-            await db.PetPackages.Where(p => p.Id == packageId && p.UsedUses > 0)
-                .ExecuteUpdateAsync(update => update.SetProperty(p => p.UsedUses, p => p.UsedUses - 1));
-        }
         foreach (var deposit in appointment.Deposits.Where(d => d.Status == DepositTransactionStatus.Pending))
             deposit.Status = DepositTransactionStatus.Failed;
         await db.SaveChangesAsync();

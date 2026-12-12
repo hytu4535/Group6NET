@@ -4,6 +4,7 @@ using PetManagementSystem.Data;
 using PetManagementSystem.Models;
 using PetManagementSystem.Repositories;
 using PetManagementSystem.ViewModels.Commerce;
+using System.Data;
 
 namespace PetManagementSystem.Services;
 
@@ -236,7 +237,7 @@ public class PaymentService(
         }
 
         await using var transaction = model.Status == PaymentStatuses.Completed
-            ? await dbContext.Database.BeginTransactionAsync()
+            ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable)
             : null;
 
         // Không đổi đơn hàng của một giao dịch.

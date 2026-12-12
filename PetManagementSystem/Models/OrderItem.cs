@@ -12,6 +12,10 @@ public class OrderItem
     public int Quantity { get; set; }
     public decimal Price { get; set; }
     public decimal Subtotal { get; set; }
+    public string? EntitlementSnapshotJson { get; set; }
+    public string? EntitlementVerificationNote { get; set; }
+    public DateTime? EntitlementVerifiedAt { get; set; }
+    public int? EntitlementVerifiedByUserId { get; set; }
 
     public Order? Order { get; set; }
     public Product? Product { get; set; }

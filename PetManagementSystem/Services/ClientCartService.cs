@@ -90,8 +90,12 @@ public class ClientCartService(
         {
             if (petId is null || !await dbContext.Pets.AnyAsync(x => x.Id == petId && x.UserId == userId))
                 return ServiceResult<CartChangeResult>.Fail("Vui lòng chọn thú cưng thuộc tài khoản của bạn.");
-            var package = await dbContext.ServicePackages.AsNoTracking().FirstOrDefaultAsync(x => x.Id == itemId && x.Status == 1);
-            if (package is null) return ServiceResult<CartChangeResult>.Fail("Gói dịch vụ không còn khả dụng.");
+            var package = await dbContext.ServicePackages
+                .Include(x => x.ServicePackageServices).ThenInclude(mapping => mapping.Service)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == itemId && x.Status == 1);
+            if (package is null || !HasAvailableServices(package))
+                return ServiceResult<CartChangeResult>.Fail("Combo không còn khả dụng do có dịch vụ thành phần đã ngừng bán hoặc không thể cung cấp.");
             var conflictMessage = await petPackageRules.GetSamePackageConflictMessageAsync(petId.Value, package.Id);
             if (conflictMessage is not null) return ServiceResult<CartChangeResult>.Fail(conflictMessage);
             item.ServicePackageId = package.Id;
@@ -231,9 +235,10 @@ public class ClientCartService(
             {
                 line.Issue = "Vui lòng xóa dịch vụ lẻ khỏi giỏ hàng và đặt lịch hẹn.";
             }
-            else if (item.ServicePackageId.HasValue && (item.ServicePackage is null || item.ServicePackage.Status != 1))
+            else if (item.ServicePackageId.HasValue && (item.ServicePackage is null || item.ServicePackage.Status != 1
+                || !HasAvailableServices(item.ServicePackage)))
             {
-                line.Issue = "Service package is no longer available";
+                line.Issue = "Combo không còn khả dụng do có dịch vụ thành phần đã ngừng bán hoặc không thể cung cấp.";
             }
             else if (product is not null && product.StockQuantity <= 0)
             {
@@ -249,4 +254,8 @@ public class ClientCartService(
 
         return model;
     }
+
+    private static bool HasAvailableServices(ServicePackage package) =>
+        package.ServicePackageServices.Count > 0
+        && package.ServicePackageServices.All(mapping => mapping.Service is { Status: 1, IsUnavailable: false });
 }

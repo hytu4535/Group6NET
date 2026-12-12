@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PetManagementSystem.Data;
 using PetManagementSystem.Services;
+using PetManagementSystem.Models;
 using PetManagementSystem.ViewModels.Appointment;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
@@ -132,8 +133,8 @@ public class AppointmentController(
 
         var activePps = await dbContext.PetPackages
             .Include(pp => pp.ServicePackage)
-                .ThenInclude(sp => sp!.ServicePackageServices)
-                    .ThenInclude(sps => sps!.Service)
+                .ThenInclude(package => package!.ServicePackageServices)
+                    .ThenInclude(mapping => mapping.Service)
             .Where(pp => pp.PetId == petId && pp.Status == 1)
             .ToListAsync();
 
@@ -142,7 +143,11 @@ public class AppointmentController(
             return Json(new { hasPackage = false });
         }
 
-        var packages = activePps.Select(pp => new {
+        var packages = activePps.Select(pp =>
+        {
+            var services = pp.ServicePackage?.ServicePackageServices
+                .Where(mapping => mapping.Service is not null).Select(mapping => mapping.Service!).ToList() ?? [];
+            return new {
             petPackageId = pp.Id,
             packageId = pp.PackageId,
             packageName = pp.ServicePackage?.Name ?? "Gói dịch vụ",
@@ -150,18 +155,17 @@ public class AppointmentController(
             totalUses = pp.TotalUses,
             usedUses = pp.UsedUses,
             remainingUses = pp.TotalUses.HasValue ? Math.Max(0, pp.TotalUses.Value - pp.UsedUses) : (int?)null,
-            hasRemainingUses = !pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value,
             isWithinDateRange = pp.StartDate.Date <= serviceDate && pp.EndDate.Date >= serviceDate,
-            canUse = pp.StartDate.Date <= serviceDate && pp.EndDate.Date >= serviceDate
-                && (!pp.TotalUses.HasValue || pp.UsedUses < pp.TotalUses.Value),
+            canUse = pp.StartDate.Date <= serviceDate && pp.EndDate.Date >= serviceDate,
+            isUnlimited = true,
             endDateValue = pp.EndDate.ToString("yyyy-MM-dd"),
             startDateValue = pp.StartDate.ToString("yyyy-MM-dd"),
-            serviceIds = pp.ServicePackage?.ServicePackageServices?.Select(sps => sps.ServiceId).ToList() ?? new List<int>(),
-            serviceNames = pp.ServicePackage?.ServicePackageServices?.Where(sps => sps.Service != null).Select(sps => sps.Service!.Name).ToList() ?? new List<string>(),
-            serviceTypes = pp.ServicePackage?.ServicePackageServices?
-                .Where(sps => sps.Service != null)
-                .Select(sps => new { serviceId = sps.ServiceId, serviceType = sps.Service!.ServiceType, durationMinutes = sps.Service.DurationMinutes })
+            serviceIds = services.Select(service => service.Id).ToList(),
+            serviceNames = services.Select(service => service.Name).ToList(),
+            serviceTypes = services
+                .Select(service => new { serviceId = service.Id, serviceName = service.Name, serviceType = service.ServiceType, durationMinutes = service.DurationMinutes })
                 .ToList()
+            };
         }).ToList();
 
         return Json(new {

@@ -196,9 +196,12 @@ public class CheckoutService(
                 }
 
                 if (item.ServicePackageId.HasValue && (item.ServicePackage is null || item.ServicePackage.Status != 1
+                    || item.ServicePackage.ServicePackageServices.Count == 0
+                    || item.ServicePackage.ServicePackageServices.Any(mapping =>
+                        mapping.Service is not { Status: 1, IsUnavailable: false })
                     || item.Pet is null || item.Pet.UserId != userId))
                 {
-                    return ServiceResult<int>.Fail("Combo hoặc thú cưng đã chọn không còn hợp lệ.");
+                    return ServiceResult<int>.Fail("Combo không còn khả dụng hoặc thú cưng đã chọn không hợp lệ.");
                 }
 
             }
@@ -219,7 +222,7 @@ public class CheckoutService(
             {
                 var price = item.Product?.SellPrice ?? item.Service?.Price ?? item.ServicePackage?.Price ?? 0m;
                 var itemName = item.Product?.ProductName ?? item.Service?.Name ?? item.ServicePackage?.Name ?? "Mặt hàng";
-                order.Items.Add(new OrderItem
+                var orderItem = new OrderItem
                 {
                     ProductId = item.ProductId,
                     ServiceId = item.ServiceId,
@@ -229,7 +232,20 @@ public class CheckoutService(
                     Quantity = item.ProductId.HasValue ? item.Quantity : 1,
                     Price = price,
                     Subtotal = price * (item.ProductId.HasValue ? item.Quantity : 1)
-                });
+                };
+                if (item.ServicePackage is not null)
+                {
+                    var snapshot = PackageEntitlementSnapshots.CreateForPurchase(
+                        item.ServicePackage,
+                        item.ServicePackage.ServicePackageServices
+                            .Where(mapping => mapping.Service is not null)
+                            .Select(mapping => mapping.Service!),
+                        DateTime.Now,
+                        price);
+                    orderItem.EntitlementSnapshotJson = PackageEntitlementSnapshots.Serialize(snapshot);
+                }
+
+                order.Items.Add(orderItem);
             }
 
             order.TotalAmount = order.Items.Sum(x => x.Subtotal);

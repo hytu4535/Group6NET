@@ -15,6 +15,8 @@ public class ClientCartRepository(AppDbContext dbContext, ILogger<ClientCartRepo
             query = query.Include(c => c.Items).ThenInclude(i => i.Product)
                 .Include(c => c.Items).ThenInclude(i => i.Service)
                 .Include(c => c.Items).ThenInclude(i => i.ServicePackage)
+                    .ThenInclude(package => package!.ServicePackageServices)
+                        .ThenInclude(mapping => mapping.Service)
                 .Include(c => c.Items).ThenInclude(i => i.Pet);
         }
 
