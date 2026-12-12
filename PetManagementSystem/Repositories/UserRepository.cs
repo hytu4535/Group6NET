@@ -113,8 +113,34 @@ public class UserRepository(AppDbContext dbContext) : IUserRepository
 
     public async Task DeleteHardAsync(User user)
     {
+        var petIds = await dbContext.Pets
+            .Where(pet => pet.UserId == user.Id)
+            .Select(pet => pet.Id)
+            .ToListAsync();
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+        if (petIds.Count > 0)
+        {
+            await dbContext.Notifications
+                .Where(notification => notification.PetId.HasValue && petIds.Contains(notification.PetId.Value))
+                .ExecuteUpdateAsync(update => update.SetProperty(notification => notification.PetId, (int?)null));
+            await dbContext.PetSightings
+                .Where(sighting => petIds.Contains(sighting.PetId))
+                .ExecuteDeleteAsync();
+
+            foreach (var notification in dbContext.Notifications.Local.Where(item => item.PetId.HasValue && petIds.Contains(item.PetId.Value)))
+            {
+                notification.PetId = null;
+            }
+            foreach (var sighting in dbContext.PetSightings.Local.Where(item => petIds.Contains(item.PetId)).ToList())
+            {
+                dbContext.PetSightings.Remove(sighting);
+            }
+        }
+
         dbContext.Users.Remove(user);
         await dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     public async Task AddAsync(User user)

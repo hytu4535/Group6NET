@@ -9,6 +9,7 @@ using Microsoft.OpenApi;
 using PetManagementSystem.Data;
 using PetManagementSystem.Filters;
 using PetManagementSystem.Helpers;
+using PetManagementSystem.Hubs;
 using PetManagementSystem.Middleware;
 using PetManagementSystem.Models;
 using PetManagementSystem.Repositories;
@@ -39,9 +40,10 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
 builder.Services.AddScoped<IEmailService, SmtpEmailService>();
+builder.Services.AddSingleton<ILostPetSightingEmailDispatcher, LostPetSightingEmailDispatcher>();
 
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
-
+builder.Services.AddSignalR();
 // Repositories
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
@@ -135,9 +137,27 @@ builder.Services
     })
     .AddGoogle(options =>
     {
+        var isDevelopment = builder.Environment.IsDevelopment();
         options.ClientId = builder.Configuration["Authentication:Google:ClientId"] ?? string.Empty;
         options.ClientSecret = builder.Configuration["Authentication:Google:ClientSecret"] ?? string.Empty;
         options.CallbackPath = "/signin-google";
+        options.CorrelationCookie.SecurePolicy = isDevelopment
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+        if (isDevelopment)
+        {
+            options.CorrelationCookie.SameSite = SameSiteMode.Lax;
+        }
+        options.Events.OnRemoteFailure = context =>
+        {
+            var logger = context.HttpContext.RequestServices
+                .GetRequiredService<ILoggerFactory>()
+                .CreateLogger("GoogleAuthentication");
+            logger.LogWarning(context.Failure, "Google remote authentication failed.");
+            context.HandleResponse();
+            context.Response.Redirect("/Account/Login?googleError=1");
+            return Task.CompletedTask;
+        };
     });
 
 builder.Services.AddAuthorization();
@@ -161,6 +181,16 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = 10,
                 Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("pet-sighting", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            $"{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}:{context.Request.Query["token"]}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromHours(1),
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
@@ -502,6 +532,7 @@ app.UseAuthorization();
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Auth}/{action=UserLogin}/{id?}");
+app.MapHub<NotificationHub>("/hubs/notifications");
 app.MapControllers();
 
 app.Run();

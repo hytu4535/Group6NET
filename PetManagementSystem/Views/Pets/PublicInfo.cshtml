@@ -1,12 +1,8 @@
-@model PetManagementSystem.Models.Pet
+@model PetManagementSystem.ViewModels.Pets.PetPublicInfoViewModel
 @{
-    Layout = null; // Hoặc Layout chung nếu có
+    Layout = null;
     ViewData["Title"] = $"Hồ sơ thú cưng - {Model.Name}";
-    var avatarImage = Model.PetImages?.FirstOrDefault(pi => pi.IsAvatar == true)?.ImageUrl 
-                      ?? Model.PetImages?.FirstOrDefault()?.ImageUrl 
-                      ?? "/images/pet-avatar-default.jpeg";
 }
-
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -14,86 +10,108 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"]</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <style>
-        body {
-            background-color: #f8f9fa;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        .profile-header {
-            background: linear-gradient(135deg, #0d6efd, #0dcaf0);
-            color: white;
-            padding: 2rem 1rem;
-            border-radius: 0 0 1.5rem 1.5rem;
-            margin-bottom: 2rem;
-        }
-        .pet-avatar {
-            width: 140px;
-            height: 140px;
-            object-fit: cover;
-            border: 4px solid white;
-            box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
-        }
-        .card {
-            border: none;
-            border-radius: 1rem;
-            box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
-            margin-bottom: 1.5rem;
-        }
-        .sos-card {
-            background: #fff3cd;
-            border: 2px solid #ffecb5;
-        }
-    </style>
+    @if (Model.IsLost)
+    {
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+        <style>#sighting-map{height:360px;border-radius:12px;z-index:1}</style>
+    }
 </head>
-<body>
-    <div class="container py-4" style="max-width: 800px;">
-        <!-- Header -->
-        <div class="profile-header text-center">
-            <img src="@avatarImage" alt="@Model.Name" class="rounded-circle pet-avatar mb-3" />
-            <h1 class="fw-bold mb-1">@Model.Name</h1>
-            <p class="mb-0">
-                <span class="badge bg-light text-dark px-3 py-2 fs-6">@Model.Species</span>
-                @if (!string.IsNullOrEmpty(Model.Breed))
-                {
-                    <span class="badge bg-white text-primary px-3 py-2 fs-6 ms-2">@Model.Breed</span>
-                }
-            </p>
-        </div>
-
-        <div class="card p-4">
-            <h5 class="card-title text-primary mb-3"><i class="bi bi-info-circle me-2"></i>Thông tin thú cưng</h5>
-            <div class="row g-3">
-                <div class="col-6 col-md-6">
-                    <span class="text-muted d-block">Giới tính</span>
-                    <strong class="fs-5">@Model.Gender</strong>
-                </div>
-                <div class="col-6 col-md-6">
-                    <span class="text-muted d-block">Cân nặng</span>
-                    <strong class="fs-5">@(Model.WeightKg.HasValue ? $"{Model.WeightKg} kg" : "Chưa cập nhật")</strong>
-                </div>
-            </div>
-        </div>
-
-        @if (Model.User != null)
+<body class="bg-light">
+    <main class="container py-4" style="max-width:800px">
+        <header class="bg-primary text-white rounded-4 p-4 text-center mb-4">
+            <img src="@Model.AvatarUrl" alt="@Model.Name" class="rounded-circle mb-3" style="width:140px;height:140px;object-fit:cover;border:4px solid white" />
+            <h1 class="fw-bold">@Model.Name</h1>
+            <p class="mb-0"><span class="badge bg-light text-dark">@Model.Species</span> @if (!string.IsNullOrWhiteSpace(Model.Breed)) { <span class="badge bg-white text-primary">@Model.Breed</span> }</p>
+        </header>
+        @if (Model.IsLost)
         {
-            <div class="card sos-card p-4 text-center">
-                <h4 class="text-warning-emphasis fw-bold mb-3"><i class="bi bi-exclamation-triangle-fill me-2"></i>Liên hệ khẩn cấp (Thú cưng đi lạc)</h4>
-                <p class="mb-2">Nếu bạn tìm thấy thú cưng này, xin vui lòng gọi ngay cho chủ nhân:</p>
-                <h3 class="fw-bold text-dark mb-3">@(Model.User.FullName ?? Model.User.Username)</h3>
-                @if (!string.IsNullOrEmpty(Model.User.PhoneNumber))
+            <section class="alert alert-warning rounded-4">
+                <h2 class="h4">Thú cưng này đang thất lạc</h2>
+                @if (Model.LostSince.HasValue) { <p class="mb-2">Thất lạc từ @Model.LostSince.Value.ToString("dd/MM/yyyy HH:mm")</p> }
+                @if (!string.IsNullOrWhiteSpace(Model.LostNote)) { <p class="mb-2">@Model.LostNote</p> }
+                <p class="mb-2">Nếu gặp bé, vui lòng liên hệ chủ nuôi: <strong>@Model.OwnerName</strong></p>
+                @if (!string.IsNullOrWhiteSpace(Model.PhoneNumber))
                 {
-                    <a href="tel:@Model.User.PhoneNumber" class="btn btn-danger btn-lg rounded-pill px-5 py-3 shadow fw-bold">
-                        <i class="bi bi-telephone-fill me-2"></i>GỌI NGAY: @Model.User.PhoneNumber
-                    </a>
+                    <a href="tel:@Model.PhoneNumber" class="btn btn-danger">Gọi @Model.PhoneNumber</a>
                 }
-                else
-                {
-                    <p class="text-muted fst-italic mb-0">Chủ nuôi chưa cập nhật số điện thoại.</p>
-                }
-            </div>
+            </section>
         }
-
-    </div>
+        @if (Model.IsLost)
+        {
+            <section class="card border-0 shadow-sm rounded-4 p-4 mt-4">
+                <h2 class="h4">Tôi đã thấy thú cưng này</h2>
+                @if (TempData["SightingSuccess"] is string success) { <div class="alert alert-success">@success</div> }
+                @if (TempData["SightingError"] is string error) { <div class="alert alert-danger">@error</div> }
+                <form method="post" action="@Url.Action("ReportSighting", "Pets", new { token = Context.Request.Query["token"].ToString() })">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="token" value="@Context.Request.Query["token"]" />
+                    <input type="hidden" id="sighting-latitude" name="latitude" required />
+                    <input type="hidden" id="sighting-longitude" name="longitude" required />
+                    <div class="mb-3">
+                        <label class="form-label" for="sighting-message">Lời nhắn</label>
+                        <textarea class="form-control" id="sighting-message" name="message" maxlength="500" rows="3" required></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="finder-contact">Thông tin liên hệ (tùy chọn)</label>
+                        <input class="form-control" id="finder-contact" name="finderContact" maxlength="100" />
+                    </div>
+                    <button class="btn btn-outline-primary mb-2" id="get-location" type="button">Lấy vị trí của tôi</button>
+                    <p id="location-status" class="small text-muted">Bạn cũng có thể bấm trực tiếp lên bản đồ để chọn vị trí.</p>
+                    <div id="sighting-map" class="mb-3" aria-label="Bản đồ chọn vị trí nhìn thấy"></div>
+                    <button class="btn btn-primary" type="submit">Gửi vị trí</button>
+                </form>
+            </section>
+        }
+        <section class="card border-0 shadow-sm rounded-4 p-4">
+            <h2 class="h5 text-primary">Thông tin thú cưng</h2>
+            <p>Giới tính: <strong>@Model.Gender</strong></p>
+            <p>Cân nặng: <strong>@(Model.WeightKg.HasValue ? $"{Model.WeightKg} kg" : "Chưa cập nhật")</strong></p>
+            <p class="mb-0">Chủ nuôi: <strong>@Model.OwnerName</strong></p>
+        </section>
+    </main>
+    @if (Model.IsLost)
+    {
+        <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+        <script>
+            (() => {
+                const map = L.map('sighting-map').setView([10.8231, 106.6297], 6);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap contributors'
+                }).addTo(map);
+                let marker;
+                const latInput = document.getElementById('sighting-latitude');
+                const lngInput = document.getElementById('sighting-longitude');
+                const status = document.getElementById('location-status');
+                const setLocation = (latlng, zoom = 16) => {
+                    latInput.value = latlng.lat.toFixed(6);
+                    lngInput.value = latlng.lng.toFixed(6);
+                    if (marker) marker.setLatLng(latlng);
+                    else marker = L.marker(latlng).addTo(map);
+                    map.setView(latlng, zoom);
+                    status.textContent = `Đã chọn vị trí: ${latInput.value}, ${lngInput.value}. Bạn có thể bấm nơi khác trên bản đồ để đổi.`;
+                };
+                map.on('click', event => setLocation(event.latlng));
+                document.getElementById('get-location').addEventListener('click', () => {
+                    if (!navigator.geolocation) {
+                        status.textContent = 'Trình duyệt không hỗ trợ định vị. Hãy bấm chọn vị trí trên bản đồ.';
+                        return;
+                    }
+                    status.textContent = 'Đang lấy vị trí…';
+                    navigator.geolocation.getCurrentPosition(
+                        position => setLocation({ lat: position.coords.latitude, lng: position.coords.longitude }),
+                        () => { status.textContent = 'Không lấy được vị trí. Hãy bấm chọn vị trí trên bản đồ.'; },
+                        { enableHighAccuracy: true, timeout: 10000 }
+                    );
+                });
+                document.querySelector('form').addEventListener('submit', event => {
+                    if (!latInput.value || !lngInput.value) {
+                        event.preventDefault();
+                        status.textContent = 'Hãy lấy vị trí hoặc bấm chọn một điểm trên bản đồ.';
+                    }
+                });
+            })();
+        </script>
+    }
 </body>
 </html>

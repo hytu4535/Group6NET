@@ -33,6 +33,7 @@ public class ClientNotificationsApiController(INotificationService notificationS
                 Id = notification.Id,
                 Message = notification.Message,
                 Type = notification.Type,
+                PetId = notification.PetId,
                 IsRead = notification.IsRead,
                 CreatedAt = notification.CreatedAt
             }).ToList(),

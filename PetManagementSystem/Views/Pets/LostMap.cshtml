@@ -1,0 +1,92 @@
+@model PetManagementSystem.ViewModels.Pets.PetLostMapViewModel
+@{
+    ViewData["Title"] = $"Vị trí nhìn thấy - {Model.PetName}";
+    var latestId = Model.Sightings.FirstOrDefault()?.Id;
+}
+<div class="container py-4" style="max-width:1100px">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h1 class="h3 mb-1">Vị trí nhìn thấy: @Model.PetName</h1>
+            <p class="text-muted mb-0">@Model.Sightings.Count vị trí được gửi</p>
+        </div>
+        <a asp-action="Details" asp-route-id="@Model.PetId" class="btn btn-outline-secondary">Quay lại hồ sơ</a>
+    </div>
+    @if (!Model.IsLost)
+    {
+        <div class="alert alert-info">Thú cưng hiện đã được đánh dấu là tìm thấy.</div>
+    }
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <style>#owner-sightings-map{height:430px;border-radius:12px}</style>
+    <div id="owner-sightings-map" class="mb-4"></div>
+    @if (Model.Sightings.Count == 0)
+    {
+        <div class="alert alert-light border">Chưa có ai gửi vị trí nhìn thấy.</div>
+    }
+    else
+    {
+        <div class="list-group">
+            @foreach (var sighting in Model.Sightings)
+            {
+                <article class="list-group-item p-3" data-lat="@sighting.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-lng="@sighting.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-message="@sighting.Message" data-latest="@(sighting.Id == latestId ? "true" : "false")">
+                    <div class="d-flex justify-content-between align-items-start gap-3">
+                        <div>
+                            <div class="fw-semibold">@(sighting.Id == latestId ? "Vị trí mới nhất · " : "")@sighting.CreatedAt.ToString("dd/MM/yyyy HH:mm")</div>
+                            <p class="mb-1 mt-2" style="white-space:pre-wrap">@sighting.Message</p>
+                            @if (!string.IsNullOrWhiteSpace(sighting.FinderContact))
+                            {
+                                <div class="small text-muted">Liên hệ: @sighting.FinderContact</div>
+                            }
+                            <div class="small text-muted">@sighting.Latitude, @sighting.Longitude</div>
+                        </div>
+                        @if (!sighting.IsRead)
+                        {
+                            <form asp-action="MarkSightingRead" method="post" asp-route-id="@Model.PetId">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="sightingId" value="@sighting.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-primary">Đánh dấu đã đọc</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-light">Đã đọc</span>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</div>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+    (() => {
+        const entries = [...document.querySelectorAll('[data-lat][data-lng]')];
+        const map = L.map('owner-sightings-map').setView([10.8231, 106.6297], 6);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+        const bounds = [];
+        entries.forEach(entry => {
+            const point = [Number(entry.dataset.lat), Number(entry.dataset.lng)];
+            bounds.push(point);
+            const latest = entry.dataset.latest === 'true';
+            const marker = L.circleMarker(point, {
+                radius: latest ? 11 : 7,
+                color: latest ? '#b02a37' : '#0d6efd',
+                fillColor: latest ? '#dc3545' : '#0d6efd',
+                fillOpacity: 0.85,
+                weight: latest ? 4 : 2
+            }).addTo(map);
+            const popup = document.createElement('div');
+            const title = document.createElement('strong');
+            title.textContent = latest ? 'Vị trí mới nhất' : 'Vị trí đã gửi';
+            const message = document.createElement('p');
+            message.className = 'mb-0 mt-1';
+            message.textContent = entry.dataset.message;
+            popup.append(title, message);
+            marker.bindPopup(popup);
+        });
+        if (bounds.length === 1) map.setView(bounds[0], 15);
+        else if (bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24] });
+    })();
+</script>

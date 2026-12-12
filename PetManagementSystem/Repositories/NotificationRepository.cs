@@ -11,7 +11,7 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
         return context.Notifications
             .Where(notification => notification.User!.Role!.Name == "member"
                 && (notification.AppointmentId == null || notification.AppointmentId == 0)
-                && (notification.Type == "promotion" || notification.Type == "system"));
+                && (notification.Type == "promotion" || notification.Type == "system" || notification.Type == "lost_pet"));
     }
 
     public async Task<List<Notification>> GetByUserIdAsync(int userId)
@@ -20,7 +20,7 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
             .AsNoTracking()
             .Where(notification => notification.UserId == userId
                 && (notification.AppointmentId == null || notification.AppointmentId == 0)
-                && (notification.Type == "promotion" || notification.Type == "system"))
+                && (notification.Type == "promotion" || notification.Type == "system" || notification.Type == "lost_pet"))
             .OrderByDescending(notification => notification.CreatedAt)
             .ThenByDescending(notification => notification.Id)
             .ToListAsync();
@@ -32,7 +32,7 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
             .AsNoTracking()
             .Where(notification => notification.UserId == userId
                 && (notification.AppointmentId == null || notification.AppointmentId == 0)
-                && (notification.Type == "promotion" || notification.Type == "system"));
+                && (notification.Type == "promotion" || notification.Type == "system" || notification.Type == "lost_pet"));
         var totalItems = await query.CountAsync();
         var items = await query
             .OrderByDescending(notification => notification.CreatedAt)
@@ -76,7 +76,7 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
             .CountAsync(notification => notification.UserId == userId
                 && !notification.IsRead
                 && (notification.AppointmentId == null || notification.AppointmentId == 0)
-                && (notification.Type == "promotion" || notification.Type == "system"));
+                && (notification.Type == "promotion" || notification.Type == "system" || notification.Type == "lost_pet"));
     }
 
     public Task<int> GetCustomerUnreadCountAsync()
@@ -109,7 +109,7 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
             item.Id == notificationId &&
             item.UserId == userId &&
             (item.AppointmentId == null || item.AppointmentId == 0) &&
-            (item.Type == "promotion" || item.Type == "system"));
+            (item.Type == "promotion" || item.Type == "system" || item.Type == "lost_pet"));
         if (notification is null)
         {
             return false;
@@ -129,7 +129,7 @@ public class NotificationRepository(AppDbContext dbContext) : INotificationRepos
             .Where(notification => notification.UserId == userId
                 && !notification.IsRead
                 && (notification.AppointmentId == null || notification.AppointmentId == 0)
-                && (notification.Type == "promotion" || notification.Type == "system"))
+                && (notification.Type == "promotion" || notification.Type == "system" || notification.Type == "lost_pet"))
             .ToListAsync();
 
         if (notifications.Count == 0)

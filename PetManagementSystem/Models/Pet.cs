@@ -12,6 +12,10 @@ public class Pet
     public decimal? WeightKg { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    public bool IsLost { get; set; }
+    public DateTime? LostSince { get; set; }
+    public string? LostNote { get; set; }
+    public bool ShareContactWhenLost { get; set; }
 
     // Navigation properties
     public User? User { get; set; }
@@ -19,4 +23,5 @@ public class Pet
     public ICollection<PetImage> PetImages { get; set; } = new List<PetImage>();
     public ICollection<PetHealthRecord> PetHealthRecords { get; set; } = new List<PetHealthRecord>();
     public ICollection<VaccinationRecord> VaccinationRecords { get; set; } = new List<VaccinationRecord>();
+    public ICollection<PetSighting> PetSightings { get; set; } = new List<PetSighting>();
 }

@@ -138,7 +138,24 @@ public sealed class CustomerRepository(AppDbContext dbContext) : ICustomerReposi
 
     public async Task DeleteAsync(User customer)
     {
+        var petIds = await dbContext.Pets
+            .Where(pet => pet.UserId == customer.Id)
+            .Select(pet => pet.Id)
+            .ToListAsync();
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+        if (petIds.Count > 0)
+        {
+            await dbContext.Notifications
+                .Where(notification => notification.PetId.HasValue && petIds.Contains(notification.PetId.Value))
+                .ExecuteUpdateAsync(update => update.SetProperty(notification => notification.PetId, (int?)null));
+            await dbContext.PetSightings
+                .Where(sighting => petIds.Contains(sighting.PetId))
+                .ExecuteDeleteAsync();
+        }
+
         dbContext.Users.Remove(customer);
         await dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 }

@@ -76,6 +76,13 @@
                     time.className = 'text-muted';
                     time.textContent = new Date(notification.createdAt).toLocaleString('vi-VN');
                     text.append(message, time);
+                    if (notification.type === 'lost_pet' && notification.petId) {
+                        const mapLink = document.createElement('a');
+                        mapLink.className = 'd-block small mt-1';
+                        mapLink.href = `/Pets/LostMap/${notification.petId}`;
+                        mapLink.textContent = 'Xem vị trí nhìn thấy';
+                        text.append(mapLink);
+                    }
                     content.append(text);
                     if (!notification.isRead) {
                         const button = document.createElement('button');
