@@ -64,12 +64,12 @@ public class AppointmentController(
         var now = DateTime.Now;
         return Json(AppointmentSlotCatalog.All.Select(slot =>
         {
-            var fits = AppointmentTimeRules.FitsInShift(slot.Start, durationMinutes);
+            var timeError = AppointmentTimeRules.WorkingHoursError(slot.Start, durationMinutes);
             var end = slot.Start.Add(TimeSpan.FromMinutes(durationMinutes));
             var overlaps = appointments.Where(a => AppointmentTimeRules.Overlaps(slot.Start, end, a.AppointmentTime, a.EndTime)).ToList();
-            var reason = !fits ? "Vượt ca làm việc" : careOnly
+            var reason = timeError ?? (careOnly
                 ? overlaps.Count(a => a.VetId == null && AppointmentTimeRules.IsHoldingSlot(a, now)) >= AppointmentSlotCatalog.CareSlotCapacity ? "Kín lịch chăm sóc" : null
-                : overlaps.Any(a => a.VetId == vetId && AppointmentTimeRules.IsHoldingSlot(a, now)) ? "Bác sĩ đã có lịch" : null;
+                : overlaps.Any(a => a.VetId == vetId && AppointmentTimeRules.IsHoldingSlot(a, now)) ? "Bác sĩ đã có lịch" : null);
             return new { value = slot.Start.ToString(@"hh\:mm"), label = slot.Label, available = reason == null, reason };
         }));
     }

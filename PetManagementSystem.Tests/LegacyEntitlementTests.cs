@@ -18,6 +18,52 @@ using Xunit;
 
 namespace PetManagementSystem.Tests;
 
+public sealed class AppointmentWorkingHoursTests
+{
+    [Fact]
+    public void Slots_IncludeEveryHourlyStartOutsideLunch()
+    {
+        Assert.Equal(new[] { 8, 9, 10, 11, 14, 15, 16, 17, 18, 19, 20 },
+            AppointmentSlotCatalog.All.Select(slot => (int)slot.Start.TotalHours));
+    }
+
+    [Theory]
+    [InlineData(8, 240, true, null)]
+    [InlineData(11, 60, true, null)]
+    [InlineData(11, 61, false, "Vướng giờ nghỉ trưa")]
+    [InlineData(11, 600, false, "Vướng giờ nghỉ trưa")]
+    [InlineData(14, 420, true, null)]
+    [InlineData(20, 60, true, null)]
+    [InlineData(20, 61, false, "Vượt giờ đóng cửa")]
+    [InlineData(12, 60, false, "Ngoài giờ làm việc")]
+    [InlineData(21, 60, false, "Ngoài giờ làm việc")]
+    [InlineData(8, 0, false, "Thời lượng dịch vụ không hợp lệ")]
+    public void WorkingHours_RequireWholeAppointmentInsideOnePeriod(int hour, int duration, bool expected, string? error)
+    {
+        var start = TimeSpan.FromHours(hour);
+        Assert.Equal(expected, AppointmentTimeRules.FitsWorkingHours(start, duration));
+        Assert.Equal(error, AppointmentTimeRules.WorkingHoursError(start, duration));
+    }
+
+    [Fact]
+    public void AdjacentAppointmentsDoNotOverlapAndPendingDepositHoldsSlotUntilDue()
+    {
+        Assert.False(AppointmentTimeRules.Overlaps(TimeSpan.FromHours(10), TimeSpan.FromHours(11),
+            TimeSpan.FromHours(11), TimeSpan.FromHours(12)));
+        Assert.True(AppointmentTimeRules.Overlaps(TimeSpan.FromHours(10), TimeSpan.FromHours(11),
+            TimeSpan.FromMinutes(659), TimeSpan.FromHours(12)));
+        var now = new DateTime(2026, 12, 12, 10, 0, 0);
+        var appointment = new Appointment
+        {
+            Status = AppointmentStatus.Pending,
+            DepositStatus = DepositStatus.Pending,
+            DepositDueAt = now.AddMinutes(1)
+        };
+        Assert.True(AppointmentTimeRules.IsHoldingSlot(appointment, now));
+        Assert.False(AppointmentTimeRules.IsHoldingSlot(appointment, now.AddMinutes(1)));
+    }
+}
+
 public sealed class LegacyEntitlementTests
 {
     [Fact]
@@ -482,7 +528,7 @@ public sealed class LegacyEntitlementTests
         package.UsedUses = 7;
         await fixture.Db.SaveChangesAsync();
         var input = new Appointment { PetId = 1, UserId = 1, AppointmentDate = DateTime.Today.AddDays(2), AppointmentTime = TimeSpan.FromHours(8) };
-        var created = Assert.IsType<JsonResult>(await fixture.Controller.SaveAppointment(input, null, [1]));
+        var created = Assert.IsType<JsonResult>(await fixture.Controller.SaveAppointment(input, null, [1], petPackageId: 1));
         Assert.True(JsonSerializer.SerializeToElement(created.Value).GetProperty("success").GetBoolean());
         fixture.Db.ChangeTracker.Clear();
         var booking = await fixture.Db.Appointments.SingleAsync();

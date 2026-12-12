@@ -118,9 +118,9 @@ public class AppointmentManagerService(
                 return ServiceResult<Appointment>.Fail("Vui lòng chọn một khung giờ có sẵn.", nameof(model.AppointmentTime));
             }
 
-            if (!AppointmentTimeRules.FitsInShift(model.AppointmentTime, duration))
+            if (!AppointmentTimeRules.FitsWorkingHours(model.AppointmentTime, duration))
             {
-                return ServiceResult<Appointment>.Fail($"Các dịch vụ đã chọn kéo dài {duration} phút, vượt quá ca làm việc. Hãy chọn khung giờ sớm hơn hoặc giảm bớt dịch vụ.", nameof(model.AppointmentTime));
+                return ServiceResult<Appointment>.Fail($"Các dịch vụ đã chọn kéo dài {duration} phút: {AppointmentTimeRules.WorkingHoursError(model.AppointmentTime, duration)}. Hãy chọn khung giờ khác hoặc giảm bớt dịch vụ.", nameof(model.AppointmentTime));
             }
 
             var start = model.AppointmentTime;

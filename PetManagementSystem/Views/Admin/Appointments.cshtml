@@ -408,8 +408,10 @@
                     </div>
                     <div class="alert alert-light border small py-2 d-none" id="recognitionPetOwner"></div>
                     <div class="mb-3">
-                        <label class="form-label">Combo còn lượt (áp dụng tự động theo hạn gần nhất)</label>
-                        <div class="form-control bg-light" id="adminPetPackagesSummary">Chọn thú cưng để xem quyền lợi Combo.</div>
+                        <label class="form-label">Quyền lợi Combo</label>
+                        <div id="adminPetPackagesSummary" class="small text-muted">Chọn thú cưng để xem quyền lợi Combo.</div>
+                        <div id="adminPetPackagesList" class="d-grid gap-2 mt-2"></div>
+                        <input type="hidden" id="adminSelectedPetPackageId" name="petPackageId" />
                         <div class="small text-success mt-1" id="adminChosenPackageSummary"></div>
                     </div>
                     <div class="mb-3">
@@ -423,7 +425,7 @@
                                 @foreach (var s in groupedServices)
                                 {
                                     <div class="form-check">
-                                        <input class="form-check-input service-checkbox" type="checkbox" name="serviceIds" value="@s.Id" id="appt_service_@s.Id" data-service-type="@s.ServiceType" data-duration="@s.DurationMinutes" data-original-type="@s.ServiceType" data-original-duration="@s.DurationMinutes" data-original-name="@s.Name" data-price="@s.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                                        <input class="form-check-input service-checkbox" type="checkbox" name="serviceIds" value="@s.Id" id="appt_service_@s.Id" data-service-active="@s.Status" data-service-type="@s.ServiceType" data-duration="@s.DurationMinutes" data-original-type="@s.ServiceType" data-original-duration="@s.DurationMinutes" data-original-name="@s.Name" data-price="@s.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
                                         <label class="form-check-label d-flex justify-content-between" for="appt_service_@s.Id">
                                             <span class="appt-service-name">@s.Name (@s.DurationMinutes phút)</span>
                                             <span class="appt-service-price">@s.Price.ToString("N0") VNĐ</span>
@@ -460,12 +462,16 @@
                             <span class="text-danger small" data-valmsg-for="AppointmentDate" data-valmsg-replace="true"></span>
                         </div>
                         <div class="col-md-6 mb-3">
-                            <label class="form-label">Giờ hẹn</label>
+                            <label class="form-label">Giờ hẹn (08:00 - 12:00, 14:00 - 21:00)</label>
                             <select class="form-select" id="AppointmentTime" name="AppointmentTime" required>
                                 <option value="">-- Ch?n khung gi? --</option>
                                 @foreach (var slot in AppointmentSlotCatalog.All)
                                 {
-                                    <option value="@slot.Start.ToString(@"hh\:mm")">@slot.Label</option>
+                                    var period = AppointmentSlotCatalog.WorkingHours.First(p => slot.Start >= p.Start && slot.Start < p.End);
+                                    var maxDuration = (int)(period.End - slot.Start).TotalMinutes;
+                                    <option value="@slot.Start.ToString(@"hh\:mm")"
+                                            data-max-duration="@maxDuration"
+                                            data-overflow-reason="@AppointmentTimeRules.WorkingHoursError(slot.Start, maxDuration + 1)">@slot.Label</option>
                                 }
                             </select>
                             <span class="text-danger small" data-valmsg-for="AppointmentTime" data-valmsg-replace="true"></span>
@@ -494,20 +500,57 @@
         window.adminIncludedServiceIds = new Set();
         window.adminPackageCoverageByService = {};
         window.adminActivePetPackages = [];
+        window.adminSelectedPetPackageId = null;
+        const adminComboAutoAddedServiceIds = new Set();
         window.adminAvailableSlots = [];
         window.adminPreferredVet = null;
         let adminSlotRequest = 0;
+        let adminPetPackageRequest = 0;
+        let adminPackagesLoading = false;
+        let adminExistingDuration = null;
+        const adminTimeOptions = $('#AppointmentTime option').toArray()
+            .filter(option => option.value)
+            .map(option => ({ value: option.value, label: option.text, maxDuration: Number(option.dataset.maxDuration), reason: option.dataset.overflowReason }));
         const canEditPaidServices = @(ViewBag.CanEditPaidServices == true ? "true" : "false");
+        $('#appointmentForm').validate({ onsubmit: false });
+
+        function adminSelectedDuration() {
+            return adminExistingDuration ?? $('.service-checkbox:checked').toArray()
+                .reduce((sum, input) => sum + (Number($(input).data('duration')) || 0), 0);
+        }
+
+        function restoreAdminTimeOptions(selectedTime, duration) {
+            const timeSelect = $('#AppointmentTime').empty().append('<option value="">-- Chọn khung giờ --</option>');
+            adminTimeOptions.forEach(function(slot) {
+                const fits = duration <= slot.maxDuration;
+                timeSelect.append($('<option>', {
+                    value: slot.value,
+                    text: fits ? slot.label : slot.label + ' - ' + slot.reason,
+                    disabled: !fits,
+                    selected: fits && slot.value === selectedTime
+                }));
+            });
+        }
 
         function updateAdminCoveredServicePrices() {
             const selectedIds = $('.service-checkbox:checked').toArray().map(service => Number(service.value));
-            const selectedPackage = (window.adminActivePetPackages || [])
-                .filter(pkg => pkg.canUse && (pkg.serviceIds || []).some(id => selectedIds.includes(Number(id))))
-                .sort((a, b) => a.endDateValue.localeCompare(b.endDateValue) || a.startDateValue.localeCompare(b.startDateValue) || a.petPackageId - b.petPackageId)[0];
+            const selectedPackage = (window.adminActivePetPackages || []).find(pkg => pkg.canUse && Number(pkg.petPackageId) === Number(window.adminSelectedPetPackageId));
+            const includedIds = new Set((selectedPackage?.serviceIds || []).map(Number));
+            adminComboAutoAddedServiceIds.forEach(function(id) {
+                if (!includedIds.has(id)) {
+                    $('#appt_service_' + id).prop('checked', false);
+                    adminComboAutoAddedServiceIds.delete(id);
+                }
+            });
+            includedIds.forEach(function(id) {
+                const checkbox = $('#appt_service_' + id);
+                if (!checkbox.is(':checked')) adminComboAutoAddedServiceIds.add(id);
+                checkbox.prop('checked', true);
+            });
             const coverage = {};
             if (selectedPackage) {
                 (selectedPackage.serviceIds || []).forEach(function(serviceId) {
-                    if (selectedIds.includes(Number(serviceId))) coverage[serviceId] = selectedPackage;
+                    coverage[serviceId] = selectedPackage;
                 });
             }
 
@@ -516,6 +559,11 @@
             $('.service-checkbox').each(function() {
                 const serviceId = Number(this.value);
                 const covered = coverage[serviceId];
+                const servicesLocked = $('#appointmentForm').data('services-locked') === true;
+                const unavailable = !covered && Number($(this).data('service-active')) !== 1;
+                if (unavailable && !servicesLocked) $(this).prop('checked', false);
+                const isLocked = !!covered || servicesLocked || unavailable;
+                $(this).prop('disabled', isLocked).closest('.form-check').toggleClass('opacity-75', isLocked);
                 const benefit = covered && (covered.serviceTypes || []).find(item => Number(item.serviceId) === serviceId);
                 const serviceType = benefit ? benefit.serviceType : $(this).data('original-type');
                 const duration = benefit ? benefit.durationMinutes : $(this).data('original-duration');
@@ -533,6 +581,15 @@
                 : (selectedIds.length ? 'Các dịch vụ chọn sẽ tính giá riêng.' : ''));
         }
 
+        function selectAdminPetPackage(packageId) {
+            window.adminSelectedPetPackageId = packageId ? Number(packageId) : null;
+            $('#adminSelectedPetPackageId').val(window.adminSelectedPetPackageId || '');
+            updateAdminCoveredServicePrices();
+            updateAppointmentVetRequirement(true);
+            updateAdminAppointmentSummary();
+            loadAdminAvailableSlots();
+        }
+
         function updateAdminAppointmentSummary() {
             const included = window.adminIncludedServiceIds;
             let duration = 0;
@@ -547,6 +604,7 @@
                     extraCents += Math.round(price * 100);
                 }
             });
+            duration = adminExistingDuration ?? duration;
             const selectedTime = $('#AppointmentTime').val();
             if (selectedTime) {
                 const parts = selectedTime.split(':').map(Number);
@@ -562,15 +620,20 @@
 
         function loadAdminAvailableSlots() {
             const date = $('#AppointmentDate').val();
-            const duration = $('.service-checkbox:checked').toArray().reduce((sum, input) => sum + (Number($(input).data('duration')) || 0), 0) || 60;
+            const duration = adminSelectedDuration() || 60;
             const needsVet = $('#AppointmentVetId').prop('required');
             const careOnly = !needsVet && $('.service-checkbox:checked').length > 0;
             updateAdminAppointmentSummary();
             $('#adminSlotAvailabilityError').text('');
-            if (!date || !$('.service-checkbox:checked').length) return;
             const selectedTime = $('#AppointmentTime').val();
             const selectedVet = $('#AppointmentVetId').val() || window.adminPreferredVet;
             const requestId = ++adminSlotRequest;
+            restoreAdminTimeOptions(selectedTime, duration);
+            if (selectedTime && !$('#AppointmentTime').val()) {
+                $('#adminSlotAvailabilityError').text('Khung giờ đã chọn không còn phù hợp với thời lượng. Vui lòng chọn giờ khác.');
+                updateAdminAppointmentSummary();
+            }
+            if (!date || !$('.service-checkbox:checked').length) return;
             const request = { date, durationMinutes: duration, careOnly, excludeAppointmentId: $('#appointmentId').val() };
             $.get('/Admin/AvailableAppointmentSlots', request).done(function(slots) {
                 if (requestId !== adminSlotRequest) return;
@@ -579,7 +642,7 @@
                 slots.forEach(function(slot) {
                     timeSelect.append($('<option>', {
                         value: slot.value,
-                        text: slot.available ? slot.label : slot.label + ' - Không khả dụng',
+                        text: slot.available ? slot.label : slot.label + ' - ' + (slot.reason || 'Không khả dụng'),
                         disabled: !slot.available,
                         selected: slot.available && slot.value === selectedTime
                     }));
@@ -631,6 +694,9 @@
 
         function resetAppointmentForm() {
             adminSlotRequest++;
+            adminPetPackageRequest++;
+            adminPackagesLoading = false;
+            adminExistingDuration = null;
             window.adminPreferredVet = null;
             $('#appointmentForm').attr('action', '/Admin/CreateAppointment');
             $('#appointmentForm')[0].reset();
@@ -642,6 +708,9 @@
             $('#AppointmentDate').val(new Date().toISOString().split('T')[0]);
             $('#AppointmentTime').val('');
             $('#adminPetPackagesSummary').text('Chọn thú cưng để xem quyền lợi Combo.');
+            $('#adminPetPackagesList').empty();
+            window.adminSelectedPetPackageId = null;
+            $('#adminSelectedPetPackageId').val('');
             $('#adminChosenPackageSummary').empty();
             $('.service-checkbox').prop('checked', false).prop('disabled', false);
             $('#cashDepositOption').removeClass('d-none');
@@ -660,6 +729,7 @@
             window.adminIncludedServiceIds = new Set();
             window.adminPackageCoverageByService = {};
             window.adminActivePetPackages = [];
+            adminComboAutoAddedServiceIds.clear();
             updateAdminAppointmentSummary();
         }
 
@@ -699,26 +769,47 @@
             $('#AppointmentVetId').on('change', function() { window.adminPreferredVet = null; });
 
             function loadAdminPetPackages(petId) {
-                window.adminActivePetPackages = [];
+                const requestId = ++adminPetPackageRequest;
+                const selectedPackageId = window.adminSelectedPetPackageId;
+                adminPackagesLoading = !!petId;
+                $('#adminPetPackagesList').empty();
                 if (!petId) {
+                    window.adminActivePetPackages = [];
+                    window.adminSelectedPetPackageId = null;
+                    $('#adminSelectedPetPackageId').val('');
                     $('#adminPetPackagesSummary').text('Chọn thú cưng để xem quyền lợi Combo.');
                     updateAdminCoveredServicePrices();
+                    updateAppointmentVetRequirement(true);
                     updateAdminAppointmentSummary();
+                    loadAdminAvailableSlots();
                     return;
                 }
+                $('#adminPetPackagesSummary').text('Đang tải quyền lợi Combo...');
                 $.get('/Admin/GetActivePetPackage', {
                     petId: petId,
                     appointmentDate: $('#AppointmentDate').val()
-                }, function(res) {
-                    window.adminActivePetPackages = [];
+                }).done(function(res) {
+                    if (requestId !== adminPetPackageRequest || String($('#AppointmentPetId').val()) !== String(petId)) return;
+                    adminPackagesLoading = false;
+                    window.adminActivePetPackages = res.success ? (res.packages || []) : [];
+                    const selectedPackage = window.adminActivePetPackages.find(pkg => pkg.canUse && Number(pkg.petPackageId) === Number(selectedPackageId));
+                    window.adminSelectedPetPackageId = selectedPackage ? Number(selectedPackage.petPackageId) : null;
+                    $('#adminSelectedPetPackageId').val(window.adminSelectedPetPackageId || '');
                     if (res.success) {
-                        const summary = $('<ul class="mb-0 ps-3"></ul>');
+                        const summary = $('<div class="form-check"><input class="form-check-input" type="radio" name="adminUseCombo" id="adminUseComboNo" value="false"><label class="form-check-label" for="adminUseComboNo">Không dùng Combo (tính giá lẻ)</label></div>');
+                        $('#adminPetPackagesList').append(summary);
+                        $('#adminUseComboNo').prop('checked', !selectedPackage);
+                        $('#adminUseComboNo').on('change', function() { selectAdminPetPackage(null); });
                         (res.packages || []).forEach(function(pkg) {
-                            const uses = 'không giới hạn lượt';
-                            $('<li></li>').text(pkg.packageName + ' · hết hạn ' + pkg.endDate + ' · ' + uses).appendTo(summary);
+                            const card = $('<label class="border rounded p-2 d-block"></label>');
+                            const radio = $('<input type="radio" name="adminUseCombo" class="form-check-input me-2">').val('true').prop('disabled', !pkg.canUse).prop('checked', !!selectedPackage && Number(pkg.petPackageId) === Number(selectedPackage.petPackageId)).on('change', function() { selectAdminPetPackage(pkg.petPackageId); });
+                            card.append(radio, $('<strong></strong>').text(pkg.packageName + ' (hết hạn ' + pkg.endDate + ')'));
+                            card.append($('<div class="small text-muted ms-4"></div>').text('Không giới hạn lượt trong thời hạn'));
+                            card.append($('<div class="small ms-4"></div>').text('Dịch vụ: ' + ((pkg.serviceTypes || []).map(item => item.serviceName).join(', ') || 'Không có')));
+                            if (!pkg.isWithinDateRange) card.append($('<div class="small text-danger ms-4"></div>').text('Combo ngoài thời hạn sử dụng'));
+                            $('#adminPetPackagesList').append(card);
                         });
-                        $('#adminPetPackagesSummary').empty().append(summary);
-                        window.adminActivePetPackages = res.packages || [];
+                        $('#adminPetPackagesSummary').text((res.packages || []).length ? 'Chọn Combo để áp dụng quyền lợi.' : '');
                     } else {
                         $('#adminPetPackagesSummary').text('Thú cưng chưa có Combo còn lượt sử dụng.');
                     }
@@ -726,6 +817,17 @@
                     updateAdminAppointmentSummary();
                     updateAppointmentVetRequirement(true);
                     loadAdminAvailableSlots();
+                }).fail(function() {
+                    if (requestId !== adminPetPackageRequest) return;
+                    adminPackagesLoading = false;
+                    window.adminActivePetPackages = [];
+                    window.adminSelectedPetPackageId = null;
+                    $('#adminSelectedPetPackageId').val('');
+                    updateAdminCoveredServicePrices();
+                    updateAppointmentVetRequirement(true);
+                    updateAdminAppointmentSummary();
+                    loadAdminAvailableSlots();
+                    $('#adminPetPackagesSummary').text('Không tải được Combo. Vui lòng thử chọn lại thú cưng.');
                 });
             }
 
@@ -745,6 +847,8 @@
                 }
                 if (petId) {
                     $('.service-checkbox').prop('checked', false).prop('disabled', false);
+                    adminComboAutoAddedServiceIds.clear();
+                    selectAdminPetPackage(null);
                     window.adminIncludedServiceIds = new Set();
                     window.adminActivePetPackages = [];
                     window.adminPackageCoverageByService = {};
@@ -758,10 +862,11 @@
                 } else {
                     $('#ServicePackageId').val('');
                     $('.service-checkbox').prop('checked', false).prop('disabled', false);
+                    adminComboAutoAddedServiceIds.clear();
+                    selectAdminPetPackage(null);
                     window.adminIncludedServiceIds = new Set();
                     window.adminPackageCoverageByService = {};
-                    window.adminActivePetPackages = [];
-                    $('#adminPetPackagesSummary').text('Chọn thú cưng để xem quyền lợi Combo.');
+                    loadAdminPetPackages(null);
                     $('#adminChosenPackageSummary').empty();
                     updateAppointmentVetRequirement(true);
                     updateAdminAppointmentSummary();
@@ -776,6 +881,7 @@
                         resetAppointmentForm();
                         $('#appointmentForm').attr('action', '/Admin/EditAppointment');
                         $('#appointmentId').val(res.id);
+                        adminExistingDuration = res.durationMinutes;
                         $('#AppointmentPetId').val(res.petId).prop('disabled', true);
                         $('#appointmentPetId').val(res.petId);
                         $('#AppointmentDate').val(res.appointmentDate);
@@ -814,6 +920,10 @@
 
                 let isValid = true;
                 $('.text-danger.small').text('');
+                if (adminPackagesLoading) {
+                    $('#adminPetPackagesSummary').text('Đang tải quyền lợi Combo, vui lòng đợi.');
+                    return false;
+                }
 
                 // 1. Validate VetId only when a medical service is selected
                 let vetId = $('#AppointmentVetId').val();
@@ -840,11 +950,9 @@
 
                 var form = $(this);
                 var data = form.serializeArray();
-                if (form.data('services-locked')) {
-                    $('.service-checkbox:checked:disabled').each(function() {
-                        data.push({ name: 'serviceIds', value: this.value });
-                    });
-                }
+                $('.service-checkbox:checked:disabled').each(function() {
+                    data.push({ name: 'serviceIds', value: this.value });
+                });
                 $.ajax({
                     type: 'POST',
                     url: form.attr('action'),

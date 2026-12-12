@@ -1318,8 +1318,7 @@ namespace PetManagementSystem.Controllers
                     .ThenInclude(package => package!.ServicePackageServices)
                         .ThenInclude(mapping => mapping.Service)
                 .AsNoTracking()
-                .Where(pp => pp.PetId == petId && pp.Status == 1
-                    && pp.StartDate <= serviceDate && pp.EndDate >= serviceDate)
+                .Where(pp => pp.PetId == petId && pp.Status == 1)
                 .OrderBy(pp => pp.EndDate)
                 .ThenBy(pp => pp.StartDate)
                 .ToListAsync();
@@ -1354,12 +1353,13 @@ namespace PetManagementSystem.Controllers
                     packageId = pp.PackageId,
                     packageName = pp.ServicePackage?.Name,
                     endDate = pp.EndDate.ToString("dd/MM/yyyy"),
+                    isWithinDateRange = pp.StartDate.Date <= serviceDate && pp.EndDate.Date >= serviceDate,
                     endDateValue = pp.EndDate.ToString("yyyy-MM-dd"),
                     startDateValue = pp.StartDate.ToString("yyyy-MM-dd"),
                     totalUses = pp.TotalUses,
                     usedUses = pp.UsedUses,
                     remainingUses = pp.TotalUses.HasValue ? Math.Max(0, pp.TotalUses.Value - pp.UsedUses) : (int?)null,
-                    canUse = true,
+                    canUse = pp.StartDate.Date <= serviceDate && pp.EndDate.Date >= serviceDate,
                     isUnlimited = true,
                     serviceIds = services.Select(item => item.Id).ToArray(),
                     serviceTypes = services.Select(item => new { serviceId = item.Id, serviceName = item.Name, serviceType = item.ServiceType, durationMinutes = item.DurationMinutes }).ToArray()
@@ -1539,9 +1539,10 @@ namespace PetManagementSystem.Controllers
                     AppointmentTimeRules.Overlaps(slot.Start, end, a.AppointmentTime, a.EndTime)).ToList();
                 var availableVets = vets.Where(v => overlapping.All(a => a.VetId != v.Id))
                     .Select(v => new { id = v.Id, name = v.User?.FullName ?? v.User?.Username ?? $"Bác sĩ #{v.Id}" }).ToList();
-                var available = AppointmentTimeRules.FitsInShift(slot.Start, durationMinutes) &&
-                    (careOnly ? overlapping.Count(a => a.VetId == null) < AppointmentSlotCatalog.CareSlotCapacity : availableVets.Count > 0);
-                return new { value = slot.Start.ToString(@"hh\:mm"), label = $"{slot.Start:hh\\:mm} - {end:hh\\:mm}", available, vets = availableVets };
+                var reason = AppointmentTimeRules.WorkingHoursError(slot.Start, durationMinutes) ??
+                    (careOnly ? overlapping.Count(a => a.VetId == null) >= AppointmentSlotCatalog.CareSlotCapacity ? "Kín lịch chăm sóc" : null
+                        : availableVets.Count == 0 ? "Không có bác sĩ rảnh" : null);
+                return new { value = slot.Start.ToString(@"hh\:mm"), label = $"{slot.Start:hh\\:mm} - {end:hh\\:mm}", available = reason == null, reason, vets = availableVets };
             }));
         }
 
@@ -1673,7 +1674,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SaveAppointment(Appointment model, int? ServicePackageId, List<int>? serviceIds, bool cashDeposit = false)
+        public async Task<IActionResult> SaveAppointment(Appointment model, int? ServicePackageId, List<int>? serviceIds, bool cashDeposit = false, int? petPackageId = null)
         {
             var requiredPolicy = model.Id > 0 ? "appointments.update" : "appointments.create";
             if (!(await authorizationService.AuthorizeAsync(User, requiredPolicy)).Succeeded)
@@ -1737,11 +1738,11 @@ namespace PetManagementSystem.Controllers
             }
 
             var packageByService = new Dictionary<int, int>();
-            var selectedPackage = activePetPackages
-                .Where(package => package.ServicePackage?.ServicePackageServices
-                    .Any(item => serviceIds.Contains(item.ServiceId)) == true)
-                .OrderBy(package => package.EndDate).ThenBy(package => package.StartDate).ThenBy(package => package.Id)
-                .FirstOrDefault();
+            var selectedPackage = petPackageId.HasValue
+                ? activePetPackages.FirstOrDefault(package => package.Id == petPackageId.Value)
+                : null;
+            if (petPackageId.HasValue && selectedPackage is null)
+                return Json(new { success = false, message = "Combo đã hết hạn hoặc không còn khả dụng. Vui lòng tải lại." });
             if (selectedPackage is not null)
             {
                 foreach (var service in selectedServices.Where(service => selectedPackage.ServicePackage!.ServicePackageServices
@@ -1801,8 +1802,10 @@ namespace PetManagementSystem.Controllers
                 (existingAppointment is null || existingAppointment.AppointmentDate.Date != model.AppointmentDate.Date ||
                  existingAppointment.AppointmentTime != model.AppointmentTime))
                 ModelState.AddModelError("AppointmentTime", "Không thể đặt lịch trong quá khứ.");
-            if (!AppointmentTimeRules.FitsInShift(model.AppointmentTime, model.DurationMinutes))
-                ModelState.AddModelError("AppointmentTime", $"Các dịch vụ đã chọn kéo dài {model.DurationMinutes} phút, vượt quá ca làm việc.");
+            if (!AppointmentSlotCatalog.IsValid(model.AppointmentTime))
+                ModelState.AddModelError("AppointmentTime", "Vui lòng chọn một khung giờ có sẵn.");
+            else if (!AppointmentTimeRules.FitsWorkingHours(model.AppointmentTime, model.DurationMinutes))
+                ModelState.AddModelError("AppointmentTime", $"Các dịch vụ đã chọn kéo dài {model.DurationMinutes} phút: {AppointmentTimeRules.WorkingHoursError(model.AppointmentTime, model.DurationMinutes)}.");
 
             var otherAppointments = await context.Appointments.AsNoTracking()
                 .Where(a => a.Id != model.Id && a.AppointmentDate.Date == model.AppointmentDate.Date &&
@@ -1902,13 +1905,13 @@ namespace PetManagementSystem.Controllers
             }
 
             var appointmentId = appointment.Id;
-            foreach (var petPackageId in existingAppointment is null ? packageByService.Values.Distinct() : Enumerable.Empty<int>())
+            foreach (var coveredPetPackageId in existingAppointment is null ? packageByService.Values.Distinct() : Enumerable.Empty<int>())
             {
                 var eligible = context.PetPackages
-                    .Where(package => package.Id == petPackageId && package.PetId == model.PetId
+                    .Where(package => package.Id == coveredPetPackageId && package.PetId == model.PetId
                         && package.Status == 1
                         && package.StartDate <= model.AppointmentDate.Date && package.EndDate >= model.AppointmentDate.Date);
-                var coveredIds = packageByService.Where(item => item.Value == petPackageId).Select(item => item.Key).ToList();
+                var coveredIds = packageByService.Where(item => item.Value == coveredPetPackageId).Select(item => item.Key).ToList();
                 var currentCoverage = await context.ServicePackageServices.CountAsync(item =>
                     item.PackageId == selectedPackage!.PackageId && coveredIds.Contains(item.ServiceId));
                 if (!await eligible.AnyAsync() || currentCoverage != coveredIds.Count)
@@ -1921,12 +1924,12 @@ namespace PetManagementSystem.Controllers
             foreach (var serviceId in existingAppointment is null ? serviceIds : Enumerable.Empty<int>())
             {
                 var service = selectedServiceMap[serviceId];
-                packageByService.TryGetValue(serviceId, out var petPackageId);
+                packageByService.TryGetValue(serviceId, out var coveredPetPackageId);
                 context.AppointmentServices.Add(new AppointmentService
                 {
                     AppointmentId = appointmentId,
                     ServiceId = serviceId,
-                    PetPackageId = petPackageId > 0 ? petPackageId : null,
+                    PetPackageId = coveredPetPackageId > 0 ? coveredPetPackageId : null,
                     PriceAtBooking = bookedPrices[serviceId]
                 });
             }
@@ -1978,11 +1981,11 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public Task<IActionResult> CreateAppointment(Appointment model, int? ServicePackageId, List<int>? serviceIds, bool cashDeposit = false) => SaveAppointment(model, ServicePackageId, serviceIds, cashDeposit);
+        public Task<IActionResult> CreateAppointment(Appointment model, int? ServicePackageId, List<int>? serviceIds, bool cashDeposit = false, int? petPackageId = null) => SaveAppointment(model, ServicePackageId, serviceIds, cashDeposit, petPackageId);
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public Task<IActionResult> EditAppointment(Appointment model, int? ServicePackageId, List<int>? serviceIds) => SaveAppointment(model, ServicePackageId, serviceIds);
+        public Task<IActionResult> EditAppointment(Appointment model, int? ServicePackageId, List<int>? serviceIds, int? petPackageId = null) => SaveAppointment(model, ServicePackageId, serviceIds, petPackageId: petPackageId);
 
         [HttpGet]
         public async Task<IActionResult> GetAppointmentById(int id)
@@ -2006,6 +2009,7 @@ namespace PetManagementSystem.Controllers
                 vetId = appt.VetId,
                 appointmentDate = appt.AppointmentDate.ToString("yyyy-MM-dd"),
                 appointmentTime = appt.AppointmentTime.ToString(@"hh\:mm"),
+                durationMinutes = appt.DurationMinutes,
                 reason = appt.Reason,
                 status = appt.Status,
                 depositStatus = appt.DepositStatus,

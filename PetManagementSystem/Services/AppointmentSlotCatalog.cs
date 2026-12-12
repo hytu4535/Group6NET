@@ -6,14 +6,14 @@ public static class AppointmentSlotCatalog
 {
     public const int CareSlotCapacity = 3;
 
-    public static IReadOnlyList<(TimeSpan Start, TimeSpan End)> Shifts { get; } = new[]
+    public static IReadOnlyList<(TimeSpan Start, TimeSpan End)> WorkingHours { get; } = new[]
     {
-        (new TimeSpan(8, 0, 0), new TimeSpan(11, 0, 0)),
-        (new TimeSpan(14, 0, 0), new TimeSpan(17, 0, 0))
+        (new TimeSpan(8, 0, 0), new TimeSpan(12, 0, 0)),
+        (new TimeSpan(14, 0, 0), new TimeSpan(21, 0, 0))
     };
 
-    public static IReadOnlyList<AppointmentSlot> All { get; } = Shifts
-        .SelectMany(shift => Enumerable.Range((int)shift.Start.TotalHours, (int)(shift.End - shift.Start).TotalHours))
+    public static IReadOnlyList<AppointmentSlot> All { get; } = WorkingHours
+        .SelectMany(period => Enumerable.Range((int)period.Start.TotalHours, (int)(period.End - period.Start).TotalHours))
         .Select(hour =>
         {
             var start = TimeSpan.FromHours(hour);
