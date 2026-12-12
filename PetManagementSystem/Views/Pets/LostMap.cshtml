@@ -18,10 +18,6 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
     <style>#owner-sightings-map{height:430px;border-radius:12px}</style>
     <div id="owner-sightings-map" class="mb-4"></div>
-    <div class="d-flex align-items-center gap-2 mb-4">
-        <button type="button" class="btn btn-outline-primary" id="locate-owner">Định vị vị trí hiện tại của tôi</button>
-        <span class="small text-muted" id="owner-location-status">Bấm nút để cho phép trình duyệt lấy vị trí.</span>
-    </div>
     @if (Model.Sightings.Count == 0)
     {
         <div class="alert alert-light border">Chưa có ai gửi vị trí nhìn thấy.</div>
@@ -70,7 +66,6 @@
             attribution: '&copy; OpenStreetMap contributors'
         }).addTo(map);
         const bounds = [];
-        let currentMarker;
         entries.forEach(entry => {
             const point = [Number(entry.dataset.lat), Number(entry.dataset.lng)];
             bounds.push(point);
@@ -93,30 +88,5 @@
         });
         if (bounds.length === 1) map.setView(bounds[0], 15);
         else if (bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24] });
-
-        const status = document.getElementById('owner-location-status');
-        document.getElementById('locate-owner').addEventListener('click', () => {
-            if (!navigator.geolocation) {
-                status.textContent = 'Trình duyệt không hỗ trợ định vị.';
-                return;
-            }
-            status.textContent = 'Đang lấy vị trí hiện tại...';
-            navigator.geolocation.getCurrentPosition(position => {
-                const point = [position.coords.latitude, position.coords.longitude];
-                if (currentMarker) currentMarker.setLatLng(point);
-                else currentMarker = L.marker(point).addTo(map);
-                currentMarker.bindPopup('Vị trí hiện tại của bạn').openPopup();
-                map.setView(point, 15);
-                status.textContent = `Đã định vị: ${point[0].toFixed(6)}, ${point[1].toFixed(6)}`;
-            }, error => {
-                if (error.code === 1) {
-                    status.textContent = 'Quyền định vị đã bị từ chối. Hãy bấm biểu tượng khóa cạnh địa chỉ, đặt Location thành Allow rồi tải lại trang.';
-                } else if (error.code === 2) {
-                    status.textContent = 'Không xác định được vị trí. Hãy bật Wi-Fi/Location Services rồi thử lại.';
-                } else {
-                    status.textContent = 'Hết thời gian lấy vị trí. Hãy thử lại hoặc dùng HTTPS localhost.';
-                }
-            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
-        });
     })();
 </script>
