@@ -242,6 +242,177 @@ using (var scope = app.Services.CreateScope())
     try
     {
         dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'deposit_status') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD deposit_status TINYINT NOT NULL CONSTRAINT DF_appointments_deposit_status DEFAULT 0; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'deposit_due_at') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD deposit_due_at DATETIME2 NULL;");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not ensure appointment deposit columns: {ex.Message}");
+    }
+
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.cart_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.cart_items', N'product_id') IS NOT NULL " +
+            "ALTER TABLE dbo.cart_items ALTER COLUMN product_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.cart_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.cart_items', N'service_id') IS NULL " +
+            "ALTER TABLE dbo.cart_items ADD service_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.cart_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.cart_items', N'service_package_id') IS NULL " +
+            "ALTER TABLE dbo.cart_items ADD service_package_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.cart_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.cart_items', N'pet_id') IS NULL " +
+            "ALTER TABLE dbo.cart_items ADD pet_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.services', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.services', N'is_unavailable') IS NULL " +
+            "ALTER TABLE dbo.services ADD is_unavailable BIT NOT NULL CONSTRAINT DF_services_is_unavailable DEFAULT 0; " +
+            "IF OBJECT_ID(N'dbo.services', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.services', N'unavailable_at') IS NULL " +
+            "ALTER TABLE dbo.services ADD unavailable_at DATETIME2 NULL; " +
+            "IF OBJECT_ID(N'dbo.services', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.services', N'unavailable_by_user_id') IS NULL " +
+            "ALTER TABLE dbo.services ADD unavailable_by_user_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.services', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.services', N'unavailable_reason') IS NULL " +
+            "ALTER TABLE dbo.services ADD unavailable_reason NVARCHAR(1000) NULL; " +
+            "IF OBJECT_ID(N'dbo.service_packages', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.service_packages', N'usage_limit') IS NULL " +
+            "ALTER TABLE dbo.service_packages ADD usage_limit INT NULL;");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not ensure service cart columns: {ex.Message}");
+    }
+
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.services', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.services', N'service_type') IS NULL " +
+            "ALTER TABLE dbo.services ADD service_type TINYINT NOT NULL CONSTRAINT DF_services_service_type DEFAULT 1; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'duration_minutes') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD duration_minutes INT NOT NULL CONSTRAINT DF_appointments_duration_minutes DEFAULT 60; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'deposit_amount') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD deposit_amount DECIMAL(18,2) NOT NULL CONSTRAINT DF_appointments_deposit_amount DEFAULT 0; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'deposit_refund_amount') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD deposit_refund_amount DECIMAL(18,2) NOT NULL CONSTRAINT DF_appointments_deposit_refund_amount DEFAULT 0; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'service_total') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD service_total DECIMAL(18,2) NULL; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'remaining_amount') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD remaining_amount DECIMAL(18,2) NULL; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'settlement_method') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD settlement_method NVARCHAR(30) NULL; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'settled_by') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD settled_by INT NULL; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'settled_at') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD settled_at DATETIME2 NULL; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'cancelled_by') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD cancelled_by NVARCHAR(100) NULL; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'cancel_reason') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD cancel_reason NVARCHAR(1000) NULL; " +
+            "IF OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments', N'cancel_reason_type') IS NULL " +
+            "ALTER TABLE dbo.appointments ADD cancel_reason_type NVARCHAR(30) NULL; " +
+            "IF OBJECT_ID(N'dbo.appointments_services', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments_services', N'price_at_booking') IS NULL " +
+            "ALTER TABLE dbo.appointments_services ADD price_at_booking DECIMAL(10,2) NOT NULL CONSTRAINT DF_appointments_services_price_at_booking DEFAULT 0; " +
+            "IF OBJECT_ID(N'dbo.appointments_services', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.appointments_services', N'pet_package_id') IS NULL " +
+            "ALTER TABLE dbo.appointments_services ADD pet_package_id INT NULL;");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not ensure appointment columns: {ex.Message}");
+    }
+
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_packages', N'order_item_id') IS NULL " +
+            "ALTER TABLE dbo.pet_packages ADD order_item_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_packages', N'purchased_at') IS NULL " +
+            "ALTER TABLE dbo.pet_packages ADD purchased_at DATETIME2 NULL; " +
+            "IF OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_packages', N'verified_purchase_date') IS NULL " +
+            "ALTER TABLE dbo.pet_packages ADD verified_purchase_date DATE NULL; " +
+            "IF OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_packages', N'total_uses') IS NULL " +
+            "ALTER TABLE dbo.pet_packages ADD total_uses INT NULL; " +
+            "IF OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_packages', N'used_uses') IS NULL " +
+            "ALTER TABLE dbo.pet_packages ADD used_uses INT NOT NULL CONSTRAINT DF_pet_packages_used_uses DEFAULT 0; " +
+            "IF OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_packages', N'entitlement_snapshot_json') IS NULL " +
+            "ALTER TABLE dbo.pet_packages ADD entitlement_snapshot_json NVARCHAR(MAX) NULL; " +
+            "IF OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_packages', N'entitlement_status') IS NULL " +
+            "ALTER TABLE dbo.pet_packages ADD entitlement_status TINYINT NOT NULL CONSTRAINT DF_pet_packages_entitlement_status DEFAULT 0; " +
+            "IF OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_packages', N'entitlement_verification_note') IS NULL " +
+            "ALTER TABLE dbo.pet_packages ADD entitlement_verification_note NVARCHAR(1000) NULL; " +
+            "IF OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_packages', N'entitlement_verified_at') IS NULL " +
+            "ALTER TABLE dbo.pet_packages ADD entitlement_verified_at DATETIME2 NULL; " +
+            "IF OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.pet_packages', N'entitlement_verified_by_user_id') IS NULL " +
+            "ALTER TABLE dbo.pet_packages ADD entitlement_verified_by_user_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.order_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.order_items', N'entitlement_snapshot_json') IS NULL " +
+            "ALTER TABLE dbo.order_items ADD entitlement_snapshot_json NVARCHAR(MAX) NULL; " +
+            "IF OBJECT_ID(N'dbo.order_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.order_items', N'entitlement_verification_note') IS NULL " +
+            "ALTER TABLE dbo.order_items ADD entitlement_verification_note NVARCHAR(1000) NULL; " +
+            "IF OBJECT_ID(N'dbo.order_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.order_items', N'entitlement_verified_at') IS NULL " +
+            "ALTER TABLE dbo.order_items ADD entitlement_verified_at DATETIME2 NULL; " +
+            "IF OBJECT_ID(N'dbo.order_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.order_items', N'entitlement_verified_by_user_id') IS NULL " +
+            "ALTER TABLE dbo.order_items ADD entitlement_verified_by_user_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.order_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.order_items', N'product_id') IS NOT NULL " +
+            "ALTER TABLE dbo.order_items ALTER COLUMN product_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.order_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.order_items', N'service_id') IS NULL " +
+            "ALTER TABLE dbo.order_items ADD service_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.order_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.order_items', N'service_package_id') IS NULL " +
+            "ALTER TABLE dbo.order_items ADD service_package_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.order_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.order_items', N'pet_id') IS NULL " +
+            "ALTER TABLE dbo.order_items ADD pet_id INT NULL; " +
+            "IF OBJECT_ID(N'dbo.order_items', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.order_items', N'item_name') IS NULL " +
+            "ALTER TABLE dbo.order_items ADD item_name NVARCHAR(255) NULL;");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not ensure package entitlement columns: {ex.Message}");
+    }
+
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.service_availability_changes', N'U') IS NULL AND OBJECT_ID(N'dbo.services', N'U') IS NOT NULL " +
+            "CREATE TABLE dbo.service_availability_changes (id INT IDENTITY(1,1) NOT NULL PRIMARY KEY, service_id INT NOT NULL, is_unavailable BIT NOT NULL, reason NVARCHAR(1000) NULL, changed_at DATETIME2 NOT NULL, changed_by_user_id INT NOT NULL); " +
+            "IF OBJECT_ID(N'dbo.appointment_deposits', N'U') IS NULL AND OBJECT_ID(N'dbo.appointments', N'U') IS NOT NULL " +
+            "CREATE TABLE dbo.appointment_deposits (id INT IDENTITY(1,1) NOT NULL PRIMARY KEY, appointment_id INT NOT NULL, amount DECIMAL(18,2) NOT NULL, method NVARCHAR(20) NOT NULL, status NVARCHAR(20) NOT NULL, kind NVARCHAR(20) NOT NULL, transaction_code NVARCHAR(100) NULL, created_at DATETIME2 NOT NULL, url_issued_at DATETIME2 NULL, paid_at DATETIME2 NULL, received_by INT NULL, note NVARCHAR(1000) NULL, refund_status NVARCHAR(20) NOT NULL, refund_amount DECIMAL(18,2) NOT NULL CONSTRAINT DF_appointment_deposits_refund_amount DEFAULT 0, refunded_by INT NULL, refunded_at DATETIME2 NULL, refund_reference NVARCHAR(255) NULL);");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not ensure appointment/service history tables: {ex.Message}");
+    }
+
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.legacy_purchase_reviews', N'U') IS NULL AND OBJECT_ID(N'dbo.order_items', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL " +
+            "CREATE TABLE dbo.legacy_purchase_reviews (id INT IDENTITY(1,1) NOT NULL PRIMARY KEY, order_item_id INT NOT NULL, pet_package_id INT NOT NULL, same_purchase BIT NOT NULL, evidence_note NVARCHAR(1000) NOT NULL, reviewed_by_user_id INT NOT NULL, reviewed_at DATETIME2 NOT NULL); " +
+            "IF OBJECT_ID(N'dbo.legacy_purchase_reviews', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_legacy_purchase_reviews_order_item_id_pet_package_id' AND object_id = OBJECT_ID(N'dbo.legacy_purchase_reviews')) " +
+            "CREATE UNIQUE INDEX IX_legacy_purchase_reviews_order_item_id_pet_package_id ON dbo.legacy_purchase_reviews(order_item_id, pet_package_id); " +
+            "IF OBJECT_ID(N'dbo.legacy_purchase_reviews', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_legacy_purchase_reviews_pet_package_id' AND object_id = OBJECT_ID(N'dbo.legacy_purchase_reviews')) " +
+            "CREATE INDEX IX_legacy_purchase_reviews_pet_package_id ON dbo.legacy_purchase_reviews(pet_package_id);");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not ensure legacy purchase review table: {ex.Message}");
+    }
+
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
+            "IF OBJECT_ID(N'dbo.pet_package_entitlement_resolutions', N'U') IS NULL AND OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.services', N'U') IS NOT NULL " +
+            "CREATE TABLE dbo.pet_package_entitlement_resolutions (id INT IDENTITY(1,1) NOT NULL PRIMARY KEY, pet_package_id INT NOT NULL, service_id INT NOT NULL, resolution_type VARCHAR(40) NOT NULL, details NVARCHAR(2000) NOT NULL, status TINYINT NOT NULL CONSTRAINT DF_pet_package_entitlement_resolutions_status DEFAULT 0, created_at DATETIME2 NOT NULL, created_by_user_id INT NOT NULL, confirmed_at DATETIME2 NULL, confirmed_by_user_id INT NULL, customer_consented_at DATETIME2 NULL, customer_consented_by_user_id INT NULL); " +
+            "IF OBJECT_ID(N'dbo.pet_package_entitlement_resolutions', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_pet_package_entitlement_resolutions_service_id' AND object_id = OBJECT_ID(N'dbo.pet_package_entitlement_resolutions')) " +
+            "CREATE INDEX IX_pet_package_entitlement_resolutions_service_id ON dbo.pet_package_entitlement_resolutions(service_id); " +
+            "IF OBJECT_ID(N'dbo.pet_package_entitlement_resolutions', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_pet_package_entitlement_resolutions_pet_package_id_service_id' AND object_id = OBJECT_ID(N'dbo.pet_package_entitlement_resolutions')) " +
+            "CREATE UNIQUE INDEX IX_pet_package_entitlement_resolutions_pet_package_id_service_id ON dbo.pet_package_entitlement_resolutions(pet_package_id, service_id) WHERE status IN (0, 1, 2); " +
+            "IF OBJECT_ID(N'dbo.legacy_entitlement_verifications', N'U') IS NULL AND OBJECT_ID(N'dbo.pet_packages', N'U') IS NOT NULL " +
+            "CREATE TABLE dbo.legacy_entitlement_verifications (id INT IDENTITY(1,1) NOT NULL PRIMARY KEY, pet_package_id INT NOT NULL, previous_total_uses INT NULL, previous_used_uses INT NOT NULL, verified_total_uses INT NULL, verified_used_uses INT NOT NULL, verified_purchase_date DATE NULL, evidence_note NVARCHAR(1000) NOT NULL, verified_by_user_id INT NOT NULL, verified_at DATETIME2 NOT NULL); " +
+            "IF OBJECT_ID(N'dbo.legacy_entitlement_verifications', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_legacy_entitlement_verifications_pet_package_id' AND object_id = OBJECT_ID(N'dbo.legacy_entitlement_verifications')) " +
+            "CREATE UNIQUE INDEX IX_legacy_entitlement_verifications_pet_package_id ON dbo.legacy_entitlement_verifications(pet_package_id);");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[SETUP] Could not ensure entitlement resolution tables: {ex.Message}");
+    }
+
+    try
+    {
+        dbContext.Database.ExecuteSqlRaw(
             "IF OBJECT_ID(N'dbo.feedbacks', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.feedbacks', N'admin_reply') IS NULL " +
             "ALTER TABLE dbo.feedbacks ADD admin_reply NVARCHAR(2000) NULL;");
     }
