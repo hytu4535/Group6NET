@@ -4,6 +4,7 @@
     var pets = ViewBag.Pets as List<PetManagementSystem.Models.Pet> ?? new();
     var veterinarians = ViewBag.Veterinarians as List<PetManagementSystem.Models.Veterinarian> ?? new();
     var selectedPet = ViewBag.SelectedPet as PetManagementSystem.Models.Pet;
+    var owners = pets.Where(p => p.User != null).GroupBy(p => p.UserId).Select(g => g.First().User!).OrderBy(u => u.Username).ToList();
 }
 
 @if (selectedPet is not null)
@@ -36,12 +37,22 @@
     <div class="card-body">
         <form asp-action="PetHealthRecords" method="get" class="row g-3 align-items-end">
             <div class="col-md-3">
+                <label for="healthRecordOwnerFilter" class="form-label">Chủ nuôi</label>
+                <select id="healthRecordOwnerFilter" name="ownerId" class="form-select">
+                    <option value="">Tất cả chủ nuôi</option>
+                    @foreach (var owner in owners)
+                    {
+                        <option value="@owner.Id" selected="@(ViewBag.SelectedOwnerId is int selectedOwnerId && selectedOwnerId == owner.Id)">@owner.Username</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
                 <label for="healthRecordPetFilter" class="form-label">Thú cưng</label>
-                <select id="healthRecordPetFilter" name="petId" class="form-select">
+                <select id="healthRecordPetFilter" name="petId" class="form-select" data-selected="@ViewBag.SelectedPetId">
                     <option value="">Tất cả thú cưng</option>
                     @foreach (var pet in pets)
                     {
-                        <option value="@pet.Id" selected="@(ViewBag.SelectedPetId is int selectedHealthPetId && selectedHealthPetId == pet.Id)">
+                        <option value="@pet.Id" data-owner-id="@pet.UserId" selected="@(ViewBag.SelectedPetId is int selectedHealthPetId && selectedHealthPetId == pet.Id)">
                             @pet.Name (@pet.Species) — @(pet.User?.FullName ?? pet.User?.Username ?? "Chưa có chủ nuôi")
                         </option>
                     }
@@ -83,9 +94,8 @@
                         <th>#</th>
                         <th>Thú cưng</th>
                         <th>Chủ nuôi</th>
-                        <th>Cân nặng / Nhiệt độ</th>
-                        <th>Chẩn đoán</th>
-                        <th>Điều trị</th>
+                        <th>Cân nặng (kg)</th>
+                        <th>Nhiệt độ (°C)</th>
                         <th>Ngày khám</th>
                         <th class="text-end">Thao tác</th>
                     </tr>
@@ -100,12 +110,18 @@
                                 <td>@(index++)</td>
                                 <td class="fw-semibold">@(item.Pet != null ? item.Pet.Name : "N/A")</td>
                                 <td>@(item.Pet?.User?.FullName ?? item.Pet?.User?.Username ?? "N/A")</td>
-                                <td>@(item.WeightKg?.ToString("0.##") ?? "N/A") kg / @(item.Temperature?.ToString("0.#") ?? "N/A") °C</td>
-                                <td>@item.Diagnosis</td>
-                                <td>@item.Treatment</td>
+                                <td>@(item.WeightKg?.ToString("0.##") ?? "N/A")</td>
+                                <td>@(item.Temperature?.ToString("0.#") ?? "N/A")</td>
                                 <td>@item.VisitDate.ToString("dd/MM/yyyy")</td>
                                 <td class="text-end">
                                     <div class="d-flex gap-1 justify-content-end">
+                                        <button type="button" class="btn btn-sm btn-outline-info btn-view-health"
+                                                data-weight="@(item.WeightKg?.ToString("0.##") ?? "N/A")"
+                                                data-temperature="@(item.Temperature?.ToString("0.#") ?? "N/A")"
+                                                data-diagnosis="@item.Diagnosis"
+                                                data-treatment="@item.Treatment"
+                                                data-veterinarian="@(item.Veterinarian?.User?.FullName ?? item.Veterinarian?.User?.Username ?? "N/A")"
+                                                title="Xem chi tiết"><i class="bi bi-eye"></i></button>
                                         <button class="btn btn-sm btn-outline-primary btn-edit-health" data-id="@item.Id" title="Sửa"><i class="bi bi-pencil-square"></i></button>
                                         <button class="btn btn-sm btn-outline-danger btn-delete-health" data-id="@item.Id" title="Xóa"><i class="bi bi-trash"></i></button>
                                     </div>
@@ -116,13 +132,38 @@
                     else
                     {
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-4">
+                            <td colspan="7" class="text-center text-muted py-4">
                                 @(selectedPet is null ? "Chưa có hồ sơ sức khỏe nào trong hệ thống." : $"Chưa có hồ sơ sức khỏe cho {selectedPet.Name}.")
                             </td>
                         </tr>
                     }
                 </tbody>
             </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="healthRecordDetailsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold">Chi tiết hồ sơ sức khỏe</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Cân nặng</dt>
+                    <dd class="col-sm-8" id="healthDetailWeight"></dd>
+                    <dt class="col-sm-4">Nhiệt độ</dt>
+                    <dd class="col-sm-8" id="healthDetailTemperature"></dd>
+                    <dt class="col-sm-4">Chẩn đoán</dt>
+                    <dd class="col-sm-8" id="healthDetailDiagnosis"></dd>
+                    <dt class="col-sm-4">Điều trị</dt>
+                    <dd class="col-sm-8" id="healthDetailTreatment"></dd>
+                    <dt class="col-sm-4">Bác sĩ khám</dt>
+                    <dd class="col-sm-8" id="healthDetailVeterinarian"></dd>
+                </dl>
+            </div>
         </div>
     </div>
 </div>
@@ -134,11 +175,19 @@
             <form id="healthRecordForm" asp-action="CreatePetHealthRecord" method="post" novalidate>
                 @Html.AntiForgeryToken()
                 <input type="hidden" id="healthRecordId" name="Id" value="0" />
+                <input type="hidden" id="healthRecordPetId" />
+                <input type="hidden" id="healthRecordVetId" />
                 <div class="modal-header bg-light">
                     <h5 class="modal-title fw-bold" id="healthRecordModalTitle">Tạo hồ sơ sức khỏe</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Chủ nuôi</label>
+                        <select class="form-select" id="HealthOwnerId" required>
+                            <option value="">-- Chọn chủ nuôi --</option>
+                        </select>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label">Thú cưng</label>
                         <select class="form-select" id="PetId" name="PetId" required>
@@ -146,6 +195,8 @@
                             @foreach (var p in pets)
                             {
                                 <option value="@p.Id"
+                                        data-owner-id="@p.UserId"
+                                        data-owner-label="@(p.User == null ? "" : $"{p.User.Username} - {p.User.FullName}")"
                                         data-owner="@p.User?.FullName"
                                         data-phone="@p.User?.PhoneNumber"
                                         data-weight="@(p.WeightKg?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty)">
@@ -170,12 +221,20 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Chẩn đoán</label>
-                        <textarea class="form-control" id="Diagnosis" name="Diagnosis" rows="2" required></textarea>
+                        <input type="hidden" id="Diagnosis" name="Diagnosis" />
+                        <div id="diagnosisItems" class="vstack gap-2"></div>
+                        <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="addDiagnosisButton">
+                            <i class="bi bi-plus-circle me-1"></i>Thêm chẩn đoán
+                        </button>
                         <span class="text-danger small" data-valmsg-for="Diagnosis" data-valmsg-replace="true"></span>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Phương pháp điều trị</label>
-                        <textarea class="form-control" id="Treatment" name="Treatment" rows="2" required></textarea>
+                        <input type="hidden" id="Treatment" name="Treatment" />
+                        <div id="treatmentItems" class="vstack gap-2"></div>
+                        <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="addTreatmentButton">
+                            <i class="bi bi-plus-circle me-1"></i>Thêm phương pháp
+                        </button>
                         <span class="text-danger small" data-valmsg-for="Treatment" data-valmsg-replace="true"></span>
                     </div>
                     <div class="row">
@@ -209,33 +268,162 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script>
+        function addHealthListItem(containerId, value) {
+            var container = $('#' + containerId);
+            var row = $('<div class="input-group health-list-item"></div>');
+            var input = $('<input>', {
+                type: 'text',
+                class: 'form-control',
+                value: value || '',
+                placeholder: containerId === 'diagnosisItems' ? 'Nhập chẩn đoán' : 'Nhập phương pháp điều trị'
+            });
+            var removeButton = $('<button>', {
+                type: 'button',
+                class: 'btn btn-outline-danger',
+                html: '<i class="bi bi-trash"></i><span class="visually-hidden">Xóa dòng</span>'
+            });
+            removeButton.on('click', function() {
+                if (container.children().length > 1) row.remove();
+                else input.val('');
+                syncHealthListValues();
+            });
+            input.on('input', syncHealthListValues);
+            row.append(input, removeButton);
+            container.append(row);
+        }
+
+        function setHealthListItems(containerId, value) {
+            var container = $('#' + containerId);
+            container.empty();
+            var values = (value || '').split(/\r?\n/).map(function(item) { return item.trim(); }).filter(Boolean);
+            (values.length ? values : ['']).forEach(function(item) { addHealthListItem(containerId, item); });
+        }
+
+        function syncHealthListValues() {
+            $('#Diagnosis').val($('#diagnosisItems input').map(function() { return $(this).val().trim(); }).get().filter(Boolean).join('\n'));
+            $('#Treatment').val($('#treatmentItems input').map(function() { return $(this).val().trim(); }).get().filter(Boolean).join('\n'));
+        }
+
         function resetHealthRecordForm() {
             $('#healthRecordForm').attr('action', '/Admin/CreatePetHealthRecord');
             $('#healthRecordForm')[0].reset();
             $('#healthRecordId').val(0);
-            $('#PetId').val('@Convert.ToString(ViewBag.SelectedPetId)');
-            $('#VisitDate').val(new Date().toISOString().split('T')[0]);
+            setHealthListItems('diagnosisItems', '');
+            setHealthListItems('treatmentItems', '');
+            syncHealthListValues();
+            $('#VetId').prop('disabled', false).attr('name', 'VetId');
+            $('#healthRecordVetId').removeAttr('name').val('');
+            $('#HealthOwnerId').prop('disabled', false);
+            $('#PetId').prop('disabled', false).attr('name', 'PetId');
+            $('#healthRecordPetId').removeAttr('name').val('');
+            populateHealthOwners();
+            $('#HealthOwnerId').val('');
+            filterHealthPets();
+            $('#VisitDate').val(getTodayDate()).attr('min', getTodayDate());
             $('#healthRecordModalTitle').text('Tạo hồ sơ sức khỏe');
             $('#btnSubmitHealth').prop('disabled', false);
             $('.text-danger').text('');
             updateSelectedPetInfo();
         }
 
+        function getTodayDate() {
+            var today = new Date();
+            return today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+        }
+
+        function populateHealthOwners() {
+            var ownerSelect = $('#HealthOwnerId');
+            var owners = {};
+            $('#PetId option[data-owner-id]').each(function() {
+                var option = $(this);
+                var ownerId = String(option.data('owner-id'));
+                if (ownerId && !owners[ownerId]) owners[ownerId] = option.data('owner-label') || 'Chủ nuôi #' + ownerId;
+            });
+            ownerSelect.find('option:not(:first)').remove();
+            Object.keys(owners).sort(function(a, b) { return owners[a].localeCompare(owners[b], 'vi'); }).forEach(function(ownerId) {
+                ownerSelect.append($('<option>', { value: ownerId, text: owners[ownerId] }));
+            });
+        }
+
+        function filterHealthPets() {
+            var ownerId = String($('#HealthOwnerId').val() || '');
+            var petSelect = $('#PetId');
+            petSelect.val('');
+            petSelect.find('option[data-owner-id]').each(function() {
+                var option = $(this);
+                option.toggle(!ownerId || String(option.data('owner-id')) === ownerId);
+            });
+            updateSelectedPetInfo();
+        }
+
+        function validateHealthVisitDate() {
+            var dateInput = $('#VisitDate');
+            var message = $('[data-valmsg-for="VisitDate"]');
+            if ($('#healthRecordId').val() !== '0' || !dateInput.val() || dateInput.val() >= getTodayDate()) {
+                if (dateInput.val() >= getTodayDate()) message.text('');
+                return true;
+            }
+            message.text('Ngày khám không được là ngày trong quá khứ.');
+            return false;
+        }
+
         $(document).ready(function() {
+            var healthFilterOwner = $('#healthRecordOwnerFilter');
+            var healthFilterPet = $('#healthRecordPetFilter');
+            function filterHealthRecordPets() {
+                var ownerId = String(healthFilterOwner.val() || '');
+                healthFilterPet.find('option[data-owner-id]').each(function() {
+                    var option = $(this);
+                    option.toggle(!ownerId || String(option.data('owner-id')) === ownerId);
+                });
+                if (healthFilterPet.find('option:selected').is(':hidden')) healthFilterPet.val('');
+            }
+            healthFilterOwner.on('change', function() {
+                healthFilterPet.val('');
+                filterHealthRecordPets();
+            });
+            filterHealthRecordPets();
+            populateHealthOwners();
+            $(document).on('click', '.btn-view-health', function() {
+                var button = $(this);
+                var formatList = function(value) {
+                    return (value || '').split(/\r?\n/).map(function(item) { return item.trim(); }).filter(Boolean).join(', ') || 'N/A';
+                };
+                $('#healthDetailWeight').text(button.attr('data-weight') + ' kg');
+                $('#healthDetailTemperature').text(button.attr('data-temperature') + ' °C');
+                $('#healthDetailDiagnosis').text(formatList(button.attr('data-diagnosis')));
+                $('#healthDetailTreatment').text(formatList(button.attr('data-treatment')));
+                $('#healthDetailVeterinarian').text(button.attr('data-veterinarian') || 'N/A');
+                new bootstrap.Modal('#healthRecordDetailsModal').show();
+            });
+            $('#HealthOwnerId').on('change', function() {
+                filterHealthPets();
+                updateSelectedPetInfo();
+            });
             $('#PetId').on('change', updateSelectedPetInfo);
+            $('#VisitDate').on('change', validateHealthVisitDate);
             $(document).on('click', '.btn-edit-health', function() {
                 var id = $(this).data('id');
                 $.get('/Admin/EditPetHealthRecord/' + id, function(res) {
                     if (res.success) {
                         $('#healthRecordForm').attr('action', '/Admin/EditPetHealthRecord');
                         $('#healthRecordId').val(res.id);
+                        var ownerId = $('#PetId option[value="' + res.petId + '"]').data('owner-id');
+                        $('#HealthOwnerId').val(ownerId);
+                        filterHealthPets();
                         $('#PetId').val(res.petId);
+                        $('#HealthOwnerId').prop('disabled', true);
+                        $('#PetId').prop('disabled', true).removeAttr('name');
+                        $('#healthRecordPetId').attr('name', 'PetId').val(res.petId);
                         $('#WeightKg').val(res.weightKg);
                         $('#Temperature').val(res.temperature);
-                        $('#Diagnosis').val(res.diagnosis);
-                        $('#Treatment').val(res.treatment);
+                        setHealthListItems('diagnosisItems', res.diagnosis);
+                        setHealthListItems('treatmentItems', res.treatment);
+                        syncHealthListValues();
                         $('#VisitDate').val(res.visitDate);
                         $('#VetId').val(res.vetId);
+                        $('#VetId').prop('disabled', true).removeAttr('name');
+                        $('#healthRecordVetId').attr('name', 'VetId').val(res.vetId || '');
                         $('#healthRecordModalTitle').text('Cập nhật hồ sơ sức khỏe');
                         $('#btnSubmitHealth').prop('disabled', false);
                         $('.text-danger').text('');
@@ -257,7 +445,13 @@
 
             $('#healthRecordForm').on('submit', function (e) {
                 e.preventDefault();
-                if (!$(this).valid()) {
+                syncHealthListValues();
+                if (!$('#Diagnosis').val().trim() || !$('#Treatment').val().trim()) {
+                    if (!$('#Diagnosis').val().trim()) $('[data-valmsg-for="Diagnosis"]').text('Vui lòng nhập ít nhất một chẩn đoán.');
+                    if (!$('#Treatment').val().trim()) $('[data-valmsg-for="Treatment"]').text('Vui lòng nhập ít nhất một phương pháp điều trị.');
+                    return false;
+                }
+                if (!validateHealthVisitDate() || !$(this).valid()) {
                     return false;
                 }
                 var form = $(this);
@@ -284,12 +478,19 @@
                                     $('[data-valmsg-for="' + key + '"]').text(msg);
                                 }
                             }
+
                         } else {
                             location.reload();
                         }
                     }
                 });
             });
+
+            $('#addDiagnosisButton').on('click', function() { addHealthListItem('diagnosisItems'); });
+            $('#addTreatmentButton').on('click', function() { addHealthListItem('treatmentItems'); });
+            setHealthListItems('diagnosisItems', '');
+            setHealthListItems('treatmentItems', '');
+            syncHealthListValues();
 
             @if (ViewBag.ShowModal != null)
             {

@@ -32,12 +32,6 @@ public class PermissionHandler(AppDbContext dbContext) : AuthorizationHandler<Pe
         }
 
         var roleName = user?.Role?.Name?.Trim();
-        if (string.Equals(roleName, "admin", StringComparison.OrdinalIgnoreCase))
-        {
-            context.Succeed(requirement);
-            return;
-        }
-
         var hasPermission = user?.Role?.RolePermissions.Any(rolePermission =>
             rolePermission.Permission is { IsActive: true } permission &&
             string.Equals(permission.Code, requirement.PermissionCode, StringComparison.OrdinalIgnoreCase)) == true;

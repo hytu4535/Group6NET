@@ -166,7 +166,9 @@ public class ClientAiChatService(
         var normalized = Normalize(question);
         if (!ContainsAny(normalized,
                 "thu cung cua toi", "cac thu cung", "tat ca thu cung", "nhung thu cung",
-                "co nhung thu cung nao", "dang co nhung thu cung", "danh sach thu cung",
+                "co nhung thu cung nao", "dang co nhung thu cung", "dang co thu cung nao",
+                "toi dang co thu cung nao", "hien dang co thu cung nao", "co thu cung nao",
+                "danh sach thu cung",
                 "bao nhieu thu cung", "co bao nhieu thu cung", "thong tin thu cung", "pet cua toi"))
         {
             return null;
@@ -222,7 +224,10 @@ public class ClientAiChatService(
         var normalized = Normalize(question);
         if (!ContainsAny(normalized,
                 "bac si", "thu y", "chuyen mon", "chuyen khoa", "sieu am", "ngoai khoa",
-                "noi khoa", "da lieu", "tim mach", "tiem phong", "kham tong quat", "chan doan hinh anh"))
+                "noi khoa", "da lieu", "tim mach", "tiem phong", "kham tong quat", "chan doan hinh anh",
+                "chup x quang", "x quang", "truyen dich", "theo doi hoi phuc", "kham va dieu tri",
+                "dieu tri benh", "nho rang", "ve sinh rang", "phau thuat tieu phau", "tieu phau",
+                "xet nghiem mau"))
         {
             return null;
         }
@@ -247,6 +252,23 @@ public class ClientAiChatService(
         {
             var value when value.Contains("sieu am", StringComparison.Ordinal)
                 => new[] { "sieu am", "chan doan hinh anh", "hinh anh" },
+            var value when value.Contains("chup x quang", StringComparison.Ordinal)
+                || value.Contains("x quang", StringComparison.Ordinal)
+                => new[] { "ngoai khoa", "noi khoa", "chan doan hinh anh" },
+            var value when value.Contains("truyen dich", StringComparison.Ordinal)
+                || value.Contains("theo doi hoi phuc", StringComparison.Ordinal)
+                => new[] { "noi khoa" },
+            var value when value.Contains("kham va dieu tri", StringComparison.Ordinal)
+                || value.Contains("dieu tri benh", StringComparison.Ordinal)
+                => new[] { "noi khoa", "ngoai khoa" },
+            var value when value.Contains("nho rang", StringComparison.Ordinal)
+                || value.Contains("ve sinh rang", StringComparison.Ordinal)
+                => new[] { "ngoai khoa", "noi khoa" },
+            var value when value.Contains("phau thuat tieu phau", StringComparison.Ordinal)
+                || value.Contains("tieu phau", StringComparison.Ordinal)
+                => new[] { "ngoai khoa" },
+            var value when value.Contains("xet nghiem mau", StringComparison.Ordinal)
+                => new[] { "noi khoa" },
             var value when value.Contains("tim mach", StringComparison.Ordinal)
                 => new[] { "tim mach", "noi khoa" },
             var value when value.Contains("ngoai khoa", StringComparison.Ordinal)

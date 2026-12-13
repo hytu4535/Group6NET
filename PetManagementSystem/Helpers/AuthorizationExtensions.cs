@@ -9,6 +9,7 @@ public static class AuthorizationExtensions
         var permissionCodes = new[]
         {
             "users.view", "users.create", "users.update", "users.delete",
+            "customers.view", "customers.create", "customers.update", "customers.delete",
             "roles.view", "roles.create", "roles.update", "roles.delete",
             "permissions.view", "permissions.create", "permissions.update", "permissions.delete",
             "staff.view", "staff.create", "staff.update", "staff.delete",
@@ -23,6 +24,7 @@ public static class AuthorizationExtensions
             "pet_health_records.view", "pet_health_records.create", "pet_health_records.update", "pet_health_records.delete",
             "vaccination_records.view", "vaccination_records.create", "vaccination_records.update", "vaccination_records.delete",
             "medical_prescriptions.view", "medical_prescriptions.create", "medical_prescriptions.update", "medical_prescriptions.delete",
+            "pet_recognition.view", "pet_recognition.create", "pet_recognition.update", "pet_recognition.delete",
             "feedbacks.view", "feedbacks.create", "feedbacks.update", "feedbacks.delete",
             "notifications.view", "notifications.create", "notifications.update", "notifications.delete",
             "chats.view", "chats.create", "chats.update", "chats.delete",

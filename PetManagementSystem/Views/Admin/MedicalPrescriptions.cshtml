@@ -3,6 +3,7 @@
     Layout = "_AdminLayout";
     var healthRecords = ViewBag.HealthRecords as List<PetManagementSystem.Models.PetHealthRecord> ?? new();
     var pets = ViewBag.Pets as List<PetManagementSystem.Models.Pet> ?? new();
+    var owners = pets.Where(p => p.User != null).GroupBy(p => p.UserId).Select(g => g.First().User!).OrderBy(u => u.Username).ToList();
 }
 
 <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
@@ -21,20 +22,38 @@
 
 <div class="card shadow-sm border-0 mb-3">
     <div class="card-body">
-        <form asp-action="MedicalPrescriptions" method="get" class="row g-2 align-items-center">
-            <div class="col-md-9">
-                <label for="prescriptionPetFilter" class="form-label mb-1">Lọc theo thú cưng</label>
+        <form asp-action="MedicalPrescriptions" method="get" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label for="prescriptionOwnerFilter" class="form-label mb-1">Chủ nuôi</label>
+                <select id="prescriptionOwnerFilter" name="ownerId" class="form-select">
+                    <option value="">Tất cả chủ nuôi</option>
+                    @foreach (var owner in owners)
+                    {
+                        <option value="@owner.Id" selected="@(ViewBag.SelectedOwnerId is int selectedOwnerId && selectedOwnerId == owner.Id)">@owner.Username</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="prescriptionPetFilter" class="form-label mb-1">Thú cưng</label>
                 <select id="prescriptionPetFilter" name="petId" class="form-select">
                     <option value="">Tất cả thú cưng</option>
                     @foreach (var pet in pets)
                     {
-                        <option value="@pet.Id" selected="@(ViewBag.SelectedPetId is int selectedPetId && selectedPetId == pet.Id)">
+                        <option value="@pet.Id" data-owner-id="@pet.UserId" selected="@(ViewBag.SelectedPetId is int selectedPetId && selectedPetId == pet.Id)">
                             @pet.Name (@pet.Species) — @(pet.User?.FullName ?? pet.User?.Username ?? "Chưa có chủ nuôi")
                         </option>
                     }
                 </select>
             </div>
-            <div class="col-md-3 d-flex gap-2 align-self-end">
+            <div class="col-md-2">
+                <label for="prescriptionVisitDateFrom" class="form-label mb-1">Khám từ ngày</label>
+                <input id="prescriptionVisitDateFrom" type="date" name="visitDateFrom" value="@ViewBag.VisitDateFrom" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <label for="prescriptionVisitDateTo" class="form-label mb-1">Đến ngày</label>
+                <input id="prescriptionVisitDateTo" type="date" name="visitDateTo" value="@ViewBag.VisitDateTo" class="form-control" />
+            </div>
+            <div class="col-md-2 d-flex gap-2">
                 <button type="submit" class="btn btn-outline-primary flex-grow-1"><i class="bi bi-funnel me-1"></i>Lọc</button>
                 <a asp-action="MedicalPrescriptions" class="btn btn-outline-secondary">Xóa</a>
             </div>
@@ -59,10 +78,7 @@
                         <th>Thú cưng</th>
                         <th>Chủ nuôi</th>
                         <th>Chẩn đoán (Hồ sơ)</th>
-                        <th>Tên thuốc</th>
-                        <th>Liều dùng</th>
-                        <th>Tần suất</th>
-                        <th>Số ngày</th>
+                        <th>Số thuốc</th>
                         <th class="text-end">Thao tác</th>
                     </tr>
                 </thead>
@@ -70,8 +86,10 @@
                     @if (Model != null && Model.Any())
                     {
                         int index = 1;
-                        foreach (var item in Model)
+                        foreach (var prescriptionGroup in Model.GroupBy(item => item.RecordId))
                         {
+                            var item = prescriptionGroup.First();
+                            var details = prescriptionGroup.Select(p => new { p.MedicationName, p.Dosage, p.Frequency, p.DurationDays }).ToList();
                             <tr>
                                 <td>@(index++)</td>
                                 <td class="fw-semibold">@(item.PetHealthRecord?.Pet?.Name ?? "N/A")</td>
@@ -86,10 +104,7 @@
                                         <span>N/A</span>
                                     }
                                 </td>
-                                <td class="fw-semibold text-primary">@item.MedicationName</td>
-                                <td>@item.Dosage</td>
-                                <td>@item.Frequency</td>
-                                <td>@item.DurationDays ngày</td>
+                                <td>@prescriptionGroup.Count()</td>
                                 <td class="text-end">
                                     <div class="d-flex gap-1 justify-content-end">
                                         @if (item.PetHealthRecord != null)
@@ -100,6 +115,15 @@
                                                 <i class="bi bi-box-arrow-up-right"></i>
                                             </a>
                                         }
+                                        <button type="button" class="btn btn-sm btn-outline-info btn-view-prescription"
+                                                data-details='@Html.Raw(System.Text.Json.JsonSerializer.Serialize(details))'
+                                                data-pet="@(item.PetHealthRecord?.Pet?.Name ?? "N/A")"
+                                                data-owner="@(item.PetHealthRecord?.Pet?.User?.FullName ?? item.PetHealthRecord?.Pet?.User?.Username ?? "N/A")"
+                                                data-visit-date="@(item.PetHealthRecord?.VisitDate.ToString("dd/MM/yyyy") ?? "N/A")"
+                                                data-diagnosis="@(item.PetHealthRecord?.Diagnosis ?? "N/A")"
+                                                data-treatment="@(item.PetHealthRecord?.Treatment ?? "N/A")"
+                                                data-veterinarian="@(item.PetHealthRecord?.Veterinarian?.User?.FullName ?? item.PetHealthRecord?.Veterinarian?.User?.Username ?? "N/A")"
+                                                title="Xem chi tiết"><i class="bi bi-eye"></i></button>
                                         <button class="btn btn-sm btn-outline-primary btn-edit-prescription" data-id="@item.Id" title="Sửa"><i class="bi bi-pencil-square"></i></button>
                                         <button class="btn btn-sm btn-outline-danger btn-delete-prescription" data-id="@item.Id" title="Xóa"><i class="bi bi-trash"></i></button>
                                     </div>
@@ -110,12 +134,39 @@
                     else
                     {
                         <tr>
-                            <td colspan="9" class="text-center text-muted py-4">Chưa có đơn thuốc nào trong hệ thống.</td>
+                            <td colspan="6" class="text-center text-muted py-4">Chưa có đơn thuốc nào trong hệ thống.</td>
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
+
+<div class="modal fade" id="prescriptionDetailsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold">Chi tiết đơn thuốc</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <dl class="row">
+                    <dt class="col-sm-4">Thú cưng</dt><dd class="col-sm-8" id="prescriptionDetailPet"></dd>
+                    <dt class="col-sm-4">Chủ nuôi</dt><dd class="col-sm-8" id="prescriptionDetailOwner"></dd>
+                    <dt class="col-sm-4">Ngày khám</dt><dd class="col-sm-8" id="prescriptionDetailVisitDate"></dd>
+                    <dt class="col-sm-4">Chẩn đoán</dt><dd class="col-sm-8" id="prescriptionDetailDiagnosis"></dd>
+                    <dt class="col-sm-4">Điều trị</dt><dd class="col-sm-8" id="prescriptionDetailTreatment"></dd>
+                    <dt class="col-sm-4">Bác sĩ khám</dt><dd class="col-sm-8" id="prescriptionDetailVeterinarian"></dd>
+                </dl>
+                <div class="table-responsive">
+                    <table class="table table-bordered align-middle mb-0">
+                        <thead class="table-light"><tr><th>Tên thuốc</th><th>Liều dùng</th><th>Tần suất</th><th>Số ngày</th></tr></thead>
+                        <tbody id="prescriptionDetailsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
     </div>
 </div>
 
@@ -126,18 +177,35 @@
             <form id="prescriptionForm" asp-action="CreateMedicalPrescription" method="post" novalidate>
                 @Html.AntiForgeryToken()
                 <input type="hidden" id="prescriptionId" name="Id" value="0" />
+                <input type="hidden" id="prescriptionRecordId" />
                 <div class="modal-header bg-light">
                     <h5 class="modal-title fw-bold" id="prescriptionModalTitle">Tạo đơn thuốc</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label">Hồ sơ sức khỏe / Thú cưng</label>
+                        <label class="form-label">Chủ nuôi</label>
+                        <select class="form-select" id="PrescriptionOwnerId" required>
+                            <option value="">-- Chọn chủ nuôi --</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Thú cưng</label>
+                        <select class="form-select" id="PrescriptionPetId" required>
+                            <option value="">-- Chọn thú cưng --</option>
+                            @foreach (var p in pets)
+                            {
+                                <option value="@p.Id" data-owner-id="@p.UserId" data-owner-label="@(p.User == null ? "" : $"{p.User.Username} - {p.User.FullName}")">@p.Name (@p.Species)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Hồ sơ sức khỏe</label>
                         <select class="form-select" id="RecordId" name="RecordId" required>
                             <option value="">-- Chọn hồ sơ sức khỏe --</option>
                             @foreach (var hr in healthRecords)
                             {
-                                <option value="@hr.Id">
+                                <option value="@hr.Id" data-pet-id="@hr.PetId">
                                     @(hr.Pet?.Name ?? "Thú cưng") - Chẩn đoán: @hr.Diagnosis (@hr.VisitDate.ToString("dd/MM/yyyy"))
                                 </option>
                             }
@@ -145,25 +213,18 @@
                         <span class="text-danger small" data-valmsg-for="RecordId" data-valmsg-replace="true"></span>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Tên thuốc</label>
-                        <input type="text" class="form-control" id="MedicationName" name="MedicationName" maxlength="255" required />
+                        <label class="form-label">Danh sách thuốc</label>
+                        <div id="medicationItems" class="vstack gap-3"></div>
+                        <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="addMedicationButton">
+                            <i class="bi bi-plus-circle me-1"></i>Thêm thuốc
+                        </button>
+                        <input type="hidden" id="MedicationName" name="MedicationName" />
+                        <input type="hidden" id="Dosage" name="Dosage" />
+                        <input type="hidden" id="Frequency" name="Frequency" />
+                        <input type="hidden" id="DurationDays" name="DurationDays" />
                         <span class="text-danger small" data-valmsg-for="MedicationName" data-valmsg-replace="true"></span>
-                    </div>
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label class="form-label">Liều dùng</label>
-                            <input type="text" class="form-control" id="Dosage" name="Dosage" maxlength="100" placeholder="Ví dụ: 1 viên" required />
-                            <span class="text-danger small" data-valmsg-for="Dosage" data-valmsg-replace="true"></span>
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="form-label">Tần suất</label>
-                            <input type="text" class="form-control" id="Frequency" name="Frequency" maxlength="100" placeholder="Ví dụ: Sáng 1, Tối 1" required />
-                            <span class="text-danger small" data-valmsg-for="Frequency" data-valmsg-replace="true"></span>
-                        </div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Số ngày dùng (ngày)</label>
-                        <input type="number" min="1" max="365" class="form-control" id="DurationDays" name="DurationDays" value="5" required />
+                        <span class="text-danger small" data-valmsg-for="Dosage" data-valmsg-replace="true"></span>
+                        <span class="text-danger small" data-valmsg-for="Frequency" data-valmsg-replace="true"></span>
                         <span class="text-danger small" data-valmsg-for="DurationDays" data-valmsg-replace="true"></span>
                     </div>
                 </div>
@@ -179,6 +240,96 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script>
+        function addMedicationRow(values) {
+            values = values || {};
+            var container = $('#medicationItems');
+            var row = $('<div class="card card-body border bg-light medication-item"></div>');
+            var fields = $('<div class="row g-2"></div>');
+            var name = $('<div class="col-12"><label class="form-label small mb-1">Tên thuốc</label></div>');
+            var nameInput = $('<input>', { type: 'text', class: 'form-control medication-name', maxlength: 255, placeholder: 'Nhập tên thuốc', value: values.name || '' });
+            var dosage = $('<div class="col-md-4"><label class="form-label small mb-1">Liều dùng</label></div>');
+            var dosageInput = $('<input>', { type: 'text', class: 'form-control medication-dosage', maxlength: 100, placeholder: 'Ví dụ: 1 viên', value: values.dosage || '' });
+            var frequency = $('<div class="col-md-4"><label class="form-label small mb-1">Tần suất</label></div>');
+            var frequencyInput = $('<input>', { type: 'text', class: 'form-control medication-frequency', maxlength: 100, placeholder: 'Ví dụ: Sáng 1, Tối 1', value: values.frequency || '' });
+            var duration = $('<div class="col-md-3"><label class="form-label small mb-1">Số ngày dùng</label></div>');
+            var durationInput = $('<input>', { type: 'number', class: 'form-control medication-duration', min: 1, max: 365, value: values.duration || 5 });
+            var remove = $('<div class="col-md-1 d-flex align-items-end"></div>');
+            var removeButton = $('<button>', { type: 'button', class: 'btn btn-outline-danger w-100', html: '<i class="bi bi-trash"></i><span class="visually-hidden">Xóa thuốc</span>' });
+            removeButton.on('click', function() {
+                if (container.children().length > 1) row.remove();
+                else {
+                    nameInput.val('');
+                    dosageInput.val('');
+                    frequencyInput.val('');
+                    durationInput.val(5);
+                }
+                syncMedicationValues();
+            });
+
+            $(document).on('click', '.btn-view-prescription', function() {
+                var body = $('#prescriptionDetailsBody').empty();
+                var button = $(this);
+                $('#prescriptionDetailPet').text(button.attr('data-pet') || 'N/A');
+                $('#prescriptionDetailOwner').text(button.attr('data-owner') || 'N/A');
+                $('#prescriptionDetailVisitDate').text(button.attr('data-visit-date') || 'N/A');
+                $('#prescriptionDetailDiagnosis').text((button.attr('data-diagnosis') || 'N/A').split(/\r?\n/).filter(Boolean).join(', '));
+                $('#prescriptionDetailTreatment').text((button.attr('data-treatment') || 'N/A').split(/\r?\n/).filter(Boolean).join(', '));
+                $('#prescriptionDetailVeterinarian').text(button.attr('data-veterinarian') || 'N/A');
+                JSON.parse($(this).attr('data-details') || '[]').forEach(function(detail) {
+                    $('<tr>').append(
+                        $('<td>').text(detail.MedicationName || ''),
+                        $('<td>').text(detail.Dosage || ''),
+                        $('<td>').text(detail.Frequency || ''),
+                        $('<td>').text((detail.DurationDays || 0) + ' ngày')
+                    ).appendTo(body);
+                });
+                new bootstrap.Modal('#prescriptionDetailsModal').show();
+            });
+            row.find('input').on('input change', syncMedicationValues);
+            name.append(nameInput);
+            dosage.append(dosageInput);
+            frequency.append(frequencyInput);
+            duration.append(durationInput);
+            remove.append(removeButton);
+            fields.append(name, dosage, frequency, duration, remove);
+            row.append(fields);
+            container.append(row);
+        }
+
+        function setMedicationRows(values) {
+            var container = $('#medicationItems');
+            container.empty();
+            (values && values.length ? values : [{}]).forEach(addMedicationRow);
+            syncMedicationValues();
+        }
+
+        function syncMedicationValues() {
+            var first = $('#medicationItems .medication-item').first();
+            $('#MedicationName').val(first.find('.medication-name').val() || '');
+            $('#Dosage').val(first.find('.medication-dosage').val() || '');
+            $('#Frequency').val(first.find('.medication-frequency').val() || '');
+            $('#DurationDays').val(first.find('.medication-duration').val() || '');
+            $('#prescriptionForm .medication-array').remove();
+            getMedicationValues().forEach(function(item) {
+                $('<input>', { type: 'hidden', class: 'medication-array', name: 'MedicationNames', value: item.name }).appendTo('#prescriptionForm');
+                $('<input>', { type: 'hidden', class: 'medication-array', name: 'Dosages', value: item.dosage }).appendTo('#prescriptionForm');
+                $('<input>', { type: 'hidden', class: 'medication-array', name: 'Frequencies', value: item.frequency }).appendTo('#prescriptionForm');
+                $('<input>', { type: 'hidden', class: 'medication-array', name: 'DurationDaysList', value: item.duration }).appendTo('#prescriptionForm');
+            });
+        }
+
+        function getMedicationValues() {
+            return $('#medicationItems .medication-item').map(function() {
+                var row = $(this);
+                return {
+                    name: row.find('.medication-name').val().trim(),
+                    dosage: row.find('.medication-dosage').val().trim(),
+                    frequency: row.find('.medication-frequency').val().trim(),
+                    duration: row.find('.medication-duration').val()
+                };
+            }).get();
+        }
+
         function resetPrescriptionValidation() {
             var form = $('#prescriptionForm');
             var validator = form.data('validator');
@@ -194,12 +345,69 @@
             $('#prescriptionForm').attr('action', '/Admin/CreateMedicalPrescription');
             $('#prescriptionForm')[0].reset();
             $('#prescriptionId').val(0);
+            setMedicationRows([{}]);
+            $('#PrescriptionOwnerId').prop('disabled', false);
+            $('#PrescriptionPetId').prop('disabled', false);
+            $('#RecordId').prop('disabled', false).attr('name', 'RecordId');
+            $('#prescriptionRecordId').removeAttr('name').val('');
+            populatePrescriptionOwners();
+            $('#PrescriptionOwnerId').val('');
+            filterPrescriptionPets();
             $('#prescriptionModalTitle').text('Tạo đơn thuốc');
             resetPrescriptionValidation();
         }
 
+        function populatePrescriptionOwners() {
+            var ownerSelect = $('#PrescriptionOwnerId');
+            var owners = {};
+            $('#PrescriptionPetId option[data-owner-id]').each(function() {
+                var option = $(this);
+                var ownerId = String(option.data('owner-id'));
+                if (ownerId && !owners[ownerId]) owners[ownerId] = option.data('owner-label') || 'Chủ nuôi #' + ownerId;
+            });
+            ownerSelect.find('option:not(:first)').remove();
+            Object.keys(owners).sort(function(a, b) { return owners[a].localeCompare(owners[b], 'vi'); }).forEach(function(ownerId) {
+                ownerSelect.append($('<option>', { value: ownerId, text: owners[ownerId] }));
+            });
+        }
+
+        function filterPrescriptionPets() {
+            var ownerId = String($('#PrescriptionOwnerId').val() || '');
+            $('#PrescriptionPetId').val('').find('option[data-owner-id]').each(function() {
+                var option = $(this);
+                option.toggle(!ownerId || String(option.data('owner-id')) === ownerId);
+            });
+            filterPrescriptionRecords();
+        }
+
+        function filterPrescriptionRecords() {
+            var petId = String($('#PrescriptionPetId').val() || '');
+            $('#RecordId').val('').find('option[data-pet-id]').each(function() {
+                var option = $(this);
+                option.toggle(!petId || String(option.data('pet-id')) === petId);
+            });
+        }
+
         $(document).ready(function() {
+            var prescriptionFilterOwner = $('#prescriptionOwnerFilter');
+            var prescriptionFilterPet = $('#prescriptionPetFilter');
+            function filterPrescriptionListPets() {
+                var ownerId = String(prescriptionFilterOwner.val() || '');
+                prescriptionFilterPet.find('option[data-owner-id]').each(function() {
+                    var option = $(this);
+                    option.toggle(!ownerId || String(option.data('owner-id')) === ownerId);
+                });
+                if (prescriptionFilterPet.find('option:selected').is(':hidden')) prescriptionFilterPet.val('');
+            }
+            prescriptionFilterOwner.on('change', function() {
+                prescriptionFilterPet.val('');
+                filterPrescriptionListPets();
+            });
+            filterPrescriptionListPets();
             var prescriptionForm = $('#prescriptionForm');
+            populatePrescriptionOwners();
+            $('#PrescriptionOwnerId').on('change', filterPrescriptionPets);
+            $('#PrescriptionPetId').on('change', filterPrescriptionRecords);
             prescriptionForm.validate({
                 errorElement: 'span',
                 errorClass: 'text-danger',
@@ -252,17 +460,25 @@
                     if (res.success) {
                         $('#prescriptionForm').attr('action', '/Admin/EditMedicalPrescription');
                         $('#prescriptionId').val(res.id);
+                        var petId = $('#RecordId option[value="' + res.recordId + '"]').data('pet-id');
+                        var ownerId = $('#PrescriptionPetId option[value="' + petId + '"]').data('owner-id');
+                        $('#PrescriptionOwnerId').val(ownerId);
+                        filterPrescriptionPets();
+                        $('#PrescriptionPetId').val(petId);
+                        filterPrescriptionRecords();
                         $('#RecordId').val(res.recordId);
-                        $('#MedicationName').val(res.medicationName);
-                        $('#Dosage').val(res.dosage);
-                        $('#Frequency').val(res.frequency);
-                        $('#DurationDays').val(res.durationDays);
+                        $('#PrescriptionOwnerId').prop('disabled', true);
+                        $('#PrescriptionPetId').prop('disabled', true);
+                        $('#RecordId').prop('disabled', true).removeAttr('name');
+                        $('#prescriptionRecordId').attr('name', 'RecordId').val(res.recordId);
+                        setMedicationRows([{ name: res.medicationName, dosage: res.dosage, frequency: res.frequency, duration: res.durationDays }]);
                         $('#prescriptionModalTitle').text('Cập nhật đơn thuốc');
                         resetPrescriptionValidation();
                         new bootstrap.Modal('#prescriptionModal').show();
                     }
                 });
             });
+
 
             $(document).on('click', '.btn-delete-prescription', function() {
                 var id = $(this).data('id');
@@ -277,6 +493,15 @@
 
             prescriptionForm.on('submit', function (e) {
                 e.preventDefault();
+                var medications = getMedicationValues();
+                syncMedicationValues();
+                var invalidMedication = medications.some(function(item) {
+                    return !item.name || !item.dosage || !item.frequency || !item.duration || Number(item.duration) < 1 || Number(item.duration) > 365;
+                });
+                if (invalidMedication) {
+                    $('[data-valmsg-for="MedicationName"]').text('Vui lòng nhập đầy đủ thông tin cho từng thuốc.');
+                    return;
+                }
                 if (!$(this).valid()) return;
 
                 var form = $(this);
@@ -325,6 +550,9 @@
                     }
                 });
             });
+
+            $('#addMedicationButton').on('click', function() { addMedicationRow(); });
+            setMedicationRows([{}]);
         });
     </script>
 }

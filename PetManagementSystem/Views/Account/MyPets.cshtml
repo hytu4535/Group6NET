@@ -39,6 +39,8 @@
                 <input id="petImagesInput" type="file" class="form-control" multiple
                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required />
                 <div class="form-text">Có thể chọn nhiều ảnh, mỗi ảnh tối đa 5 MB.</div>
+                <div id="petImagesPreview" class="row row-cols-2 row-cols-md-3 g-3 mt-2" aria-live="polite"></div>
+                <p id="petImagesPreviewEmpty" class="text-muted small mb-0 mt-2">Chưa có ảnh nào được chọn.</p>
                 <div id="petImagesError" class="alert alert-danger d-none mt-3 mb-0" role="alert"></div>
             </div>
             <div class="modal-footer">
@@ -172,6 +174,8 @@
             const petImagesModal = bootstrap.Modal.getOrCreateInstance(petImagesModalElement);
             const petImagesForm = document.getElementById('petImagesForm');
             const petImagesInput = document.getElementById('petImagesInput');
+            const petImagesPreview = document.getElementById('petImagesPreview');
+            const petImagesPreviewEmpty = document.getElementById('petImagesPreviewEmpty');
             const petImagesError = document.getElementById('petImagesError');
             const uploadPetImagesButton = document.getElementById('uploadPetImagesButton');
             const petGalleryModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('petGalleryModal'));
@@ -186,11 +190,58 @@
             let isSavingPet = false;
             let isUploadingPetImages = false;
             let selectedPetImageId = null;
+            let selectedPetImageFiles = [];
             let saveRequestKey = null;
 
             function showAlert(message, isError = false) {
                 alertBox.textContent = message;
                 alertBox.className = `alert ${isError ? 'alert-danger' : 'alert-success'}`;
+            }
+
+            function renderPetImagePreviews() {
+                petImagesPreview.querySelectorAll('img[data-preview-url]').forEach(image => {
+                    URL.revokeObjectURL(image.dataset.previewUrl);
+                });
+                petImagesPreview.replaceChildren();
+                petImagesPreviewEmpty.classList.toggle('d-none', selectedPetImageFiles.length > 0);
+
+                selectedPetImageFiles.forEach((file, index) => {
+                    const column = document.createElement('div');
+                    column.className = 'col';
+                    const card = document.createElement('div');
+                    card.className = 'card h-100';
+                    const preview = document.createElement('img');
+                    const previewUrl = URL.createObjectURL(file);
+                    preview.src = previewUrl;
+                    preview.dataset.previewUrl = previewUrl;
+                    preview.alt = file.name;
+                    preview.className = 'card-img-top object-fit-cover pet-image-preview';
+                    const body = document.createElement('div');
+                    body.className = 'card-body p-2';
+                    const name = document.createElement('p');
+                    name.className = 'small text-truncate mb-2';
+                    name.title = file.name;
+                    name.textContent = file.name;
+                    const removeButton = document.createElement('button');
+                    removeButton.type = 'button';
+                    removeButton.className = 'btn btn-sm btn-outline-danger w-100';
+                    removeButton.innerHTML = '<i class="bi bi-trash me-1"></i>Bỏ ảnh';
+                    removeButton.addEventListener('click', () => {
+                        selectedPetImageFiles.splice(index, 1);
+                        syncPetImageInput();
+                    });
+                    body.append(name, removeButton);
+                    card.append(preview, body);
+                    column.append(card);
+                    petImagesPreview.append(column);
+                });
+            }
+
+            function syncPetImageInput() {
+                const transfer = new DataTransfer();
+                selectedPetImageFiles.forEach(file => transfer.items.add(file));
+                petImagesInput.files = transfer.files;
+                renderPetImagePreviews();
             }
 
             const savedMessage = new URLSearchParams(window.location.search).get('saved');
@@ -418,6 +469,8 @@
             function openPetImagesForm(id, name) {
                 selectedPetImageId = id;
                 petImagesForm.reset();
+                selectedPetImageFiles = [];
+                renderPetImagePreviews();
                 petImagesError.classList.add('d-none');
                 document.getElementById('petImagesPetLabel').textContent = `${name} (#${id})`;
                 petImagesModal.show();
@@ -471,6 +524,25 @@
                             });
                             body.append(avatarButton);
                         }
+                        const deleteImageButton = document.createElement('button');
+                        deleteImageButton.type = 'button';
+                        deleteImageButton.className = 'btn btn-sm btn-outline-danger w-100 mt-2';
+                        deleteImageButton.innerHTML = '<i class="bi bi-trash me-1"></i>Xóa ảnh';
+                        deleteImageButton.addEventListener('click', async () => {
+                            if (!window.confirm('Bạn có chắc chắn muốn xóa ảnh này?')) return;
+
+                            deleteImageButton.disabled = true;
+                            try {
+                                await request(`${apiUrl}/${id}/images/${image.id}`, { method: 'DELETE' });
+                                await openPetGallery(id, name);
+                                await loadPets(currentPage);
+                            } catch (error) {
+                                petGalleryError.textContent = error.message;
+                                petGalleryError.classList.remove('d-none');
+                                deleteImageButton.disabled = false;
+                            }
+                        });
+                        body.append(deleteImageButton);
                         card.append(preview, body);
                         column.append(card);
                         petGalleryItems.append(column);
@@ -520,7 +592,7 @@
                 event.preventDefault();
                 if (isUploadingPetImages) return;
 
-                const files = [...petImagesInput.files];
+                const files = selectedPetImageFiles;
                 if (!selectedPetImageId || files.length === 0) {
                     petImagesError.textContent = 'Vui lòng chọn ít nhất một ảnh.';
                     petImagesError.classList.remove('d-none');
@@ -549,6 +621,11 @@
                     uploadPetImagesButton.disabled = false;
                     uploadPetImagesButton.textContent = 'Tải ảnh lên';
                 }
+            });
+
+            petImagesInput.addEventListener('change', () => {
+                selectedPetImageFiles = [...selectedPetImageFiles, ...petImagesInput.files];
+                syncPetImageInput();
             });
 
             form.addEventListener('submit', async event => {

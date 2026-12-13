@@ -200,6 +200,7 @@ namespace PetManagementSystem.Controllers
         }
 
 
+        [Authorize(Policy = "feedbacks.view")]
         public async Task<IActionResult> Feedbacks(int page = 1, int pageSize = 10)
         {
             SetNav("Phản hồi Khách hàng", "Feedbacks", "CustomerCare");
@@ -253,6 +254,7 @@ namespace PetManagementSystem.Controllers
         }
 
 
+        [Authorize(Policy = "customers.view")]
         public async Task<IActionResult> Customers(
             string? search,
             string? status,
@@ -315,6 +317,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "customers.create")]
         public async Task<IActionResult> CreateCustomer(CustomerFormViewModel model)
         {
             if (!ModelState.IsValid)
@@ -338,6 +341,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "customers.update")]
         public async Task<IActionResult> UpdateCustomer(CustomerFormViewModel model)
         {
             if (!ModelState.IsValid)
@@ -364,6 +368,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "customers.delete")]
         public async Task<IActionResult> DeleteCustomer(int id)
         {
             var result = await _customerService.DeleteAsync(id);
@@ -401,6 +406,7 @@ namespace PetManagementSystem.Controllers
         }
 
         // Service & Medical - 3 Trang yêu cầu chính
+        [Authorize(Policy = "services.view")]
         public async Task<IActionResult> Services(
             string? search,
             decimal? minPrice,
@@ -462,6 +468,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "services.create")]
         public async Task<IActionResult> SaveService(Service model, List<int>? selectedServiceIds)
         {
             if (model.Status > 2)
@@ -540,6 +547,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "services.delete")]
         public async Task<IActionResult> DeleteService(int id)
         {
             await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
@@ -641,6 +649,7 @@ namespace PetManagementSystem.Controllers
             return Json(new { service = service.Name, affected });
         }
 
+        [Authorize(Policy = "service_packages.view")]
         public async Task<IActionResult> ServicePackages()
         {
             SetNav("Quản lý Gói dịch vụ", "ServicePackages", "ServiceMedical");
@@ -657,6 +666,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "service_packages.create")]
         public async Task<IActionResult> SaveServicePackage(ServicePackage model, List<int>? serviceIds)
         {
             serviceIds ??= new List<int>();
@@ -774,6 +784,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "service_packages.delete")]
         public async Task<IActionResult> DeleteServicePackage(int id)
         {
             var package = await context.ServicePackages.FindAsync(id);
@@ -796,6 +807,7 @@ namespace PetManagementSystem.Controllers
             return RedirectToAction(nameof(ServicePackages));
         }
 
+        [Authorize(Policy = "pet_packages.view")]
         public async Task<IActionResult> PetPackages(int? petId)
         {
             SetNav("Gói dịch vụ của thú cưng", "PetPackages", "ServiceMedical");
@@ -839,6 +851,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "pet_packages.create")]
         public async Task<IActionResult> SavePetPackage(PetPackage model)
         {
             IActionResult SaveFailure(string message)
@@ -1297,6 +1310,7 @@ namespace PetManagementSystem.Controllers
         [ValidateAntiForgeryToken]
         public Task<IActionResult> EditPetPackage(int id, PetPackage model) => SavePetPackage(model);
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "pet_packages.delete")]
         public async Task<IActionResult> DeletePetPackage(int id)
         {
             var pp = await context.PetPackages.FindAsync(id);
@@ -1435,6 +1449,7 @@ namespace PetManagementSystem.Controllers
         }
 
         [HttpGet]
+        [Authorize(Policy = "appointments.view")]
         public async Task<IActionResult> Appointments(int? petId, int? packageId, int? status, int? kind, string? search, string? sortOrder)
         {
             SetNav("Quản lý Lịch hẹn", "Appointments", "ServiceMedical");
@@ -1674,6 +1689,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "appointments.create")]
         public async Task<IActionResult> SaveAppointment(Appointment model, int? ServicePackageId, List<int>? serviceIds, bool cashDeposit = false, int? petPackageId = null)
         {
             var requiredPolicy = model.Id > 0 ? "appointments.update" : "appointments.create";
@@ -2019,6 +2035,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "appointments.delete")]
         public async Task<IActionResult> DeleteAppointment(int id)
         {
             logger.LogInformation("Appointment deletion blocked to preserve history: {AppointmentId}", id);
@@ -2040,8 +2057,10 @@ namespace PetManagementSystem.Controllers
         }
 
         [HttpGet]
+        [Authorize(Policy = "pet_health_records.view")]
         public async Task<IActionResult> PetHealthRecords(
             int? petId,
+            int? ownerId,
             string? search,
             DateTime? visitDateFrom,
             DateTime? visitDateTo)
@@ -2067,6 +2086,10 @@ namespace PetManagementSystem.Controllers
             if (selectedPet is not null)
             {
                 healthRecordsQuery = healthRecordsQuery.Where(h => h.PetId == selectedPet.Id);
+            }
+            else if (ownerId.HasValue)
+            {
+                healthRecordsQuery = healthRecordsQuery.Where(h => h.Pet != null && h.Pet.UserId == ownerId.Value);
             }
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -2097,6 +2120,7 @@ namespace PetManagementSystem.Controllers
             ViewBag.Veterinarians = await context.Veterinarians.Include(v => v.User).AsNoTracking().ToListAsync();
             ViewBag.SelectedPet = selectedPet;
             ViewBag.SelectedPetId = selectedPet?.Id;
+            ViewBag.SelectedOwnerId = ownerId;
             ViewBag.Search = search;
             ViewBag.VisitDateFrom = visitDateFrom?.ToString("yyyy-MM-dd");
             ViewBag.VisitDateTo = visitDateTo?.ToString("yyyy-MM-dd");
@@ -2105,8 +2129,14 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "pet_health_records.create")]
         public async Task<IActionResult> SavePetHealthRecord(PetHealthRecord model)
         {
+            if (model.Id == 0 && model.VisitDate.Date < DateTime.Today)
+            {
+                ModelState.AddModelError(nameof(model.VisitDate), "Ngày khám không được là ngày trong quá khứ.");
+            }
+
             if (!ModelState.IsValid)
             {
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
@@ -2121,7 +2151,7 @@ namespace PetManagementSystem.Controllers
                         .ThenInclude(v => v!.User)
                     .AsNoTracking()
                     .ToListAsync();
-                ViewBag.Pets = await context.Pets.AsNoTracking().ToListAsync();
+                ViewBag.Pets = await context.Pets.Include(p => p.User).AsNoTracking().ToListAsync();
                 ViewBag.Veterinarians = await context.Veterinarians.Include(v => v.User).AsNoTracking().ToListAsync();
                 ViewBag.ShowModal = "healthRecordModal";
                 return View("PetHealthRecords", healthRecords);
@@ -2200,6 +2230,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "pet_health_records.delete")]
         public async Task<IActionResult> DeletePetHealthRecord(int id)
         {
             var hr = await context.PetHealthRecords.FindAsync(id);
@@ -2217,7 +2248,8 @@ namespace PetManagementSystem.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> VaccinationRecords(int? petId)
+        [Authorize(Policy = "vaccination_records.view")]
+        public async Task<IActionResult> VaccinationRecords(int? petId, int? ownerId, DateTime? administeredDateFrom, DateTime? administeredDateTo)
         {
             SetNav("Lịch sử tiêm phòng", "VaccinationRecords", "ServiceMedical");
             var pets = await context.Pets
@@ -2240,6 +2272,18 @@ namespace PetManagementSystem.Controllers
             {
                 vaccinationRecordsQuery = vaccinationRecordsQuery.Where(v => v.PetId == petId.Value);
             }
+            else if (ownerId.HasValue)
+            {
+                vaccinationRecordsQuery = vaccinationRecordsQuery.Where(v => v.Pet != null && v.Pet.UserId == ownerId.Value);
+            }
+            if (administeredDateFrom.HasValue)
+            {
+                vaccinationRecordsQuery = vaccinationRecordsQuery.Where(v => v.AdministeredDate >= administeredDateFrom.Value.Date);
+            }
+            if (administeredDateTo.HasValue)
+            {
+                vaccinationRecordsQuery = vaccinationRecordsQuery.Where(v => v.AdministeredDate <= administeredDateTo.Value.Date);
+            }
             var vaccinationRecords = await vaccinationRecordsQuery
                 .OrderByDescending(v => v.AdministeredDate)
                 .ToListAsync();
@@ -2247,13 +2291,22 @@ namespace PetManagementSystem.Controllers
             ViewBag.Pets = pets;
             ViewBag.Veterinarians = await context.Veterinarians.Include(v => v.User).AsNoTracking().ToListAsync();
             ViewBag.SelectedPetId = petId;
+            ViewBag.SelectedOwnerId = ownerId;
+            ViewBag.AdministeredDateFrom = administeredDateFrom?.ToString("yyyy-MM-dd");
+            ViewBag.AdministeredDateTo = administeredDateTo?.ToString("yyyy-MM-dd");
             return View(vaccinationRecords);
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "vaccination_records.create")]
         public async Task<IActionResult> SaveVaccinationRecord(VaccinationRecord model)
         {
+            if (model.Id == 0 && model.AdministeredDate.Date < DateTime.Today)
+            {
+                ModelState.AddModelError(nameof(model.AdministeredDate), "Ngày tiêm không được là ngày trong quá khứ.");
+            }
+
             if (model.NextDueDate <= model.AdministeredDate)
             {
                 ModelState.AddModelError("NextDueDate", "Ngày tiêm tiếp theo phải sau ngày tiêm hiện tại!");
@@ -2273,7 +2326,7 @@ namespace PetManagementSystem.Controllers
                         .ThenInclude(vt => vt!.User)
                     .AsNoTracking()
                     .ToListAsync();
-                ViewBag.Pets = await context.Pets.AsNoTracking().ToListAsync();
+                ViewBag.Pets = await context.Pets.Include(p => p.User).AsNoTracking().ToListAsync();
                 ViewBag.Veterinarians = await context.Veterinarians.Include(v => v.User).AsNoTracking().ToListAsync();
                 ViewBag.ShowModal = "vaccinationRecordModal";
                 return View("VaccinationRecords", vaccinationRecords);
@@ -2337,6 +2390,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "vaccination_records.delete")]
         public async Task<IActionResult> DeleteVaccinationRecord(int id)
         {
             var vr = await context.VaccinationRecords.FindAsync(id);
@@ -2354,13 +2408,18 @@ namespace PetManagementSystem.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> MedicalPrescriptions(int? petId)
+        [Authorize(Policy = "medical_prescriptions.view")]
+        public async Task<IActionResult> MedicalPrescriptions(int? petId, int? ownerId, DateTime? visitDateFrom, DateTime? visitDateTo)
         {
             SetNav("Đơn thuốc", "MedicalPrescriptions", "ServiceMedical");
             var pets = await context.Pets
                 .Include(pet => pet.User)
                 .AsNoTracking()
                 .ToListAsync();
+                ViewBag.Pets = await context.Pets
+                    .Include(p => p.User)
+                    .AsNoTracking()
+                    .ToListAsync();
             if (petId is > 0 && pets.All(pet => pet.Id != petId.Value))
             {
                 return NotFound();
@@ -2381,6 +2440,21 @@ namespace PetManagementSystem.Controllers
                     .Where(prescription => prescription.PetHealthRecord != null &&
                         prescription.PetHealthRecord.PetId == petId.Value);
             }
+            else if (ownerId.HasValue)
+            {
+                prescriptionsQuery = prescriptionsQuery.Where(prescription => prescription.PetHealthRecord != null &&
+                    prescription.PetHealthRecord.Pet != null && prescription.PetHealthRecord.Pet.UserId == ownerId.Value);
+            }
+            if (visitDateFrom.HasValue)
+            {
+                prescriptionsQuery = prescriptionsQuery.Where(prescription => prescription.PetHealthRecord != null &&
+                    prescription.PetHealthRecord.VisitDate >= visitDateFrom.Value.Date);
+            }
+            if (visitDateTo.HasValue)
+            {
+                prescriptionsQuery = prescriptionsQuery.Where(prescription => prescription.PetHealthRecord != null &&
+                    prescription.PetHealthRecord.VisitDate <= visitDateTo.Value.Date);
+            }
 
             var prescriptions = await prescriptionsQuery
                 .OrderByDescending(prescription => prescription.PetHealthRecord!.VisitDate)
@@ -2398,14 +2472,46 @@ namespace PetManagementSystem.Controllers
 
             ViewBag.Pets = pets;
             ViewBag.SelectedPetId = petId;
+            ViewBag.SelectedOwnerId = ownerId;
+            ViewBag.VisitDateFrom = visitDateFrom?.ToString("yyyy-MM-dd");
+            ViewBag.VisitDateTo = visitDateTo?.ToString("yyyy-MM-dd");
             ViewBag.HealthRecords = await healthRecordsQuery.ToListAsync();
             return View(prescriptions);
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SaveMedicalPrescription(MedicalPrescription model)
+        [Authorize(Policy = "medical_prescriptions.create")]
+        public async Task<IActionResult> SaveMedicalPrescription(
+            MedicalPrescription model,
+            string[]? medicationNames = null,
+            string[]? dosages = null,
+            string[]? frequencies = null,
+            int[]? durationDaysList = null)
         {
+            if (model.Id == 0)
+            {
+                var medicationCount = medicationNames?.Length ?? 0;
+                if (medicationCount == 0 || dosages?.Length != medicationCount || frequencies?.Length != medicationCount || durationDaysList?.Length != medicationCount)
+                {
+                    ModelState.AddModelError(nameof(model.MedicationName), "Vui lòng nhập danh sách thuốc hợp lệ.");
+                }
+                else
+                {
+                    for (var index = 0; index < medicationCount; index++)
+                    {
+                        if (string.IsNullOrWhiteSpace(medicationNames![index]) || medicationNames[index].Length > 255)
+                            ModelState.AddModelError(nameof(model.MedicationName), $"Tên thuốc thứ {index + 1} không hợp lệ.");
+                        if (string.IsNullOrWhiteSpace(dosages![index]) || dosages[index].Length > 100)
+                            ModelState.AddModelError(nameof(model.Dosage), $"Liều dùng của thuốc thứ {index + 1} không hợp lệ.");
+                        if (string.IsNullOrWhiteSpace(frequencies![index]) || frequencies[index].Length > 100)
+                            ModelState.AddModelError(nameof(model.Frequency), $"Tần suất của thuốc thứ {index + 1} không hợp lệ.");
+                        if (durationDaysList![index] < 1 || durationDaysList[index] > 365)
+                            ModelState.AddModelError(nameof(model.DurationDays), $"Số ngày dùng của thuốc thứ {index + 1} phải từ 1 đến 365.");
+                    }
+                }
+            }
+
             if (!ModelState.IsValid)
             {
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
@@ -2433,7 +2539,17 @@ namespace PetManagementSystem.Controllers
 
             if (model.Id == 0)
             {
-                context.MedicalPrescriptions.Add(model);
+                for (var index = 0; index < medicationNames!.Length; index++)
+                {
+                    context.MedicalPrescriptions.Add(new MedicalPrescription
+                    {
+                        RecordId = model.RecordId,
+                        MedicationName = medicationNames[index].Trim(),
+                        Dosage = dosages![index].Trim(),
+                        Frequency = frequencies![index].Trim(),
+                        DurationDays = durationDaysList![index]
+                    });
+                }
                 TempData["Success"] = "Thêm đơn thuốc thành công!";
             }
             else
@@ -2460,11 +2576,21 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public Task<IActionResult> CreateMedicalPrescription(MedicalPrescription model) => SaveMedicalPrescription(model);
+        public Task<IActionResult> CreateMedicalPrescription(
+            MedicalPrescription model,
+            string[]? medicationNames = null,
+            string[]? dosages = null,
+            string[]? frequencies = null,
+            int[]? durationDaysList = null) => SaveMedicalPrescription(model, medicationNames, dosages, frequencies, durationDaysList);
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public Task<IActionResult> EditMedicalPrescription(MedicalPrescription model) => SaveMedicalPrescription(model);
+        public Task<IActionResult> EditMedicalPrescription(
+            MedicalPrescription model,
+            string[]? medicationNames = null,
+            string[]? dosages = null,
+            string[]? frequencies = null,
+            int[]? durationDaysList = null) => SaveMedicalPrescription(model, medicationNames, dosages, frequencies, durationDaysList);
 
         [HttpGet]
         public async Task<IActionResult> GetMedicalPrescriptionById(int id)
@@ -2487,6 +2613,7 @@ namespace PetManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = "medical_prescriptions.delete")]
         public async Task<IActionResult> DeleteMedicalPrescription(int id)
         {
             var mp = await context.MedicalPrescriptions.FindAsync(id);

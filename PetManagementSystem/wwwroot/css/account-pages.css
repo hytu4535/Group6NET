@@ -345,6 +345,11 @@
     font-weight: 650;
 }
 
+.pet-image-preview {
+    height: 140px;
+    background: #fff3f1;
+}
+
 .pet-health-button {
     border-color: #cbe8d5;
     color: #398558;

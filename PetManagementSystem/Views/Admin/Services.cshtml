@@ -1,13 +1,18 @@
 @model List<PetManagementSystem.Models.Service>
 @using PetManagementSystem.Models
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthorizationService
 @{
     Layout = "_AdminLayout";
+    var canCreate = (await AuthorizationService.AuthorizeAsync(User, "services.create")).Succeeded;
+    var canUpdate = (await AuthorizationService.AuthorizeAsync(User, "services.update")).Succeeded;
+    var canDelete = (await AuthorizationService.AuthorizeAsync(User, "services.delete")).Succeeded;
 }
 
 <div class="d-flex justify-content-end mb-3">
-    <button type="button" class="btn btn-primary rounded-3 px-3 py-2" data-bs-toggle="modal" data-bs-target="#serviceModal" onclick="resetServiceForm()">
+    @if (canCreate) { <button type="button" class="btn btn-primary rounded-3 px-3 py-2" data-bs-toggle="modal" data-bs-target="#serviceModal" onclick="resetServiceForm()">
         <i class="bi bi-plus-circle me-1"></i> Tạo dịch vụ
-    </button>
+    </button> }
 </div>
 
 <div class="card shadow-sm border-0 mb-3">
@@ -119,18 +124,18 @@
                                 </td>
                                 <td class="text-end service-actions">
                                     <div class="d-flex flex-wrap gap-2 justify-content-end align-items-center">
-                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-circle action-icon" title="Sửa dịch vụ" aria-label="Sửa dịch vụ"
+                                         @if (canUpdate) { <button type="button" class="btn btn-sm btn-outline-primary rounded-circle action-icon" title="Sửa dịch vụ" aria-label="Sửa dịch vụ"
                                                 data-id="@item.Id" data-name="@item.Name" data-description="@item.Description"
                                                 data-price="@item.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                                 data-duration="@item.DurationMinutes" data-status="@(item.IsUnavailable ? 2 : item.Status)" data-service-type="@item.ServiceType"
                                                 data-unavailable-reason="@item.UnavailableReason"
                                                 onclick="editService(this)">
                                             <i class="bi bi-pencil-square"></i>
-                                        </button>
-                                        <form asp-action="DeleteService" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa dịch vụ này?');">
+                                         </button> }
+                                         @if (canDelete) { <form asp-action="DeleteService" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa dịch vụ này?');">
                                             @Html.AntiForgeryToken()
                                             <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle action-icon" title="Xóa" aria-label="Xóa"><i class="bi bi-trash"></i></button>
-                                        </form>
+                                         </form> }
                                         @if (item.IsUnavailable)
                                         {
                                             <button type="button" class="btn btn-sm btn-outline-warning text-nowrap" onclick="showAffectedPetPackages(@item.Id)">
@@ -160,6 +165,8 @@
 </div>
 
 <!-- Modal Thêm/Sửa Dịch vụ -->
+@if (canCreate || canUpdate)
+{
 <div class="modal fade" id="serviceModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -226,6 +233,7 @@
         </div>
     </div>
 </div>
+}
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
@@ -414,14 +422,13 @@
             }
         });
     </script>
-}
-
 <div class="modal fade" id="affectedPetPackagesModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg"><div class="modal-content">
         <div class="modal-header"><h5 class="modal-title">Quyền lợi bị ảnh hưởng · <span id="affectedServiceName"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body" id="affectedPetPackagesBody"></div>
     </div></div>
 </div>
+}
 
 <style>
     .action-icon {

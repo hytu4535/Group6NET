@@ -23,6 +23,7 @@ public class PetRecognitionController(
         RecognitionImageFileAttribute.MaximumFileSizeBytes + 64 * 1024;
 
     [HttpGet("")]
+    [Authorize(Policy = "pet_recognition.view")]
     public IActionResult Index()
     {
         ViewData["Active"] = "PetRecognition";
@@ -76,6 +77,7 @@ public class PetRecognitionController(
     }
 
     [HttpGet("History")]
+    [Authorize(Policy = "pet_recognition.view")]
     public async Task<IActionResult> History(
         [FromQuery] int? petId,
         [FromQuery] DateTime? fromDate,

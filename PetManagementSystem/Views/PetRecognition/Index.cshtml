@@ -779,6 +779,7 @@
     const defaultPetAvatarUrl = '@Url.Content("~/images/pet-avatar-default.jpeg")';
 
     let cameraStream = null;
+    let cameraSessionId = 0;
     let liveDetectionActive = false;
     let liveDetectionTimer = null;
     let liveRequestController = null;
@@ -920,6 +921,7 @@
         return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(2)} MB`;
     }
     function stopCamera() {
+        cameraSessionId++;
         liveDetectionActive = false;
         if (liveDetectionTimer !== null) {
             window.clearTimeout(liveDetectionTimer);
@@ -1308,8 +1310,10 @@
             showNotice("Trình duyệt không hỗ trợ camera hoặc trang chưa chạy trên HTTPS/localhost.", "error");
             return;
         }
+        let sessionId = cameraSessionId;
         try {
             stopCamera();
+            sessionId = cameraSessionId;
             clearOldPreview();
             selectedFile = null;
             latestDetectionFrame = null;
@@ -1322,13 +1326,19 @@
             $("listTitle").textContent = "Đối tượng và hồ sơ tương ứng";
             $("listHint").textContent = "Đang chờ camera";
             $("startCamera").disabled = true;
-            cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-            video.srcObject = cameraStream;
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+            if (sessionId !== cameraSessionId) {
+                stream.getTracks().forEach(track => track.stop());
+                return;
+            }
+            cameraStream = stream;
+            video.srcObject = stream;
             video.style.display = "block";
             detectionOverlay.style.display = "block";
             placeholder.style.display = "none";
             $("stopCamera").disabled = false;
             await video.play();
+            if (sessionId !== cameraSessionId) return;
             if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) {
                 await new Promise((resolve, reject) => {
                     const timeoutId = window.setTimeout(
@@ -1340,12 +1350,15 @@
                     }, { once: true });
                 });
             }
+            if (sessionId !== cameraSessionId) return;
             liveDetectionActive = true;
             setButtonContent($("startCamera"), "bi bi-camera-video", "Đang nhận diện...", true);
             detectLiveFrame();
         } catch (error) {
-            stopCamera();
-            showNotice(error.message || "Không mở được camera. Hãy kiểm tra quyền camera hoặc đóng ứng dụng khác đang sử dụng camera.", "error");
+            if (sessionId === cameraSessionId) {
+                stopCamera();
+                showNotice(error.message || "Không mở được camera. Hãy kiểm tra quyền camera hoặc đóng ứng dụng khác đang sử dụng camera.", "error");
+            }
         }
     }
     $("startCamera").addEventListener("click", startCamera);
@@ -1443,6 +1456,7 @@
         if (!liveDetectionActive || !cameraStream) return;
         let retryDelay = liveDetectionIntervalMs;
         let requestController = null;
+        let requestTimeoutId = null;
         try {
             const frame = await captureVideoFrame();
             if (!liveDetectionActive) return;
@@ -1451,6 +1465,7 @@
             formData.append("__RequestVerificationToken", getAntiForgeryToken());
             requestController = new AbortController();
             liveRequestController = requestController;
+            requestTimeoutId = window.setTimeout(() => requestController.abort(), 15000);
             const response = await fetch(detectLiveUrl, {
                 method: "POST",
                 body: formData,
@@ -1465,6 +1480,9 @@
                 showNotice(error.message || "Không thể nhận diện khung hình camera.", "error");
             }
         } finally {
+            if (requestTimeoutId !== null) {
+                window.clearTimeout(requestTimeoutId);
+            }
             if (liveRequestController === requestController) {
                 liveRequestController = null;
             }

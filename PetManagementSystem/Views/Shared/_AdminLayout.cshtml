@@ -1,8 +1,37 @@
+@using Microsoft.AspNetCore.Authorization
+@using PetManagementSystem.Helpers
+@inject IAuthorizationService AuthorizationService
 @{
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
-    var canAccessPetRecognition =
-        User.Identity?.IsAuthenticated == true && !User.IsInRole("member");
+    var canViewCustomers = (await AuthorizationService.AuthorizeAsync(User, "customers.view")).Succeeded;
+    var canViewUsers = (await AuthorizationService.AuthorizeAsync(User, "users.view")).Succeeded;
+    var canViewRoles = (await AuthorizationService.AuthorizeAsync(User, "roles.view")).Succeeded;
+    var canViewStaff = (await AuthorizationService.AuthorizeAsync(User, "staff.view")).Succeeded;
+    var canViewVeterinarians = (await AuthorizationService.AuthorizeAsync(User, "veterinarians.view")).Succeeded;
+    var canViewPets = (await AuthorizationService.AuthorizeAsync(User, "pets.view")).Succeeded;
+    var canViewPetImages = (await AuthorizationService.AuthorizeAsync(User, "pet_images.view")).Succeeded;
+    var canViewServices = (await AuthorizationService.AuthorizeAsync(User, "services.view")).Succeeded;
+    var canViewServicePackages = (await AuthorizationService.AuthorizeAsync(User, "service_packages.view")).Succeeded;
+    var canViewPetPackages = (await AuthorizationService.AuthorizeAsync(User, "pet_packages.view")).Succeeded;
+    var canViewAppointments = (await AuthorizationService.AuthorizeAsync(User, "appointments.view")).Succeeded;
+    var canViewHealthRecords = (await AuthorizationService.AuthorizeAsync(User, "pet_health_records.view")).Succeeded;
+    var canViewVaccinations = (await AuthorizationService.AuthorizeAsync(User, "vaccination_records.view")).Succeeded;
+    var canViewPrescriptions = (await AuthorizationService.AuthorizeAsync(User, "medical_prescriptions.view")).Succeeded;
+    var canViewFeedbacks = (await AuthorizationService.AuthorizeAsync(User, "feedbacks.view")).Succeeded;
+    var canAccessPetRecognition = (await AuthorizationService.AuthorizeAsync(User, "pet_recognition.view")).Succeeded;
+    var canViewSuppliers = (await AuthorizationService.AuthorizeAsync(User, "suppliers.view")).Succeeded;
+    var canViewImportReceipts = (await AuthorizationService.AuthorizeAsync(User, "import_receipts.view")).Succeeded;
+    var canViewCategories = (await AuthorizationService.AuthorizeAsync(User, "categories.view")).Succeeded;
+    var canViewProducts = (await AuthorizationService.AuthorizeAsync(User, "products.view")).Succeeded;
+    var canViewCarts = (await AuthorizationService.AuthorizeAsync(User, "carts.view")).Succeeded;
+    var canViewOrders = (await AuthorizationService.AuthorizeAsync(User, "orders.view")).Succeeded;
+    var canViewPayments = (await AuthorizationService.AuthorizeAsync(User, "payments.view")).Succeeded;
+    var canViewInvoices = (await AuthorizationService.AuthorizeAsync(User, "invoices.view")).Succeeded;
+    var hasServiceMenu = canViewServices || canViewServicePackages || canViewPetPackages || canViewAppointments || canViewHealthRecords || canViewVaccinations || canViewPrescriptions;
+    var hasIdentityMenu = canViewCustomers || canViewUsers || canViewRoles || canViewStaff || canViewVeterinarians;
+    var hasPetCareMenu = canViewPets || canViewPetImages;
+    var hasCommerceMenu = canViewSuppliers || canViewImportReceipts || canViewCategories || canViewProducts || canViewCarts || canViewOrders || canViewPayments || canViewInvoices;
     var isPetRecognitionIndex =
         string.Equals(currentController, "PetRecognition", StringComparison.OrdinalIgnoreCase) &&
         string.Equals(currentAction, "Index", StringComparison.OrdinalIgnoreCase);
@@ -40,7 +69,9 @@
                             quan</span></a>
                         </li>
 
-                        <li class="nav-section">Identity</li>
+@if (hasIdentityMenu)
+{
+                         <li class="nav-section">Identity</li>
                         <li class="menu-group @((ViewData["ActiveParent"] as string) == "Identity" ? "menu-open" : "")">
                             <a href="#" class="menu-toggle" data-menu-target="identity-menu">
                                 <span class="menu-title"><i class="bi bi-shield-lock-fill"></i><span>Quản lý thông tin/ vai
@@ -48,20 +79,28 @@
                                     <i class="bi bi-chevron-right menu-arrow"></i>
                                 </a>
                                 <ul id="identity-menu" class="submenu">
-                                     <li class="@(ViewData["Active"] as string == "Customers" ? "active" : "")"><a
+                                     @if (canViewCustomers) { <li class="@(ViewData["Active"] as string == "Customers" ? "active" : "")"><a
                                          href="@Url.Action("Customers", "Admin")">Khách hàng</a></li>
-                                    <li class="@(ViewData["Active"] as string == "Users" ? "active" : "")"><a
+                                     }
+                                     @if (canViewUsers) { <li class="@(ViewData["Active"] as string == "Users" ? "active" : "")"><a
                                         href="@Url.Action("Users", "Identity")">Người dùng</a></li>
-                                        <li class="@(ViewData["Active"] as string == "Roles" ? "active" : "")"><a
+                                     }
+                                         @if (canViewRoles) { <li class="@(ViewData["Active"] as string == "Roles" ? "active" : "")"><a
                                             href="@Url.Action("Roles", "Identity")">Vai trò</a></li>
-                                                <li class="@(ViewData["Active"] as string == "Staff" ? "active" : "")"><a
+                                         }
+                                                     @if (canViewStaff) { <li class="@(ViewData["Active"] as string == "Staff" ? "active" : "")"><a
                                                     href="@Url.Action("Staff", "Identity")">Nhân viên</a></li>
-                                                    <li class="@(ViewData["Active"] as string == "Veterinarians" ? "active" : "")"><a
+                                                     }
+                                                     @if (canViewVeterinarians) { <li class="@(ViewData["Active"] as string == "Veterinarians" ? "active" : "")"><a
                                                         href="@Url.Action("Veterinarians", "Identity")">Bác sĩ thú y</a></li>
+                                                     }
                                                     </ul>
                                                 </li>
+}
 
-                                                <li class="nav-section">PetCare</li>
+@if (hasPetCareMenu)
+{
+                                                 <li class="nav-section">PetCare</li>
                                                 <li class="menu-group @((ViewData["ActiveParent"] as string) == "PetCare" ? "menu-open" : "")">
                                                     <a href="#" class="menu-toggle" data-menu-target="petcare-menu">
                                                         <span class="menu-title"><i class="bi bi-heart-fill"></i><span>Chăm sóc thú
@@ -69,13 +108,18 @@
                                                             <i class="bi bi-chevron-right menu-arrow"></i>
                                                         </a>
                                                         <ul id="petcare-menu" class="submenu">
-                                                            <li class="@(ViewData["Active"] as string == "Pets" ? "active" : "")"><a
+                                                             @if (canViewPets) { <li class="@(ViewData["Active"] as string == "Pets" ? "active" : "")"><a
                                                                 href="@Url.Action("Pets", "Admin")">Thú cưng</a></li>
-                                                                <li class="@(ViewData["Active"] as string == "PetImages" ? "active" : "")"><a
+                                                             }
+                                                                 @if (canViewPetImages) { <li class="@(ViewData["Active"] as string == "PetImages" ? "active" : "")"><a
                                                                     href="@Url.Action("PetImages", "Admin")">Hình ảnh thú cưng</a></li>
+                                                                 }
                                                                 </ul>
                                                             </li>
+}
 
+@if (hasServiceMenu)
+{
 <li class="nav-section">Service &amp; Medical</li>
 <li class="menu-group @((ViewData["ActiveParent"] as string) == "ServiceMedical" ? "menu-open" : "")">
     <a href="#" class="menu-toggle" data-menu-target="service-menu">
@@ -83,17 +127,20 @@
         <i class="bi bi-chevron-right menu-arrow"></i>
     </a>
     <ul id="service-menu" class="submenu">
-        <li class="@(ViewData["Active"] as string == "Services" ? "active" : "")"><a href="@Url.Action("Services", "Admin")">Dịch vụ</a></li>
-        <li class="@(ViewData["Active"] as string == "ServicePackages" ? "active" : "")"><a href="@Url.Action("ServicePackages", "Admin")">Gói dịch vụ</a></li>
-        <li class="@(ViewData["Active"] as string == "PetPackages" ? "active" : "")"><a href="@Url.Action("PetPackages", "Admin")">Gói dịch vụ của thú cưng</a></li>
-        <li class="@(ViewData["Active"] as string == "Appointments" ? "active" : "")"><a href="@Url.Action("Appointments", "Admin")">Lịch hẹn</a></li>
+        @if (canViewServices) { <li class="@(ViewData["Active"] as string == "Services" ? "active" : "")"><a href="@Url.Action("Services", "Admin")">Dịch vụ</a></li> }
+        @if (canViewServicePackages) { <li class="@(ViewData["Active"] as string == "ServicePackages" ? "active" : "")"><a href="@Url.Action("ServicePackages", "Admin")">Gói dịch vụ</a></li> }
+        @if (canViewPetPackages) { <li class="@(ViewData["Active"] as string == "PetPackages" ? "active" : "")"><a href="@Url.Action("PetPackages", "Admin")">Gói dịch vụ của thú cưng</a></li> }
+        @if (canViewAppointments) { <li class="@(ViewData["Active"] as string == "Appointments" ? "active" : "")"><a href="@Url.Action("Appointments", "Admin")">Lịch hẹn</a></li> }
         <!-- <li class="@(ViewData["Active"] as string == "AppointmentServices" ? "active" : "")"><a href="@Url.Action("AppointmentServices", "Admin")">Dịch vụ theo lịch hẹn</a></li> -->
-        <li class="@(ViewData["Active"] as string == "PetHealthRecords" ? "active" : "")"><a href="@Url.Action("PetHealthRecords", "Admin")">Hồ sơ sức khỏe thú cưng</a></li>
-        <li class="@(ViewData["Active"] as string == "VaccinationRecords" ? "active" : "")"><a href="@Url.Action("VaccinationRecords", "Admin")">Lịch sử tiêm phòng thú cưng</a></li>
-        <li class="@(ViewData["Active"] as string == "MedicalPrescriptions" ? "active" : "")"><a href="@Url.Action("MedicalPrescriptions", "Admin")">Đơn thuốc</a></li>
+        @if (canViewHealthRecords) { <li class="@(ViewData["Active"] as string == "PetHealthRecords" ? "active" : "")"><a href="@Url.Action("PetHealthRecords", "Admin")">Hồ sơ sức khỏe thú cưng</a></li> }
+        @if (canViewVaccinations) { <li class="@(ViewData["Active"] as string == "VaccinationRecords" ? "active" : "")"><a href="@Url.Action("VaccinationRecords", "Admin")">Lịch sử tiêm phòng thú cưng</a></li> }
+        @if (canViewPrescriptions) { <li class="@(ViewData["Active"] as string == "MedicalPrescriptions" ? "active" : "")"><a href="@Url.Action("MedicalPrescriptions", "Admin")">Đơn thuốc</a></li> }
     </ul>
 </li>
+}
 
+@if (hasCommerceMenu)
+{
                     <li class="nav-section">Commerce</li>
                     <li class="menu-group @((ViewData["ActiveParent"] as string) == "Commerce" ? "menu-open" : "")">
                         <a href="#" class="menu-toggle" data-menu-target="commerce-menu">
@@ -101,19 +148,22 @@
                             <i class="bi bi-chevron-right menu-arrow"></i>
                         </a>
                         <ul id="commerce-menu" class="submenu">
-                            <li class="@(ViewData["Active"] as string == "Suppliers" ? "active" : "")"><a href="@Url.Action("Suppliers", "Commerce")">Nhà cung cấp</a></li>
-                            <li class="@(ViewData["Active"] as string == "ImportReceipts" ? "active" : "")"><a href="@Url.Action("ImportReceipts", "Commerce")">Phiếu nhập kho</a></li>
-                            <li class="@(ViewData["Active"] as string == "Categories" ? "active" : "")"><a href="@Url.Action("Categories", "Commerce")">Danh mục</a></li>
-                            <li class="@(ViewData["Active"] as string == "Products" ? "active" : "")"><a href="@Url.Action("Products", "Commerce")">Sản phẩm</a></li>
-                            <li class="@(ViewData["Active"] as string == "Carts" ? "active" : "")"><a href="@Url.Action("Carts", "Commerce")">Giỏ hàng</a></li>
-                            <li class="@(ViewData["Active"] as string == "Orders" ? "active" : "")"><a href="@Url.Action("Orders", "Commerce")">Đơn hàng</a></li>
-                            <li class="@(ViewData["Active"] as string == "Payments" ? "active" : "")"><a href="@Url.Action("Payments", "Commerce")">Thanh toán</a></li>
-                            <li class="@(ViewData["Active"] as string == "Invoices" ? "active" : "")"><a href="@Url.Action("Invoices", "Commerce")">Hóa đơn</a></li>
+                            @if (canViewSuppliers) { <li class="@(ViewData["Active"] as string == "Suppliers" ? "active" : "")"><a href="@Url.Action("Suppliers", "Commerce")">Nhà cung cấp</a></li> }
+                            @if (canViewImportReceipts) { <li class="@(ViewData["Active"] as string == "ImportReceipts" ? "active" : "")"><a href="@Url.Action("ImportReceipts", "Commerce")">Phiếu nhập kho</a></li> }
+                            @if (canViewCategories) { <li class="@(ViewData["Active"] as string == "Categories" ? "active" : "")"><a href="@Url.Action("Categories", "Commerce")">Danh mục</a></li> }
+                            @if (canViewProducts) { <li class="@(ViewData["Active"] as string == "Products" ? "active" : "")"><a href="@Url.Action("Products", "Commerce")">Sản phẩm</a></li> }
+                            @if (canViewCarts) { <li class="@(ViewData["Active"] as string == "Carts" ? "active" : "")"><a href="@Url.Action("Carts", "Commerce")">Giỏ hàng</a></li> }
+                            @if (canViewOrders) { <li class="@(ViewData["Active"] as string == "Orders" ? "active" : "")"><a href="@Url.Action("Orders", "Commerce")">Đơn hàng</a></li> }
+                            @if (canViewPayments) { <li class="@(ViewData["Active"] as string == "Payments" ? "active" : "")"><a href="@Url.Action("Payments", "Commerce")">Thanh toán</a></li> }
+                            @if (canViewInvoices) { <li class="@(ViewData["Active"] as string == "Invoices" ? "active" : "")"><a href="@Url.Action("Invoices", "Commerce")">Hóa đơn</a></li> }
                         </ul>
                     </li>
+}
 
                                                                                                                                         <li class="nav-section">Chăm sóc khách hàng</li>
-                                                                                                                                        <li class="menu-group @((ViewData["ActiveParent"] as string) == "CustomerCare" ? "menu-open" : "")">
+@if (canViewFeedbacks)
+{
+                                                                                                                                                         <li class="menu-group @((ViewData["ActiveParent"] as string) == "CustomerCare" ? "menu-open" : "")">
                                                                                                                                             <a href="#" class="menu-toggle" data-menu-target="care-menu">
                                                                                                                                                 <span class="menu-title"><i class="bi bi-chat-left-text-fill"></i><span>Phản hồi/ thông báo/
                                                                                                                                                     chat</span></span>
@@ -128,6 +178,7 @@
                                                                                                                                                                 href="@Url.Action("Index", "ChatConversations")">Chats</a></li>
                                                                                                                                                             </ul>
                                                                                                                                                         </li>
+}
 
                                                                                                                                                         @if (canAccessPetRecognition)
                                                                                                                                                         {

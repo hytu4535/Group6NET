@@ -28,6 +28,20 @@ public static class DevelopmentDataSeeder
         new("doctor18", "Dương Anh Tú", "Nhận diện và chăm sóc giống", 6, "0901000018", "anhtu.vet@example.com")
     ];
 
+    private static readonly SeedStaff[] StaffMembers =
+    [
+        new("staff01", "Nguyễn Hoài Nam", "Lễ tân", "0911000001", "hoainam.staff@example.com"),
+        new("staff02", "Trần Ngọc Mai", "Điều phối lịch hẹn", "0911000002", "ngocmai.staff@example.com"),
+        new("staff03", "Lê Minh Quân", "Chăm sóc khách hàng", "0911000003", "minhquan.staff@example.com"),
+        new("staff04", "Phạm Thu Hà", "Quản lý hồ sơ", "0911000004", "thuha.staff@example.com"),
+        new("staff05", "Võ Đức Anh", "Kỹ thuật viên chăm sóc", "0911000005", "ducanh.staff@example.com"),
+        new("staff06", "Đặng Thùy Linh", "Tư vấn dịch vụ", "0911000006", "thuylinh.staff@example.com"),
+        new("staff07", "Huỳnh Quốc Huy", "Điều phối chăm sóc", "0911000007", "quochuy.staff@example.com"),
+        new("staff08", "Bùi Khánh Vy", "Nhân viên tiếp nhận", "0911000008", "khanhvy.staff@example.com"),
+        new("staff09", "Ngô Thành Đạt", "Quản lý dịch vụ", "0911000009", "thanhdat.staff@example.com"),
+        new("staff10", "Cao Mỹ Duyên", "Chăm sóc thú cưng", "0911000010", "myduyen.staff@example.com")
+    ];
+
     public static async Task SeedVeterinariansAsync(
         AppDbContext dbContext,
         IPasswordHasher<User> passwordHasher,
@@ -92,11 +106,81 @@ public static class DevelopmentDataSeeder
         await dbContext.SaveChangesAsync();
     }
 
+    public static async Task SeedStaffAsync(
+        AppDbContext dbContext,
+        IPasswordHasher<User> passwordHasher,
+        IHostEnvironment environment)
+    {
+        if (!environment.IsDevelopment())
+        {
+            return;
+        }
+
+        var staffRole = await dbContext.Roles
+            .FirstOrDefaultAsync(role => role.Name == "staff" && role.Status == "active");
+        if (staffRole is null)
+        {
+            return;
+        }
+
+        var createdUsers = new List<(User User, SeedStaff Staff)>();
+        foreach (var staffMember in StaffMembers)
+        {
+            if (await dbContext.Users.AnyAsync(user => user.Username == staffMember.Username))
+            {
+                continue;
+            }
+
+            var user = new User
+            {
+                RoleId = staffRole.Id,
+                Username = staffMember.Username,
+                FullName = staffMember.FullName,
+                Email = staffMember.Email,
+                PhoneNumber = staffMember.PhoneNumber,
+                Address = "TP. Hồ Chí Minh",
+                Status = "active",
+                CreatedAt = DateTime.UtcNow
+            };
+            user.PasswordHash = passwordHasher.HashPassword(user, "Staff@123");
+            createdUsers.Add((user, staffMember));
+            dbContext.Users.Add(user);
+        }
+
+        if (createdUsers.Count == 0)
+        {
+            return;
+        }
+
+        await dbContext.SaveChangesAsync();
+
+        foreach (var (user, staffMember) in createdUsers)
+        {
+            dbContext.Staff.Add(new Staff
+            {
+                UserId = user.Id,
+                Position = staffMember.Position,
+                HireDate = DateTime.Today,
+                Status = "active",
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+
+        await dbContext.SaveChangesAsync();
+    }
+
     private sealed record SeedDoctor(
         string Username,
         string FullName,
         string Specialty,
         int YearsOfExperience,
+        string PhoneNumber,
+        string Email);
+
+    private sealed record SeedStaff(
+        string Username,
+        string FullName,
+        string Position,
         string PhoneNumber,
         string Email);
 }

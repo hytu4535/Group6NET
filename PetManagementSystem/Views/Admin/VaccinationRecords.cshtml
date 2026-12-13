@@ -3,6 +3,7 @@
     Layout = "_AdminLayout";
     var pets = ViewBag.Pets as List<PetManagementSystem.Models.Pet> ?? new();
     var veterinarians = ViewBag.Veterinarians as List<PetManagementSystem.Models.Veterinarian> ?? new();
+    var owners = pets.Where(p => p.User != null).GroupBy(p => p.UserId).Select(g => g.First().User!).OrderBy(u => u.Username).ToList();
 }
 
 <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
@@ -21,20 +22,38 @@
 
 <div class="card shadow-sm border-0 mb-3">
     <div class="card-body">
-        <form asp-action="VaccinationRecords" method="get" class="row g-2 align-items-center">
-            <div class="col-md-9">
-                <label for="vaccinationPetFilter" class="form-label mb-1">Lọc theo thú cưng</label>
+        <form asp-action="VaccinationRecords" method="get" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label for="vaccinationOwnerFilter" class="form-label mb-1">Chủ nuôi</label>
+                <select id="vaccinationOwnerFilter" name="ownerId" class="form-select">
+                    <option value="">Tất cả chủ nuôi</option>
+                    @foreach (var owner in owners)
+                    {
+                        <option value="@owner.Id" selected="@(ViewBag.SelectedOwnerId is int selectedOwnerId && selectedOwnerId == owner.Id)">@owner.Username</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="vaccinationPetFilter" class="form-label mb-1">Thú cưng</label>
                 <select id="vaccinationPetFilter" name="petId" class="form-select">
                     <option value="">Tất cả thú cưng</option>
                     @foreach (var pet in pets)
                     {
-                        <option value="@pet.Id" selected="@(ViewBag.SelectedPetId is int selectedPetId && selectedPetId == pet.Id)">
+                        <option value="@pet.Id" data-owner-id="@pet.UserId" selected="@(ViewBag.SelectedPetId is int selectedPetId && selectedPetId == pet.Id)">
                             @pet.Name (@pet.Species) — @(pet.User?.FullName ?? pet.User?.Username ?? "Chưa có chủ nuôi")
                         </option>
                     }
                 </select>
             </div>
-            <div class="col-md-3 d-flex gap-2 align-self-end">
+            <div class="col-md-2">
+                <label for="administeredDateFrom" class="form-label mb-1">Tiêm từ ngày</label>
+                <input id="administeredDateFrom" type="date" name="administeredDateFrom" value="@ViewBag.AdministeredDateFrom" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <label for="administeredDateTo" class="form-label mb-1">Đến ngày</label>
+                <input id="administeredDateTo" type="date" name="administeredDateTo" value="@ViewBag.AdministeredDateTo" class="form-control" />
+            </div>
+            <div class="col-md-2 d-flex gap-2">
                 <button type="submit" class="btn btn-outline-primary flex-grow-1"><i class="bi bi-funnel me-1"></i>Lọc</button>
                 <a asp-action="VaccinationRecords" class="btn btn-outline-secondary">Xóa</a>
             </div>
@@ -82,8 +101,18 @@
                                 <td class="text-end">
                                     <div class="d-flex gap-1 justify-content-end">
                                         <button class="btn btn-sm btn-outline-primary btn-edit-vaccine" data-id="@item.Id" title="Sửa"><i class="bi bi-pencil-square"></i></button>
+                                        <button type="button" class="btn btn-sm btn-outline-info btn-view-vaccine"
+                                                data-pet="@(item.Pet?.Name ?? "N/A")"
+                                                data-owner="@(item.Pet?.User?.FullName ?? item.Pet?.User?.Username ?? "N/A")"
+                                                data-vaccine="@item.VaccineName"
+                                                data-batch="@(item.BatchNumber ?? "N/A")"
+                                                data-administered="@item.AdministeredDate.ToString("dd/MM/yyyy")"
+                                                data-next-due="@item.NextDueDate.ToString("dd/MM/yyyy")"
+                                                data-veterinarian="@(item.Veterinarian?.User?.FullName ?? item.Veterinarian?.User?.Username ?? "N/A")"
+                                                title="Xem chi tiết"><i class="bi bi-eye"></i></button>
                                         <button class="btn btn-sm btn-outline-danger btn-delete-vaccine" data-id="@item.Id" title="Xóa"><i class="bi bi-trash"></i></button>
                                     </div>
+
                                 </td>
                             </tr>
                         }
@@ -102,6 +131,28 @@
     </div>
 </div>
 
+<div class="modal fade" id="vaccinationDetailsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold">Chi tiết lịch sử tiêm phòng</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-5">Thú cưng</dt><dd class="col-sm-7" id="vaccinationDetailPet"></dd>
+                    <dt class="col-sm-5">Chủ nuôi</dt><dd class="col-sm-7" id="vaccinationDetailOwner"></dd>
+                    <dt class="col-sm-5">Tên vắc-xin</dt><dd class="col-sm-7" id="vaccinationDetailVaccine"></dd>
+                    <dt class="col-sm-5">Số lô</dt><dd class="col-sm-7" id="vaccinationDetailBatch"></dd>
+                    <dt class="col-sm-5">Ngày tiêm</dt><dd class="col-sm-7" id="vaccinationDetailAdministered"></dd>
+                    <dt class="col-sm-5">Hẹn tiêm tiếp theo</dt><dd class="col-sm-7" id="vaccinationDetailNextDue"></dd>
+                    <dt class="col-sm-5">Bác sĩ khám</dt><dd class="col-sm-7" id="vaccinationDetailVeterinarian"></dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Modal Thêm/Sửa Tiêm Phòng -->
 <div class="modal fade" id="vaccinationRecordModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
@@ -116,12 +167,18 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
+                        <label class="form-label">Chủ nuôi</label>
+                        <select class="form-select" id="VaccinationOwnerId" required>
+                            <option value="">-- Chọn chủ nuôi --</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label">Thú cưng</label>
                         <select class="form-select" id="PetId" required>
                             <option value="">-- Chọn thú cưng --</option>
                             @foreach (var p in pets)
                             {
-                                <option value="@p.Id" data-owner="@p.User?.FullName" data-phone="@p.User?.PhoneNumber">@p.Name (@p.Species)</option>
+                                <option value="@p.Id" data-owner-id="@p.UserId" data-owner-label="@(p.User == null ? "" : $"{p.User.Username} - {p.User.FullName}")" data-owner="@p.User?.FullName" data-phone="@p.User?.PhoneNumber">@p.Name (@p.Species)</option>
                             }
                         </select>
                         <span class="text-danger small" data-valmsg-for="PetId" data-valmsg-replace="true"></span>
@@ -179,10 +236,17 @@
             $('#vaccinationRecordForm').attr('action', '/Admin/CreateVaccinationRecord');
             $('#vaccinationRecordForm')[0].reset();
             $('#vaccinationRecordId').val(0);
+            $('#VetId').prop('disabled', false).attr('name', 'VetId');
+            $('#vaccinationRecordVetId').removeAttr('name').val('');
+            $('#VaccinationOwnerId').prop('disabled', false);
+            $('#PetId').prop('disabled', false).removeAttr('name');
+            populateVaccinationOwners();
+            $('#VaccinationOwnerId').val('');
+            filterVaccinationPets();
             $('#vaccinationRecordPetId').val('');
-            $('#PetId').prop('disabled', false).attr('name', 'PetId');
+            $('#PetId').prop('disabled', false).removeAttr('name');
             $('#recognitionPetOwner').addClass('d-none').text('');
-            $('#AdministeredDate').val(new Date().toISOString().split('T')[0]);
+            $('#AdministeredDate').val(getVaccinationToday()).attr('min', getVaccinationToday());
             let nextYear = new Date();
             nextYear.setFullYear(nextYear.getFullYear() + 1);
             $('#NextDueDate').val(nextYear.toISOString().split('T')[0]);
@@ -190,7 +254,78 @@
             $('.text-danger').text('');
         }
 
+        function getVaccinationToday() {
+            var today = new Date();
+            return today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+        }
+
+        function validateVaccinationDate() {
+            var dateInput = $('#AdministeredDate');
+            var message = $('[data-valmsg-for="AdministeredDate"]');
+            if ($('#vaccinationRecordId').val() !== '0' || !dateInput.val() || dateInput.val() >= getVaccinationToday()) {
+                if (dateInput.val() >= getVaccinationToday()) message.text('');
+                return true;
+            }
+            message.text('Ngày tiêm không được là ngày trong quá khứ.');
+            return false;
+        }
+
+        function populateVaccinationOwners() {
+            var ownerSelect = $('#VaccinationOwnerId');
+            var owners = {};
+            $('#PetId option[data-owner-id]').each(function() {
+                var option = $(this);
+                var ownerId = String(option.data('owner-id'));
+                if (ownerId && !owners[ownerId]) owners[ownerId] = option.data('owner-label') || 'Chủ nuôi #' + ownerId;
+            });
+            $('#AdministeredDate').on('change', validateVaccinationDate);
+            ownerSelect.find('option:not(:first)').remove();
+            Object.keys(owners).sort(function(a, b) { return owners[a].localeCompare(owners[b], 'vi'); }).forEach(function(ownerId) {
+                ownerSelect.append($('<option>', { value: ownerId, text: owners[ownerId] }));
+            });
+        }
+
+        function filterVaccinationPets() {
+            var ownerId = String($('#VaccinationOwnerId').val() || '');
+            $('#PetId').val('').prop('disabled', false).attr('name', 'PetId').find('option[data-owner-id]').each(function() {
+                var option = $(this);
+                option.toggle(!ownerId || String(option.data('owner-id')) === ownerId);
+            });
+            $('#vaccinationRecordPetId').val('');
+            $('#recognitionPetOwner').addClass('d-none').text('');
+        }
+
         $(document).ready(function() {
+            var vaccinationFilterOwner = $('#vaccinationOwnerFilter');
+            var vaccinationFilterPet = $('#vaccinationPetFilter');
+            function filterVaccinationRecordPets() {
+                var ownerId = String(vaccinationFilterOwner.val() || '');
+                vaccinationFilterPet.find('option[data-owner-id]').each(function() {
+                    var option = $(this);
+                    option.toggle(!ownerId || String(option.data('owner-id')) === ownerId);
+                });
+                if (vaccinationFilterPet.find('option:selected').is(':hidden')) vaccinationFilterPet.val('');
+            }
+            vaccinationFilterOwner.on('change', function() {
+                vaccinationFilterPet.val('');
+                filterVaccinationRecordPets();
+            });
+            filterVaccinationRecordPets();
+            populateVaccinationOwners();
+            $(document).on('click', '.btn-view-vaccine', function() {
+                var button = $(this);
+                var fields = {
+                    pet: 'vaccinationDetailPet', owner: 'vaccinationDetailOwner', vaccine: 'vaccinationDetailVaccine',
+                    batch: 'vaccinationDetailBatch', administered: 'vaccinationDetailAdministered',
+                    nextDue: 'vaccinationDetailNextDue', veterinarian: 'vaccinationDetailVeterinarian'
+                };
+                Object.keys(fields).forEach(function(field) {
+                    var attributeName = 'data-' + field.replace(/[A-Z]/g, function(letter) { return '-' + letter.toLowerCase(); });
+                    $('#' + fields[field]).text(button.attr(attributeName) || 'N/A');
+                });
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('vaccinationDetailsModal')).show();
+            });
+            $('#VaccinationOwnerId').on('change', filterVaccinationPets);
             $('#PetId').on('change', function() {
                 $('#vaccinationRecordPetId').val($(this).val());
                 var petId = $(this).val();
@@ -213,18 +348,25 @@
                     if (res.success) {
                         $('#vaccinationRecordForm').attr('action', '/Admin/EditVaccinationRecord');
                         $('#vaccinationRecordId').val(res.id);
+                        var ownerId = $('#PetId option[value="' + res.petId + '"]').data('owner-id');
+                        $('#VaccinationOwnerId').val(ownerId);
+                        filterVaccinationPets();
                         $('#PetId').val(res.petId).prop('disabled', true).removeAttr('name');
+                        $('#VaccinationOwnerId').prop('disabled', true);
                         $('#vaccinationRecordPetId').val(res.petId);
                         $('#VaccineName').val(res.vaccineName);
                         $('#BatchNumber').val(res.batchNumber);
                         $('#AdministeredDate').val(res.administeredDate);
                         $('#NextDueDate').val(res.nextDueDate);
                         $('#VetId').val(res.vetId);
+                        $('#VetId').prop('disabled', true).removeAttr('name');
+                        $('#vaccinationRecordVetId').attr('name', 'VetId').val(res.vetId || '');
                         $('#vaccinationRecordModalTitle').text('Cập nhật lịch sử tiêm phòng');
                         $('.text-danger').text('');
                         new bootstrap.Modal('#vaccinationRecordModal').show();
                     }
                 });
+
             });
 
             $(document).on('click', '.btn-delete-vaccine', function() {
@@ -241,6 +383,8 @@
             $('#vaccinationRecordForm').on('submit', function (e) {
                 e.preventDefault();
                 $('#vaccinationRecordPetId').val($('#PetId').val());
+
+                if (!validateVaccinationDate()) return false;
 
                 var adminDate = new Date($('#AdministeredDate').val());
                 var nextDate = new Date($('#NextDueDate').val());

@@ -556,6 +556,11 @@ using (var scope = app.Services.CreateScope())
         dbContext,
         passwordHasher,
         app.Environment);
+
+    await DevelopmentDataSeeder.SeedStaffAsync(
+        dbContext,
+        passwordHasher,
+        app.Environment);
 }
 
 if (!app.Environment.IsDevelopment())

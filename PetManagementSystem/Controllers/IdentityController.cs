@@ -1110,6 +1110,7 @@ public class IdentityController(
         var requiredModules = new[]
         {
             (Module: "users", DisplayName: "Quản lý người dùng", Codes: new[] { "view", "create", "update", "delete" }),
+            (Module: "customers", DisplayName: "Khách hàng", Codes: new[] { "view", "create", "update", "delete" }),
             (Module: "roles", DisplayName: "Quản lý vai trò", Codes: new[] { "view", "create", "update", "delete" }),
             (Module: "permissions", DisplayName: "Phân quyền", Codes: new[] { "view", "create", "update", "delete" }),
             (Module: "staff", DisplayName: "Quản lý nhân viên", Codes: new[] { "view", "create", "update", "delete" }),
@@ -1128,6 +1129,7 @@ public class IdentityController(
             (Module: "service_packages", DisplayName: "Gói dịch vụ", Codes: new[] { "view", "create", "update", "delete" }),
             (Module: "pet_packages", DisplayName: "Gói dịch vụ thú cưng", Codes: new[] { "view", "create", "update", "delete" }),
             (Module: "pet_images", DisplayName: "Hình ảnh thú cưng", Codes: new[] { "view", "create", "update", "delete" }),
+            (Module: "pet_recognition", DisplayName: "Nhận diện thú cưng", Codes: new[] { "view", "create", "update", "delete" }),
             (Module: "pet_health_records", DisplayName: "Hồ sơ sức khỏe", Codes: new[] { "view", "create", "update", "delete" }),
             (Module: "vaccination_records", DisplayName: "Lịch sử tiêm phòng", Codes: new[] { "view", "create", "update", "delete" }),
             (Module: "medical_prescriptions", DisplayName: "Đơn thuốc", Codes: new[] { "view", "create", "update", "delete" }),

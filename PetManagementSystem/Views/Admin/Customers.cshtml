@@ -1,4 +1,6 @@
 @model IReadOnlyList<PetManagementSystem.ViewModels.CustomerListItemViewModel>
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthorizationService
 
 @{
     Layout = "_AdminLayout";
@@ -12,14 +14,17 @@
     var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
     var createCustomerForm = ViewData["CustomerForm"] as PetManagementSystem.ViewModels.CustomerFormViewModel
         ?? new PetManagementSystem.ViewModels.CustomerFormViewModel();
+    var canCreate = (await AuthorizationService.AuthorizeAsync(User, "customers.create")).Succeeded;
+    var canUpdate = (await AuthorizationService.AuthorizeAsync(User, "customers.update")).Succeeded;
+    var canDelete = (await AuthorizationService.AuthorizeAsync(User, "customers.delete")).Succeeded;
 }
 
 <div class="card shadow-sm border-0">
     <div class="card-header bg-white d-flex justify-content-between align-items-center">
         <h5 class="mb-0">Danh sách khách hàng</h5>
-        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createCustomerModal">
+        @if (canCreate) { <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createCustomerModal">
             <i class="bi bi-person-plus me-1"></i>Thêm khách hàng
-        </button>
+        </button> }
     </div>
     <div class="card-body">
         @if (TempData["SuccessMessage"] is string successMessage)
@@ -98,9 +103,9 @@
                                 <td>@customer.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</td>
                                 <td class="text-end text-nowrap">
                                     <a asp-action="CustomerDetails" asp-route-id="@customer.Id" class="btn btn-sm btn-outline-info" title="Chi tiết"><i class="bi bi-eye"></i></a>
-                                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editCustomer-@customer.Id" title="Sửa"><i class="bi bi-pencil-square"></i></button>
+                                    @if (canUpdate) { <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editCustomer-@customer.Id" title="Sửa"><i class="bi bi-pencil-square"></i></button> }
                                     <form asp-action="ToggleCustomerStatus" method="post" class="d-inline"><input type="hidden" name="id" value="@customer.Id" /><button class="btn btn-sm btn-outline-warning" title="@(isActive ? "Khóa" : "Mở khóa")"><i class="bi @(isActive ? "bi-lock" : "bi-unlock")"></i></button></form>
-                                    <form asp-action="DeleteCustomer" method="post" class="d-inline" onsubmit="return confirm('Chỉ tài khoản chưa phát sinh dữ liệu mới được xóa. Tiếp tục?');"><input type="hidden" name="id" value="@customer.Id" /><button class="btn btn-sm btn-outline-danger" title="Xóa"><i class="bi bi-trash"></i></button></form>
+                                    @if (canDelete) { <form asp-action="DeleteCustomer" method="post" class="d-inline" onsubmit="return confirm('Chỉ tài khoản chưa phát sinh dữ liệu mới được xóa. Tiếp tục?');"><input type="hidden" name="id" value="@customer.Id" /><button class="btn btn-sm btn-outline-danger" title="Xóa"><i class="bi bi-trash"></i></button></form> }
                                 </td>
                             </tr>
                         }
